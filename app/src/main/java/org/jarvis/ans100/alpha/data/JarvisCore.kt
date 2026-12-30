@@ -400,8 +400,8 @@ internal object LocalDialogueFastPaths {
  * recall and the optional ANS-100 signal pass are separate components.
  */
 data class JarvisCoreStatus(
-    val languageBackend: String,
-    val languageModelConfigured: Boolean,
+    val responseBackend: String,
+    val externalModelConfigured: Boolean,
     val recentConversationMemoryAvailable: Boolean = true,
     val longTermMemoryIntegrated: Boolean = false,
     val longTermMemoryRecordCount: Int = 0,
@@ -425,10 +425,10 @@ data class JarvisCoreStatus(
     val externalActionsEnabled: Boolean = false,
 ) {
     fun toUserMessage(): String {
-        val language = if (languageModelConfigured) {
-            "файл языковой модели установлен; успешный inference ещё не подтверждён"
+        val responseMode = if (externalModelConfigured) {
+            "внешние предобученные веса подключены; их использование не подтверждено"
         } else {
-            "языковая модель не используется; ответ формирует локальный ANS-генератор"
+            "внешние предобученные веса не используются; ответ формирует локальный ANS-генератор"
         }
         val memory = when {
             !longTermMemoryIntegrated -> "общий JPVR workspace ещё не загружен в это приложение"
@@ -442,7 +442,7 @@ data class JarvisCoreStatus(
         }
         return buildString {
             appendLine("JARVIS Core · состояние компонентов")
-            appendLine("Языковой модуль: $language ($languageBackend).")
+            appendLine("Механизм ответа: $responseMode ($responseBackend).")
             appendLine("Кратковременная память диалога: ${if (recentConversationMemoryAvailable) "активна, история хранится локально" else "недоступна"}.")
             appendLine("Долговременная JPVR-память: $memory.")
             appendLine("Самостоятельный анализ JARVIS: ${if (understandingIntegratedIntoConversation) "выполнен для последнего сообщения" else "ещё не выполнялся"}.")
@@ -466,7 +466,7 @@ data class JarvisCoreStatus(
 
 class JarvisCore(
     private val repository: LocalConversationRepository,
-    private val languageEngine: LocalResponseEngine,
+    private val responseEngine: LocalResponseEngine,
     private val memoryCache: LocalWorkspaceMemoryCache = LocalWorkspaceMemoryCache(),
     private val semanticMemoryStorage: LocalSemanticDialogueMemoryStorage? = null,
 ) {
@@ -476,14 +476,14 @@ class JarvisCore(
     private var lastRetrievedMemoryCount: Int = 0
 
     val backendLabel: String
-        get() = "JARVIS Core → ${languageEngine.backendLabel}"
+        get() = "JARVIS Core → ${responseEngine.backendLabel}"
 
     fun status(): JarvisCoreStatus {
         val snapshot = memoryCache.snapshot()
         val signal = lastSignalContext
         return JarvisCoreStatus(
-            languageBackend = languageEngine.backendLabel,
-            languageModelConfigured = languageEngine.languageModelConfigured,
+            responseBackend = responseEngine.backendLabel,
+            externalModelConfigured = responseEngine.externalModelConfigured,
             longTermMemoryIntegrated = snapshot.loaded,
             longTermMemoryRecordCount = snapshot.records.size,
             memoriesRetrievedLastTurn = lastRetrievedMemoryCount,
@@ -555,13 +555,13 @@ class JarvisCore(
                 lastUnderstanding = understanding
                 lastSignalContext = signalContext
                 lastDialogueNeuralAnalysis = dialogueNeuralAnalysis
-                val memories = if (languageEngine.supportsWorkspaceMemory) {
+                val memories = if (responseEngine.supportsWorkspaceMemory) {
                     retrieveMemories(clean)
                 } else {
                     emptyList()
                 }
                 lastRetrievedMemoryCount = memories.size
-                languageEngine.respond(
+                responseEngine.respond(
                     clean, context, memories, signalContext, understanding, dialogueNeuralAnalysis,
                 )
             }
@@ -678,7 +678,7 @@ class JarvisCore(
             "которая", "которые", "есть",
         )
         const val HELP_MESSAGE =
-            "Я — JARVIS. Ответы формирует локальный ANS-генератор без внешней языковой модели. " +
+            "Я — JARVIS. Ответы формирует локальный ANS-генератор без предобученных внешних весов. " +
             "Подтверждённые воспоминания JPVR могут использоваться как контекст. ANS-100 выполняет только " +
             "10-нейронный анализ формы запроса и трёхслойную разреженную Android-сеть: 9 000 входных, 996 скрытых и 4 выходных нейрона. " +
             "Нейронные сигналы используются только как ограниченные подсказки маршрутизации; это пока не свободное семантическое мышление. " +
