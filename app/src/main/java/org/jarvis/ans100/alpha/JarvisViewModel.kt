@@ -414,7 +414,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             while (saved.size > ANS100AdaptiveLearningCycle.DEFAULT_MAX_REMEMBERED_EXPERIENCES) {
                 saved.remove(saved.first())
             }
-            val json = JSONArray().apply { saved.forEach(::put) }
+            val json = JSONArray().apply { saved.forEach { put(it) } }
             check(adaptiveLearningPreferences.edit().putString("processed_ids", json.toString()).commit()) {
                 "Не удалось сохранить журнал обработанных обучающих примеров."
             }
