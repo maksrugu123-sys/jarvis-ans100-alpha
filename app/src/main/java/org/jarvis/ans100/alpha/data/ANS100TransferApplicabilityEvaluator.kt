@@ -104,15 +104,15 @@ class ANS100TransferApplicabilityEvaluator(
         if (source != ANS100AdaptiveLearningCycle.EvidenceSource.VERIFIED_EXTERNAL_OUTCOME) return false
         val history = outcomes.getOrPut(representationId) { mutableListOf() }
         if (history.any { it.evidenceRef == evidenceRef }) return false
-        val previous = history.toList()
+        val previousState = outcomes.mapValues { (_, entries) -> entries.toList() }
         history += Outcome(reward, evidenceRef)
         while (history.size > MAX_OUTCOMES_PER_REPRESENTATION) history.removeAt(0)
         while (outcomes.size > MAX_TRACKED_REPRESENTATIONS) outcomes.remove(outcomes.keys.first())
         try {
             onChanged(snapshot())
         } catch (error: Exception) {
-            outcomes[representationId] = previous.toMutableList()
-            if (previous.isEmpty()) outcomes.remove(representationId)
+            outcomes.clear()
+            previousState.forEach { (id, entries) -> outcomes[id] = entries.toMutableList() }
             throw error
         }
         return true
