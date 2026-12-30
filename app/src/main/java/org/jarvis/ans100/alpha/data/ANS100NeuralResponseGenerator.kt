@@ -82,9 +82,9 @@ class ANS100NeuralResponseGenerator(
         val normalized = normalize(clean)
         val parsed = understanding ?: LocalUnderstandingPipeline().analyze(clean, history)
         val queryTerms = terms(clean)
-        // Cross-task examples are retrieved only from explicitly corrected,
-        // bridge-approved language experiences. Similarity is lexical, not truth.
-        val transferredExamples = transferredDecisionIndex?.let { index ->
+        // Retrieval produces candidates only. Applicability is assessed after intent
+        // classification; lexical similarity alone never authorizes reuse.
+        val transferredMatches = transferredDecisionIndex?.let { index ->
             runCatching {
                 val query = ANS100SharedRepresentationEncoder.encode(
                     clean,
@@ -92,11 +92,7 @@ class ANS100NeuralResponseGenerator(
                     ANS100AdaptiveLearningCycle.EvidenceSource.MODEL_GENERATED,
                     "query:live-dialogue",
                 )
-                index.findNearest(
-                    query.values,
-                    limit = 2,
-                    minimumSimilarity = MIN_TRANSFERRED_EXAMPLE_SIMILARITY,
-                ).map { it.candidate.content.take(MAX_TRANSFERRED_EXAMPLE_CHARS) }
+                index.findNearest(query.values, limit = 8, minimumSimilarity = MIN_TRANSFERRED_EXAMPLE_SIMILARITY)
             }.getOrDefault(emptyList())
         }.orEmpty()
         val rankedMemories = memories.asSequence()
@@ -126,6 +122,18 @@ class ANS100NeuralResponseGenerator(
                 parsed.contextReference.status == "selected" && isAffirmativeFollowThrough(clean) -> "continuation"
             parsed.intent == "statement_or_unknown" && neuralIntent != null -> neuralIntent
             else -> parsed.intent
+        }
+        val transferredExamples = if (intent == "question" || intent == "explanation") {
+            transferredMatches.mapNotNull { match ->
+                ANS100TransferApplicabilityEvaluator.assess(
+                    candidate = match.candidate,
+                    cosineSimilarity = match.cosineSimilarity,
+                    targetDomain = ANS100AdaptiveLearningCycle.TaskDomain.DECISION,
+                    taskIntent = intent,
+                ).takeIf { it.applicable }?.let { match.candidate.content.take(MAX_TRANSFERRED_EXAMPLE_CHARS) }
+            }.take(2)
+        } else {
+            emptyList()
         }
         val confidence = if (intent == neuralIntent) {
             ((neural?.classifierConfidenceMargin ?: 0.0) / 100.0).coerceIn(0.0, 1.0)
