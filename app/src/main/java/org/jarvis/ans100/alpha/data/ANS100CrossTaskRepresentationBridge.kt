@@ -13,6 +13,7 @@ class ANS100CrossTaskRepresentationBridge(
         val sourceDomain: ANS100AdaptiveLearningCycle.TaskDomain,
         val spaceId: String,
         val values: List<Double>,
+        val content: String,
         val quality: Double,
         val source: ANS100AdaptiveLearningCycle.EvidenceSource,
         val evidenceRef: String,
@@ -88,6 +89,7 @@ class ANS100CrossTaskRepresentationBridge(
                 targetDomain = targetDomain,
                 spaceId = representation.spaceId,
                 values = representation.values.toList(),
+                content = representation.content,
                 quality = representation.quality,
                 evidenceRef = representation.evidenceRef,
             ),
@@ -99,6 +101,7 @@ class ANS100CrossTaskRepresentationBridge(
         require(ID_PATTERN.matches(representation.id))
         require(SPACE_ID_PATTERN.matches(representation.spaceId))
         require(representation.values.size in 1..MAX_DIMENSIONS)
+        require(representation.content.isNotBlank() && representation.content.length <= MAX_CONTENT_CHARS)
         require(representation.values.all { it.isFinite() && it in -1.0..1.0 })
         require(representation.quality.isFinite() && representation.quality in 0.0..1.0)
         require(representation.evidenceRef.isNotBlank() && representation.evidenceRef.length <= 128)
@@ -106,6 +109,7 @@ class ANS100CrossTaskRepresentationBridge(
 
     companion object {
         const val MAX_DIMENSIONS = 256
+        const val MAX_CONTENT_CHARS = 4_000
         const val DEFAULT_MAX_REMEMBERED_TRANSFERS = 512
         const val MAX_REMEMBERED_TRANSFERS = 4_096
         const val DEFAULT_MINIMUM_QUALITY = 0.75
