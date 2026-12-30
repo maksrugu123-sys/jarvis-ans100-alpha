@@ -519,7 +519,7 @@ class ANS100NeuralResponseGeneratorTest {
         assertTrue(metaReply.startsWith("Нет. Я не должен только догадываться"))
         assertEquals("meta_reasoning_question", generator.lastTrace.strategy)
 
-        val actionPrompt = "Запусти приложение на телефоне"
+        val actionPrompt = "Сделай резервную копию проекта"
         val actionReply = generator.respond(
             actionPrompt, emptyList(), emptyList(), null,
             LocalUnderstandingPipeline().analyze(actionPrompt), null,
