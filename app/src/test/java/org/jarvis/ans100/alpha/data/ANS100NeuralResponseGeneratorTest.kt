@@ -506,7 +506,8 @@ class ANS100NeuralResponseGeneratorTest {
         }
         val module = ANS100TrainableLanguageModule(storage)
         module.trainPairs(
-            List(8) { "Ты можешь всегда только догадываться?" to "Да, могу." },
+            List(8) { "Ты можешь всегда только догадываться?" to "Да, могу." } +
+                List(8) { "Сделай резервную копию проекта" to "Я уже запустил резервное копирование." },
             epochs = 8,
         )
         val generator = ANS100NeuralResponseGenerator(module)
