@@ -6,8 +6,8 @@ import unittest
 from tools.jarvis_app.jarvis_core import JarvisCore
 
 
-class FakeLanguageEngine:
-    backend_label = "fake-local-language-model"
+class FakeResponseEngine:
+    backend_label = "fake-local-response-engine"
     runtime_available = True
 
     def __init__(self) -> None:
@@ -29,12 +29,12 @@ class FakeLanguageEngine:
         self.dialog_neuron_context = dialog_neuron_context
         self.external_context = external_context
         self.ans100_context = ans100_context
-        return "Сформированный языковым модулем ответ."
+        return "Сформированный локальным ответчиком ответ."
 
 
 class JarvisCoreTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.engine = FakeLanguageEngine()
+        self.engine = FakeResponseEngine()
         self.core = JarvisCore(self.engine)
 
     def test_turn_routes_language_generation_through_core_and_retrieves_matching_memory(self):
@@ -58,7 +58,7 @@ class JarvisCoreTests(unittest.TestCase):
             memories,
         )
 
-        self.assertIn("языковым модулем", answer)
+        self.assertIn("локальным ответчиком", answer)
         self.assertEqual(self.engine.prompt, "Как настроить офлайн-работу на Android?")
         self.assertEqual(len(self.engine.memory_context), 1)
         self.assertEqual(self.engine.memory_context[0]["id"], "mem-android")
@@ -78,7 +78,7 @@ class JarvisCoreTests(unittest.TestCase):
             {"id": "memory-1", "content": "A saved memory", "category": "test"}
         ])
         self.assertEqual(status["orchestration"], "active")
-        self.assertTrue(status["language_engine"]["runtime_available"])
+        self.assertTrue(status["response_engine"]["runtime_available"])
         self.assertEqual(status["long_term_memory"]["retrieval"], "bounded_lexical_overlap_v1")
         self.assertTrue(status["reasoning_engine"]["integrated_into_chat"])
         self.assertEqual(status["reasoning_engine"]["invocation_mode"], "explicit_or_core_generated_candidate")
@@ -91,7 +91,7 @@ class JarvisCoreTests(unittest.TestCase):
         self.assertFalse(status["ans100_network"]["learning_enabled"])
         self.assertFalse(status["external_actions"]["enabled"])
 
-    def test_hybrid_ans100_runtime_is_invoked_and_passed_to_language_engine(self):
+    def test_hybrid_ans100_runtime_is_invoked_and_passed_to_response_engine(self):
         class FakeHybridANS100:
             def __init__(self):
                 self.calls = 0
@@ -152,7 +152,7 @@ class JarvisCoreTests(unittest.TestCase):
         self.assertIsNone(self.engine.ans100_context)
         self.assertTrue(trace["ans100_signal_invoked"])
 
-    def test_dialogue_neuron_signal_is_passed_into_the_language_engine(self):
+    def test_dialogue_neuron_signal_is_passed_into_the_response_engine(self):
         class FakeDialogNeurons:
             def analyze(self, text):
                 self.seen_text = text
@@ -246,7 +246,7 @@ class JarvisCoreTests(unittest.TestCase):
             ],
         }
 
-    def test_explicit_structured_reasoning_is_routed_through_core_to_language_engine(self):
+    def test_explicit_structured_reasoning_is_routed_through_core_to_response_engine(self):
         answer, trace = self.core.respond(
             "Объясни план выполнения задачи",
             [],
