@@ -60,11 +60,11 @@ function node(tag, className, text) {
 
 function setNavHealth(message, modelMessage, networkMessage, ready = false) {
   const core = $("#nav-core-state");
-  const model = $("#nav-model-state");
+  const response = $("#nav-response-state");
   const network = $("#nav-network-state");
   const dot = $(".nav-health-dot");
   if (core) core.textContent = message;
-  if (model) model.textContent = modelMessage;
+  if (response) response.textContent = modelMessage;
   if (network) network.textContent = networkMessage;
   if (dot) dot.classList.toggle("ready", ready);
 }
@@ -1179,17 +1179,17 @@ function renderConversation(state) {
   currentConversation = state.conversation || null;
   conversationMode = state.chat_mode || "unavailable";
   $("#chat-backend").textContent = state.backend_label || "Локальный JARVIS";
-  const modelStatus = state.chat_available
+  const responseStatus = state.chat_available
     ? "Диалог: " + (state.backend_label || state.chat_mode || "доступен")
     : "Диалог: локальный контур недоступен";
   setNavHealth(
     $("#nav-core-state")?.textContent || "Ядро: подключено",
-    modelStatus,
+    responseStatus,
     $("#nav-network-state")?.textContent || "ANS-100: проверка",
     true
   );
   const button = $("#chat-send");
-  conversationReady = Boolean(state.chat_available ?? (state.model_configured && state.runtime_available));
+  conversationReady = Boolean(state.chat_available ?? state.runtime_available);
   button.disabled = false;
   button.textContent = conversationReady
     ? "Отправить JARVIS"
@@ -1284,7 +1284,7 @@ async function refreshAns100Status() {
       " Решение сети — вспомогательный сигнал, не самостоятельное понимание.";
     setNavHealth(
       $("#nav-core-state")?.textContent || "Ядро: подключено",
-      $("#nav-model-state")?.textContent || "Диалог: проверка",
+      $("#nav-response-state")?.textContent || "Диалог: проверка",
       active ? "ANS-100 V4: " + count + " · активна" : "ANS-100: не активна",
       true
     );
@@ -1313,7 +1313,7 @@ async function refreshDialogNeurons() {
       (training || "пока нет") + ". Текст примеров не сохраняется.";
     setNavHealth(
       $("#nav-core-state")?.textContent || "Ядро: подключено",
-      $("#nav-model-state")?.textContent || "Диалог: проверка",
+      $("#nav-response-state")?.textContent || "Диалог: проверка",
       "R-STDP: " + Number(rstdp.output_spiking_neurons || 0) + " LIF-DT · " +
         Number(rstdp.input_feature_neurons || 0) + " входов на нейрон",
       true
