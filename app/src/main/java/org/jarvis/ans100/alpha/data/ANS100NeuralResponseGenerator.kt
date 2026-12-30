@@ -16,8 +16,8 @@ import java.util.Locale
 class ANS100NeuralResponseGenerator(
     private val sequenceLanguageModule: ANS100TrainableLanguageModule? = null,
     private val transferredDecisionIndex: ANS100TransferredRepresentationIndex? = null,
+    private val transferApplicabilityEvaluator: ANS100TransferApplicabilityEvaluator = ANS100TransferApplicabilityEvaluator(),
 ) : LocalResponseEngine {
-    private val transferApplicabilityEvaluator = ANS100TransferApplicabilityEvaluator()
 
     /** Verified external outcomes may be recorded by a future trusted tool-ingestion path. */
     fun recordVerifiedTransferOutcome(
