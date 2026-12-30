@@ -1,5 +1,7 @@
 # JARVIS ANS-100 Alpha — Project Handoff (13 November 2026)
 
+> **Historical handoff note:** this document records the 13 November 2026 project state. Its LiteRT/Qwen milestone is superseded by `experiment/neuron-native-dialogue-v1`, where all external model integration, dependencies, file import/download controls and CLI options have been removed. The current Android response path uses the ANS-owned trainable recurrent decoder; desktop uses a bounded fallback pending a Python port.
+
 **Purpose:** current working handoff for continuing the JARVIS project across conversations. It consolidates the agreed direction, implementation boundaries, Android/Python integration, verification status and next safe engineering stages. This is a status record, not a claim that the assistant is complete.
 
 ## Product direction
