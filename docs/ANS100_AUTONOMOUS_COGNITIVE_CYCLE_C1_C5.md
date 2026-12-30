@@ -62,10 +62,10 @@ The existing `JarvisViewModel.runHybridDialoguePass` coordinates:
 3. sparse neural execution and population telemetry;
 4. neural association decoding and hypothesis lifecycle;
 5. typed memory/causal candidate comparison;
-6. bounded decision control and Qwen verbalization handoff;
+6. bounded decision control and the ANS-owned local response generator;
 7. trace persistence for later audits.
 
-The current decision controller still receives typed Core-produced intent/task hints and candidate evidence. ANS-100 can constrain or force abstention in the current architecture, but the project has not yet demonstrated that the neural network independently understands arbitrary user language or owns every decision. Qwen remains a verbalization/model interface, but Core still supplies part of the structured input.
+The current decision controller still receives typed Core-produced intent/task hints and candidate evidence. ANS-100 can constrain or force abstention in the current architecture, but the project has not yet demonstrated that the neural network independently understands arbitrary user language or owns every decision. The external-model verbalization handoff is not part of the target branch architecture. Core still supplies part of the structured input, and the ANS response generator has deterministic/neuro-symbolic paths when learned sequence output is not eligible.
 
 ## Newly authored tests
 
@@ -89,3 +89,22 @@ Additional provenance tests cover user assertions, verified-tool support/refutat
 5. Compare held-out accuracy/coverage with and without structural growth; do not infer improvement from synapse count.
 
 No Gradle task, test suite, CI workflow, APK/AAB build or Android device run was executed for this change package. The production structural-growth flag remains disabled.
+
+## C6 — cross-task adaptive learning coordinator (new foundation)
+
+New component: `ANS100AdaptiveLearningCycle`.
+
+- Defines a shared experience contract across language, concept association, decisions, tool use, memory retrieval and future task domains.
+- Routes an experience only to the learner adapter registered for that domain.
+- Accepts only explicit user corrections, verified external outcomes or controlled benchmark labels. Model-generated output and implicit behavior are rejected as teaching signals.
+- Validates bounded input/output sizes and finite non-zero rewards.
+- Suppresses repeated experience IDs within the current process and leaves an ID retryable if the learner throws.
+- Does not itself change weights, persist checkpoints, or create cross-domain transfer. Those responsibilities belong to concrete learner adapters and durable storage.
+
+This is an orchestration foundation, not evidence that all task domains are already connected or that JARVIS adapts to arbitrary tasks. The current language decoder and association learner remain separate until their adapters are explicitly implemented and tested. The in-process duplicate window is not a durable exactly-once guarantee across application restarts.
+
+### C6 tests authored
+
+`ANS100AdaptiveLearningCycleTest` covers trusted routing, rejection of self-generated/implicit feedback, duplicate suppression in one process, missing adapters and retry after a learner failure.
+
+**Test state:** AUTHORED, NOT RUN. No Gradle build, JVM test suite, CI run, APK or device verification was performed for C6.
