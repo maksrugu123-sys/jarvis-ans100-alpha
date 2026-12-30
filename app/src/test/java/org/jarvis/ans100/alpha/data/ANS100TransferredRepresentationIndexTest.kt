@@ -110,6 +110,35 @@ class ANS100TransferredRepresentationIndexTest {
         assertTrue(index.findNearest(query.values, minimumSimilarity = 0.99).isNotEmpty())
     }
 
+
+    @Test
+    fun targetIndexRejectsForgedUntrustedAndSameDomainCandidates() {
+        val index = ANS100TransferredRepresentationIndex(
+            ANS100AdaptiveLearningCycle.TaskDomain.DECISION,
+        )
+        val trusted = approvedCandidate()
+        val untrusted = trusted.copy(
+            source = ANS100AdaptiveLearningCycle.EvidenceSource.MODEL_GENERATED,
+        )
+        try {
+            index.accept(untrusted)
+            throw AssertionError("generated provenance must be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected validation failure.
+        }
+
+        val sameDomain = trusted.copy(
+            sourceDomain = ANS100AdaptiveLearningCycle.TaskDomain.DECISION,
+        )
+        try {
+            index.accept(sameDomain)
+            throw AssertionError("same-domain candidate must be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected validation failure.
+        }
+        assertEquals(0, index.size())
+    }
+
     @Test
     fun indexEvictsOldestEntryAtCapacity() {
         val index = ANS100TransferredRepresentationIndex(
