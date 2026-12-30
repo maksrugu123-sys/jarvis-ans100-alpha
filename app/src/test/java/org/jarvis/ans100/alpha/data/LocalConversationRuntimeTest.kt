@@ -238,7 +238,7 @@ class LocalConversationRuntimeTest {
         var observedPrompt: String? = null
         val engine = object : LocalResponseEngine {
             override val backendLabel = "fake-language-engine"
-            override val languageModelConfigured = true
+            override val externalModelConfigured = true
             override fun respond(
                 prompt: String,
                 recentHistory: List<LocalConversationMessage>,
@@ -253,7 +253,7 @@ class LocalConversationRuntimeTest {
 
         assertEquals("Объясни, как работает JARVIS Core", observedPrompt)
         assertEquals("language-generated reply", messages.last().text)
-        assertTrue(coordinator.status().languageModelConfigured)
+        assertTrue(coordinator.status().externalModelConfigured)
         assertTrue(!coordinator.status().ans100IntegratedIntoConversation)
     }
 
@@ -262,7 +262,7 @@ class LocalConversationRuntimeTest {
         var observedUnderstanding: LocalUnderstanding? = null
         val engine = object : LocalResponseEngine {
             override val backendLabel = "fake-language-engine"
-            override val languageModelConfigured = true
+            override val externalModelConfigured = true
 
             override fun respond(
                 prompt: String,
@@ -341,7 +341,7 @@ class LocalConversationRuntimeTest {
 
         assertTrue(messages.last().text.contains("не располагаю достаточными сведениями"))
         assertTrue(messages.last().text.contains("Языковая модель для этого ответа не использовалась"))
-        assertTrue(!coordinator.status().languageModelConfigured)
+        assertTrue(!coordinator.status().externalModelConfigured)
         assertTrue(coordinator.status().understandingIntegratedIntoConversation)
         assertEquals("action_request", coordinator.status().lastUnderstandingIntent)
     }
@@ -377,7 +377,7 @@ class LocalConversationRuntimeTest {
         var seenSignal: ConversationSignalContext? = null
         val engine = object : LocalResponseEngine {
             override val backendLabel = "fake-language-engine"
-            override val languageModelConfigured = true
+            override val externalModelConfigured = true
             override fun respond(
                 prompt: String,
                 recentHistory: List<LocalConversationMessage>,
@@ -448,7 +448,7 @@ class LocalConversationRuntimeTest {
         assertTrue(coordinator.status().longTermMemoryIntegrated)
         assertEquals(1, coordinator.status().longTermMemoryRecordCount)
         assertEquals(0, coordinator.status().memoriesRetrievedLastTurn)
-        assertTrue(!coordinator.status().languageModelConfigured)
+        assertTrue(!coordinator.status().externalModelConfigured)
     }
 
     @Test
