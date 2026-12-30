@@ -169,11 +169,14 @@ New component: `ANS100TransferApplicabilityEvaluator`.
 - The applicability score combines lexical similarity (70%), encoding-quality metadata (20%) and provenance class (10%). It is a routing heuristic, not a probability that the example is true or that the resulting answer is correct.
 - Only up to two candidates that pass the gate are included, and they remain explicitly labelled as prior corrected examples rather than facts, instructions or training labels.
 - A bounded outcome ledger can accept feedback only from `VERIFIED_EXTERNAL_OUTCOME`, with finite reward in [-1, 1] and a unique evidence reference. Model-generated output and implicit behavior are rejected. After at least three verified outcomes, the observed average reliability can reduce or block future applicability; repeated evidence references are deduplicated.
-- Outcome records currently live in process memory and are not yet connected to a trusted tool-result ingestion path or persisted across restarts. Until that integration exists, the ledger does not learn from ordinary generated answers or user behavior.
-- The response generator currently uses the applicability gate, but does not automatically update neural weights. A nearest example remains supporting context only.
+- Outcome records are now restored from a dedicated app-private SharedPreferences journal (`jarvis_transfer_outcomes_v1`), bounded to 512 representation histories × 32 outcomes each. Each row is revalidated on restore; malformed rows are skipped. Writes are synchronous and transactional from the evaluator's perspective: if persistence fails, the in-memory update is rolled back. This journal is separate from transferred example vectors, user workspace memory and model weights.
+- The response generator uses the persisted applicability evaluator. Verified outcome reliability changes whether a candidate example is admitted to the response context, which is a bounded strategy-selection adjustment; it does not automatically update neural weights. A nearest example remains supporting context only.
+- `recordVerifiedOutcome` is a typed ingestion boundary requiring `VERIFIED_EXTERNAL_OUTCOME`, bounded reward and a unique evidence reference. However, the current Android Task Loop only exposes a read-only `memory.search` action. Its successful execution proves that the search action ran and returned a validated response; it does not establish whether a particular transferred correction improved the task. Therefore that runtime action is deliberately not auto-attributed to candidate examples. A future task executor must explicitly bind a candidate ID to an independently verified task outcome before calling this boundary. Real tool-result-to-candidate attribution remains NOT INTEGRATED.
 
 ### C9 tests authored
 
 `ANS100TransferApplicabilityEvaluatorTest` covers supported task gating, wrong target domain, low lexical relevance, rejection of generated feedback, reliability reduction after repeated verified failures and outcome-evidence deduplication.
+
+Additional tests cover outcome restoration after evaluator recreation, malformed-row rejection and rollback when the persistence callback fails.
 
 **Test state:** AUTHORED, NOT RUN. No Gradle compile, JVM test suite, CI workflow, Android build or device run was performed for C9.
