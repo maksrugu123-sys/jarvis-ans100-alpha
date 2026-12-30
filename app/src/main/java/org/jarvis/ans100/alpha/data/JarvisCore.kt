@@ -504,6 +504,27 @@ class JarvisCore(
 
     fun history(): List<LocalConversationMessage> = repository.load()
 
+    @Synchronized
+    fun sendForTask(
+        taskId: String,
+        prompt: String,
+        signalContext: ConversationSignalContext? = null,
+        dialogueNeuralAnalysis: DialogueNeuralAnalysis? = null,
+    ): TaskScopedResponse {
+        require(taskId.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"))) {
+            "taskId must be a stable 1..128 character identifier"
+        }
+        val messages = send(prompt, signalContext, dialogueNeuralAnalysis)
+        return TaskScopedResponse(
+            taskId = taskId,
+            messages = messages,
+            usedTransferRepresentationIds = responseEngine.lastUsedTransferRepresentationIds()
+                .distinct().take(ANS100TransferOutcomeAttribution.MAX_BOUND_REPRESENTATIONS),
+            attributionBound = false,
+        )
+    }
+
+    @Synchronized
     fun send(
         prompt: String,
         signalContext: ConversationSignalContext? = null,
