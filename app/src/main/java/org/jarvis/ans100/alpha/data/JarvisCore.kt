@@ -307,7 +307,7 @@ internal object LocalDialogueFastPaths {
         val normalized = normalize(prompt)
 
         // Deterministic replies for tiny, unambiguous commands must not be delegated
-        // to a small language model that may reinterpret them as open questions.
+        // to a learned sequence decoder that may reinterpret them as open questions.
         if (normalized in setOf("тебя зовут джарвис", "ты джарвис", "твое имя джарвис", "твое имя jarvis")) {
             return "Да, меня зовут JARVIS."
         }
