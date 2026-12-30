@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ANS100TransferApplicabilityEvaluatorTest {
+    private val evaluator = ANS100TransferApplicabilityEvaluator()
     private val trusted = ANS100AdaptiveLearningCycle.EvidenceSource.EXPLICIT_USER_CORRECTION
 
     private fun candidate() : ANS100CrossTaskRepresentationBridge.TransferCandidate {
@@ -25,21 +26,21 @@ class ANS100TransferApplicabilityEvaluatorTest {
     @Test
     fun acceptsRelevantExampleOnlyForSupportedQuestionLikeTasks() {
         val item = candidate()
-        val accepted = ANS100TransferApplicabilityEvaluator.assess(
+        val accepted = evaluator.assess(
             item, 0.8, ANS100AdaptiveLearningCycle.TaskDomain.DECISION, "question",
         )
         assertTrue(accepted.applicable)
-        assertFalse(ANS100TransferApplicabilityEvaluator.assess(
+        assertFalse(evaluator.assess(
             item, 0.8, ANS100AdaptiveLearningCycle.TaskDomain.DECISION, "action_request",
         ).applicable)
-        assertFalse(ANS100TransferApplicabilityEvaluator.assess(
+        assertFalse(evaluator.assess(
             item, 0.8, ANS100AdaptiveLearningCycle.TaskDomain.LANGUAGE, "question",
         ).applicable)
     }
 
     @Test
     fun rejectsWeakLexicalMatchEvenWhenExampleIsTrusted() {
-        val result = ANS100TransferApplicabilityEvaluator.assess(
+        val result = evaluator.assess(
             candidate(), 0.2, ANS100AdaptiveLearningCycle.TaskDomain.DECISION, "explanation",
         )
         assertFalse(result.applicable)
@@ -49,25 +50,25 @@ class ANS100TransferApplicabilityEvaluatorTest {
     @Test
     fun generatedOrImplicitOutcomesCannotTrainReliability() {
         val item = candidate()
-        assertFalse(ANS100TransferApplicabilityEvaluator.recordVerifiedOutcome(
+        assertFalse(evaluator.recordVerifiedOutcome(
             item.representationId, -1.0,
             ANS100AdaptiveLearningCycle.EvidenceSource.MODEL_GENERATED,
             "generated:1",
         ))
-        assertEquals(0, ANS100TransferApplicabilityEvaluator.outcomeCount(item.representationId))
+        assertEquals(0, evaluator.outcomeCount(item.representationId))
     }
 
     @Test
     fun repeatedVerifiedFailuresLowerApplicability() {
         val item = candidate()
         repeat(3) { index ->
-            assertTrue(ANS100TransferApplicabilityEvaluator.recordVerifiedOutcome(
+            assertTrue(evaluator.recordVerifiedOutcome(
                 item.representationId, -1.0,
                 ANS100AdaptiveLearningCycle.EvidenceSource.VERIFIED_EXTERNAL_OUTCOME,
                 "tool-result:$index",
             ))
         }
-        val result = ANS100TransferApplicabilityEvaluator.assess(
+        val result = evaluator.assess(
             item, 0.9, ANS100AdaptiveLearningCycle.TaskDomain.DECISION, "question",
         )
         assertFalse(result.applicable)
@@ -78,16 +79,16 @@ class ANS100TransferApplicabilityEvaluatorTest {
     @Test
     fun verifiedOutcomeEvidenceIsDeduplicated() {
         val item = candidate()
-        assertTrue(ANS100TransferApplicabilityEvaluator.recordVerifiedOutcome(
+        assertTrue(evaluator.recordVerifiedOutcome(
             item.representationId, 1.0,
             ANS100AdaptiveLearningCycle.EvidenceSource.VERIFIED_EXTERNAL_OUTCOME,
             "tool-result:unique",
         ))
-        assertFalse(ANS100TransferApplicabilityEvaluator.recordVerifiedOutcome(
+        assertFalse(evaluator.recordVerifiedOutcome(
             item.representationId, -1.0,
             ANS100AdaptiveLearningCycle.EvidenceSource.VERIFIED_EXTERNAL_OUTCOME,
             "tool-result:unique",
         ))
-        assertEquals(1, ANS100TransferApplicabilityEvaluator.outcomeCount(item.representationId))
+        assertEquals(1, evaluator.outcomeCount(item.representationId))
     }
 }
