@@ -4114,7 +4114,7 @@ private fun SettingsPanel(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            "Выбор сохраняется. Он применяется при следующей инициализации нейронной сети; если сеть уже запущена, перезапусти приложение. Это отдельная настройка от GPU языковой модели.",
+                            "Выбор сохраняется. Он применяется при следующей инициализации нейронной сети; если сеть уже запущена, перезапусти приложение. Это отдельная настройка от режима вычислений нейронного декодера.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
