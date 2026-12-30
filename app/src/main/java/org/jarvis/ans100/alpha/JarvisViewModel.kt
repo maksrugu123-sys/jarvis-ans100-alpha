@@ -456,7 +456,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     )
 
     /** Restores only bounded, validated outcome records; malformed rows are ignored independently. */
-    private fun restoreTransferOutcomeRecords(): List<ANS100TransferApplicabilityEvaluator.OutcomeRecord> {
+    private fun restoreTransferOutcomeRecords(): List<org.jarvis.ans100.alpha.data.ANS100TransferOutcomeRecord> {
         val raw = transferOutcomePreferences.getString("outcomes", null) ?: return emptyList()
         val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
         val cap = ANS100TransferApplicabilityEvaluator.MAX_TRACKED_REPRESENTATIONS *
@@ -465,7 +465,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         return (start until array.length()).mapNotNull { index ->
             runCatching {
                 val row = array.getJSONObject(index)
-                ANS100TransferApplicabilityEvaluator.OutcomeRecord(
+                org.jarvis.ans100.alpha.data.ANS100TransferOutcomeRecord(
                     representationId = row.getString("representation_id"),
                     reward = row.getDouble("reward"),
                     evidenceRef = row.getString("evidence_ref"),
