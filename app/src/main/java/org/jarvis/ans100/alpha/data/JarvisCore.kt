@@ -709,6 +709,7 @@ class LocalConversationCoordinator(
     semanticMemoryStorage: LocalSemanticDialogueMemoryStorage? = null,
     private val adaptiveLearningCycle: ANS100AdaptiveLearningCycle? = null,
     private val transferredDecisionIndex: ANS100TransferredRepresentationIndex? = null,
+    private val transferOutcomeAttribution: ANS100TransferOutcomeAttribution? = null,
 ) {
     private val core = JarvisCore(repository, responseEngine, memoryCache, semanticMemoryStorage)
     private val crossTaskBridge = ANS100CrossTaskRepresentationBridge()
@@ -722,6 +723,27 @@ class LocalConversationCoordinator(
         signalContext: ConversationSignalContext? = null,
         dialogueNeuralAnalysis: DialogueNeuralAnalysis? = null,
     ): List<LocalConversationMessage> = core.send(prompt, signalContext, dialogueNeuralAnalysis)
+    /** Generates one task-scoped reply and binds only the examples present in its exact trace. */
+    @Synchronized
+    fun sendForTask(
+        taskId: String,
+        prompt: String,
+        signalContext: ConversationSignalContext? = null,
+        dialogueNeuralAnalysis: DialogueNeuralAnalysis? = null,
+    ): TaskScopedResponse {
+        val captured = core.sendForTask(taskId, prompt, signalContext, dialogueNeuralAnalysis)
+        val bound = if (captured.usedTransferRepresentationIds.isEmpty()) false else {
+            transferOutcomeAttribution?.bindResponse(taskId, captured.usedTransferRepresentationIds) == true
+        }
+        return captured.copy(attributionBound = bound)
+    }
+
+    /** Only an injected independent verifier can promote a task result into transfer reliability evidence. */
+    fun recordVerifiedTaskOutcome(
+        outcome: ANS100TransferOutcomeAttribution.RawTaskOutcome,
+        verifier: ANS100TransferOutcomeAttribution.IndependentVerifier,
+    ): Boolean = transferOutcomeAttribution?.recordVerifiedOutcome(outcome, verifier) == true
+
     fun sendWithExternalResult(
         prompt: String,
         assistantResponse: String,
