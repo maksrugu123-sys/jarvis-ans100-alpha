@@ -89,7 +89,7 @@ class ANS100TrainableLanguageModuleTest {
     }
     @Test
     fun corruptSnapshotCanBeExplicitlyDiscardedBeforeRetraining() {
-        val storage = MemoryStorage().apply { snapshot = "corrupt-snapshot" }
+        val storage = MemoryStorage().apply { snapshot = "%%%corrupt%%%" }
         val module = ANS100TrainableLanguageModule(storage)
         assertTrue(module.status().storageError != null)
         try {
