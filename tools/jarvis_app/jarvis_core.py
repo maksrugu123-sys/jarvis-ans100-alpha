@@ -1,6 +1,6 @@
 """JARVIS Core conversation orchestrator for the local desktop/PWA runtime.
 
-The language model generates wording; this module owns turn routing, bounded
+The response engine generates wording; this module owns turn routing, bounded
 workspace-memory retrieval, capability reporting and explicit integration limits.
 """
 from __future__ import annotations
@@ -43,13 +43,13 @@ class JarvisCore:
 
     def __init__(
         self,
-        language_engine: Any | None,
+        response_engine: Any | None,
         signal_runtime: ConversationSignalRuntime | None = None,
         reasoning_engine: ReasoningEngineV01 | None = None,
         dialog_neuron_service: Any | None = None,
         hybrid_ans100_runtime: Any | None = None,
     ) -> None:
-        self._language_engine = language_engine
+        self._response_engine = response_engine
         self._signal_runtime = signal_runtime or ConversationSignalRuntime()
         self._dialog_neuron_service = dialog_neuron_service
         self._hybrid_ans100_runtime = hybrid_ans100_runtime
@@ -428,13 +428,12 @@ class JarvisCore:
         self,
         memories: Sequence[Mapping[str, object]] | object = (),
     ) -> dict[str, object]:
-        engine = self._language_engine
+        engine = self._response_engine
         configured = engine is not None
-        model_configured = bool(getattr(engine, "language_model_configured", configured)) if configured else False
         runtime_available = bool(getattr(engine, "runtime_available", False)) if configured else False
         backend_label = (
-            str(getattr(engine, "backend_label", "Локальный языковой модуль"))
-            if configured else "Модель не настроена"
+            str(getattr(engine, "backend_label", "Локальный ответчик"))
+            if configured else "Ответчик не настроен"
         )
         memory_count = len(memories) if isinstance(memories, (list, tuple)) else 0
         if self._hybrid_ans100_runtime is not None:
@@ -461,12 +460,10 @@ class JarvisCore:
         return {
             "core_version": self.VERSION,
             "orchestration": "active",
-            "language_engine": {
+            "response_engine": {
                 "configured": configured,
-                "language_model_configured": model_configured,
-                "mode": "local_model" if model_configured else "deterministic_fallback" if configured else "unavailable",
+                "mode": "local_fallback" if configured else "unavailable",
                 "runtime_available": runtime_available,
-                "inference_verified": False,
                 "backend_label": backend_label,
             },
             "conversation_memory": {
@@ -616,7 +613,7 @@ class JarvisCore:
             engine_arguments["external_context"] = safe_external_context
         answer = engine.respond(prompt, history, **engine_arguments)
         if not isinstance(answer, str) or not answer.strip() or len(answer) > 4_000 or chr(0) in answer:
-            raise RuntimeError("The language component returned an invalid response")
+            raise RuntimeError("The response engine returned an invalid response")
         return answer, {
             "core_version": self.VERSION,
             "retrieved_memory_count": len(recalled),
