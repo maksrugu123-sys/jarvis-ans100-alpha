@@ -518,8 +518,12 @@ class JarvisCore(
         return TaskScopedResponse(
             taskId = taskId,
             messages = messages,
-            usedTransferRepresentationIds = responseEngine.lastUsedTransferRepresentationIds()
-                .distinct().take(ANS100TransferApplicabilityEvaluator.MAX_ATTRIBUTED_REPRESENTATIONS),
+            usedTransferRepresentationIds = if (prompt.trim().startsWith("/")) {
+                emptyList()
+            } else {
+                responseEngine.lastUsedTransferRepresentationIds()
+                    .distinct().take(ANS100TransferApplicabilityEvaluator.MAX_ATTRIBUTED_REPRESENTATIONS)
+            },
             attributionBound = false,
         )
     }
