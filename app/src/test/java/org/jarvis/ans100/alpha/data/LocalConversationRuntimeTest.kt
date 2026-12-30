@@ -238,13 +238,12 @@ class LocalConversationRuntimeTest {
         var observedPrompt: String? = null
         val engine = object : LocalResponseEngine {
             override val backendLabel = "fake-response-engine"
-            override val  = true
             override fun respond(
                 prompt: String,
                 recentHistory: List<LocalConversationMessage>,
             ): String {
                 observedPrompt = prompt
-                return "language-generated reply"
+                return "response-generated reply"
             }
         }
         val coordinator = LocalConversationCoordinator(repository(MemoryStorage()), engine)
@@ -253,7 +252,7 @@ class LocalConversationRuntimeTest {
 
         assertEquals("Объясни, как работает JARVIS Core", observedPrompt)
         assertEquals("language-generated reply", messages.last().text)
-        assertTrue(coordinator.status().)
+        assertEquals("fake-response-engine", coordinator.status().responseBackend)
         assertTrue(!coordinator.status().ans100IntegratedIntoConversation)
     }
 
@@ -262,7 +261,6 @@ class LocalConversationRuntimeTest {
         var observedUnderstanding: LocalUnderstanding? = null
         val engine = object : LocalResponseEngine {
             override val backendLabel = "fake-response-engine"
-            override val  = true
 
             override fun respond(
                 prompt: String,
@@ -277,7 +275,7 @@ class LocalConversationRuntimeTest {
                 understandingContext: LocalUnderstanding?,
             ): String {
                 observedUnderstanding = understandingContext
-                return "model reply"
+                return "response reply"
             }
         }
         val coordinator = LocalConversationCoordinator(repository(MemoryStorage()), engine)
@@ -341,7 +339,7 @@ class LocalConversationRuntimeTest {
 
         assertTrue(messages.last().text.contains("не располагаю достаточными сведениями"))
         assertTrue(messages.last().text.contains("Нейронный декодер пока не обучен"))
-        assertTrue(!coordinator.status().)
+        assertEquals("Локальный резервный ответчик", coordinator.status().responseBackend)
         assertTrue(coordinator.status().understandingIntegratedIntoConversation)
         assertEquals("action_request", coordinator.status().lastUnderstandingIntent)
     }
@@ -377,7 +375,6 @@ class LocalConversationRuntimeTest {
         var seenSignal: ConversationSignalContext? = null
         val engine = object : LocalResponseEngine {
             override val backendLabel = "fake-response-engine"
-            override val  = true
             override fun respond(
                 prompt: String,
                 recentHistory: List<LocalConversationMessage>,
@@ -448,7 +445,7 @@ class LocalConversationRuntimeTest {
         assertTrue(coordinator.status().longTermMemoryIntegrated)
         assertEquals(1, coordinator.status().longTermMemoryRecordCount)
         assertEquals(0, coordinator.status().memoriesRetrievedLastTurn)
-        assertTrue(!coordinator.status().)
+        assertEquals("Локальный резервный ответчик", coordinator.status().responseBackend)
     }
 
     @Test
