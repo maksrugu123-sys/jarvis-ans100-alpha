@@ -12,7 +12,6 @@ class LocalFallbackResponseEngine:
     """Offline response engine matching the LocalResponseEngine contract."""
 
     runtime_available = True
-    language_model_configured = False
     backend_label = "JARVIS · локальный офлайн-контур"
 
     def respond(
