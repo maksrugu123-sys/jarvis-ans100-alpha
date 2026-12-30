@@ -83,6 +83,24 @@ class ANS100NeuralAssociationLearnerAdapterTest {
     }
 
     @Test
+    fun sharedCycleRoutesAndDeduplicatesExplicitAssociationRating() {
+        var calls = 0
+        val adapter = ANS100NeuralAssociationLearnerAdapter { _, _, _, _, _ ->
+            calls++
+            3
+        }
+        val cycle = ANS100AdaptiveLearningCycle(learners = listOf(adapter))
+
+        val first = cycle.observe(experience())
+        val repeated = cycle.observe(experience())
+
+        assertTrue(first.accepted)
+        assertTrue(first.learningApplied)
+        assertTrue(repeated.duplicate)
+        assertEquals(1, calls)
+    }
+
+    @Test
     fun malformedCandidateIsRejectedBeforeNetworkCallback() {
         var calls = 0
         val adapter = ANS100NeuralAssociationLearnerAdapter { _, _, _, _, _ ->
