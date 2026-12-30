@@ -469,7 +469,7 @@ class ANS100NeuralResponseGeneratorTest {
     }
 
     @Test
-    fun coordinatorUsesAnsGeneratorAndDoesNotAdvertiseLanguageModel() {
+    fun coordinatorUsesAnsGeneratorWithoutPretrainedWeights() {
         val storage = object : ConversationStorage {
             var value: String? = null
             override fun read(): String? = value
@@ -488,7 +488,7 @@ class ANS100NeuralResponseGeneratorTest {
 
         val messages = core.send("Что ты умеешь?")
 
-        assertTrue(messages.last().text.contains("внешней языковой модели"))
+        assertTrue(messages.last().text.contains("предобученных весов"))
         assertFalse(core.status().languageModelConfigured)
         assertTrue(core.backendLabel.contains("ANS-100 Neural Response"))
     }
