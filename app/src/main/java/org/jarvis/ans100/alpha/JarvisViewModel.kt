@@ -23,6 +23,7 @@ import org.jarvis.ans100.alpha.data.ANS100NeuralResponseGenerator
 import org.jarvis.ans100.alpha.data.ANS100TrainableLanguageModule
 import org.jarvis.ans100.alpha.data.ANS100AdaptiveLearningCycle
 import org.jarvis.ans100.alpha.data.ANS100TransferredRepresentationIndex
+import org.jarvis.ans100.alpha.data.ANS100TransferApplicabilityEvaluator
 import org.jarvis.ans100.alpha.data.ANS100SequenceLanguageLearnerAdapter
 import org.jarvis.ans100.alpha.data.ANS100NeuralAssociationLearnerAdapter
 import org.jarvis.ans100.alpha.data.ANS100SequenceFeedbackTrainer
@@ -404,6 +405,31 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         "jarvis_transferred_decision_v1",
         Application.MODE_PRIVATE,
     )
+    // Verified tool outcomes have their own bounded journal, separate from examples and memory.
+    private val transferOutcomePreferences = appContext.getSharedPreferences(
+        "jarvis_transfer_outcomes_v1",
+        Application.MODE_PRIVATE,
+    )
+    private val transferApplicabilityEvaluator = ANS100TransferApplicabilityEvaluator(
+        initialOutcomes = restoreTransferOutcomeRecords(),
+        onChanged = { records ->
+            val json = JSONArray().apply {
+                records.takeLast(
+                    ANS100TransferApplicabilityEvaluator.MAX_TRACKED_REPRESENTATIONS *
+                        ANS100TransferApplicabilityEvaluator.MAX_OUTCOMES_PER_REPRESENTATION,
+                ).forEach { record ->
+                    put(JSONObject().apply {
+                        put("representation_id", record.representationId)
+                        put("reward", record.reward)
+                        put("evidence_ref", record.evidenceRef)
+                    })
+                }
+            }
+            check(transferOutcomePreferences.edit().putString("outcomes", json.toString()).commit()) {
+                "Не удалось сохранить историю проверенных результатов переноса."
+            }
+        },
+    )
     private val transferredDecisionIndex = ANS100TransferredRepresentationIndex(
         targetDomain = ANS100AdaptiveLearningCycle.TaskDomain.DECISION,
         initialCandidates = restoreTransferredDecisionCandidates(),
@@ -428,6 +454,25 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             }
         },
     )
+
+    /** Restores only bounded, validated outcome records; malformed rows are ignored independently. */
+    private fun restoreTransferOutcomeRecords(): List<ANS100TransferApplicabilityEvaluator.OutcomeRecord> {
+        val raw = transferOutcomePreferences.getString("outcomes", null) ?: return emptyList()
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        val cap = ANS100TransferApplicabilityEvaluator.MAX_TRACKED_REPRESENTATIONS *
+            ANS100TransferApplicabilityEvaluator.MAX_OUTCOMES_PER_REPRESENTATION
+        val start = (array.length() - cap).coerceAtLeast(0)
+        return (start until array.length()).mapNotNull { index ->
+            runCatching {
+                val row = array.getJSONObject(index)
+                ANS100TransferApplicabilityEvaluator.OutcomeRecord(
+                    representationId = row.getString("representation_id"),
+                    reward = row.getDouble("reward"),
+                    evidenceRef = row.getString("evidence_ref"),
+                )
+            }.getOrNull()
+        }
+    }
 
     /** Corrupt rows are skipped independently; the snapshot is capped before restoration. */
     private fun restoreTransferredDecisionCandidates():
@@ -498,7 +543,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         LocalConversationRepository(
             SharedPreferencesConversationStorage(application.applicationContext),
         ),
-        ANS100NeuralResponseGenerator(sequenceLanguageModule, transferredDecisionIndex),
+        ANS100NeuralResponseGenerator(
+            sequenceLanguageModule,
+            transferredDecisionIndex,
+            transferApplicabilityEvaluator,
+        ),
         workspaceMemoryCache,
         sequenceLanguageModule,
         phoneSemanticMemoryStorage,
