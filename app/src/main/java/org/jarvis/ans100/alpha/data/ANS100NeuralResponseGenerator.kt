@@ -168,6 +168,7 @@ class ANS100NeuralResponseGenerator(
         val source = when {
             intent == neuralIntent -> "trained_neural_readout_plus_core"
             selectedMemories.isNotEmpty() -> "approved_memory_plus_core"
+            transferredExamples.isNotEmpty() -> "cross_task_correction_examples_plus_core"
             else -> "core_analysis_and_dialogue"
         }
 
