@@ -98,7 +98,7 @@ The native Kotlin/Compose app at app/ has a JARVIS Core-owned in-process text co
 | `tools/neuron_runtime/test_task_loop.py` | Task Loop execution, approval, recovery, and combined persistent policy/executor ledger integration tests (22 authored, not run) |
 | `docs/JARVIS_TASK_LOOP_V0_1.md` | Task Loop V0.1 flow, durable child-step ledger, idempotency and recovery limits |
 | `app/src/main/java/org/jarvis/ans100/alpha/MainActivity.kt` | Russian Compose dashboard, JPVR task/session administration, reasoning preview and SAF encrypted workspace transfer UI |
-| app/src/main/java/org/jarvis/ans100/alpha/data/LocalConversationRuntime.kt | Bounded Android-local conversation repository, response-engine interface and deterministic no-LLM fallback |
+| app/src/main/java/org/jarvis/ans100/alpha/data/LocalConversationRuntime.kt | Bounded Android-local conversation repository and response-engine contract |
 | app/src/main/java/org/jarvis/ans100/alpha/data/SharedPreferencesConversationStorage.kt | App-private persistent storage for Android-local chat history |
 | app/src/test/java/org/jarvis/ans100/alpha/data/LocalConversationRuntimeTest.kt | Ten conversation repository/Core/memory/signal routing tests (authored, not run) |
 | app/src/main/java/org/jarvis/ans100/alpha/data/JarvisCore.kt | Android conversation orchestrator, bounded JPVR recall and ANS-100 signal summary contract |
