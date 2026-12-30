@@ -492,4 +492,43 @@ class ANS100NeuralResponseGeneratorTest {
         assertFalse(core.status().languageModelConfigured)
         assertTrue(core.backendLabel.contains("ANS-100 Neural Response"))
     }
+    @Test
+    fun trainedDecoderDoesNotOverrideDeterministicMetaAndActionRoutes() {
+        val storage = object : ANS100SequenceModelStorage {
+            var value: String? = null
+            override fun readSnapshot(): String? = value
+            override fun writeSnapshot(snapshot: String): Boolean {
+                value = snapshot
+                return true
+            }
+            override fun clearSnapshot(): Boolean {
+                value = null
+                return true
+            }
+        }
+        val module = ANS100TrainableLanguageModule(storage)
+        module.trainPairs(
+            List(8) { "Ты можешь всегда только догадываться?" to "Да, могу." },
+            epochs = 8,
+        )
+        val generator = ANS100NeuralResponseGenerator(module)
+
+        val metaPrompt = "Можешь всегда только догадываться?"
+        val metaReply = generator.respond(
+            metaPrompt, emptyList(), emptyList(), null,
+            LocalUnderstandingPipeline().analyze(metaPrompt), null,
+        )
+        assertTrue(metaReply.startsWith("Нет. Я не должен только догадываться"))
+        assertEquals("meta_reasoning_question", generator.lastTrace.strategy)
+
+        val actionPrompt = "Запусти приложение на телефоне"
+        val actionReply = generator.respond(
+            actionPrompt, emptyList(), emptyList(), null,
+            LocalUnderstandingPipeline().analyze(actionPrompt), null,
+        )
+        assertTrue(actionReply.isNotBlank())
+        assertEquals("action_request", generator.lastTrace.strategy)
+        assertFalse(actionReply.contains("Я уже запустил"))
+    }
+
 }
