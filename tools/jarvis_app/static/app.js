@@ -1278,7 +1278,7 @@ async function refreshAns100Status() {
       count + " нейронов · " + edges + " связей · " + populations +
       " популяций · версия V" + String(topology.version || "—") + ". " +
       (active
-        ? "Подключена к чату перед языковой моделью. " + inputContract + " " + runtimeMode +
+        ? "Подключена как отдельный числовой сигнал. " + inputContract + " " + runtimeMode +
           " Обучение и постоянное хранение состояния пока выключены."
         : "Топология описана, но не активна в текущем чате.") +
       " Решение сети — вспомогательный сигнал, не самостоятельное понимание.";
@@ -1387,7 +1387,7 @@ $("#chat-form").addEventListener("submit", async event => {
   } finally {
     button.disabled = false;
     button.textContent = conversationReady
-      ? (conversationMode === "fallback" ? "Отправить JARVIS" : "Отправить локальной модели")
+      ? ("Отправить JARVIS")
       : "Команда браузера";
   }
 });
