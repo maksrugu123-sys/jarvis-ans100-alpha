@@ -98,14 +98,15 @@ New component: `ANS100AdaptiveLearningCycle`.
 - Routes an experience only to the learner adapter registered for that domain.
 - Accepts only explicit user corrections, verified external outcomes or controlled benchmark labels. Model-generated output and implicit behavior are rejected as teaching signals.
 - Validates bounded input/output sizes and finite non-zero rewards.
-- Suppresses repeated experience IDs within the current process and leaves an ID retryable if the learner throws.
-- `ANS100SequenceLanguageLearnerAdapter` now routes explicit corrections and verified outcomes into the existing persisted recurrent text decoder via its established feedback trainer. It does not accept controlled benchmark labels.
+- Suppresses repeated experience IDs using a bounded 2,048-entry ledger restored from Android SharedPreferences; IDs are committed after the learner returns successfully. A storage failure after model-weight persistence can still leave a narrow duplicate-retry window because the model snapshot and ID ledger are separate stores.
+- `ANS100SequenceLanguageLearnerAdapter` routes explicit corrections and verified outcomes into the existing persisted recurrent text decoder via its established feedback trainer. It does not accept controlled benchmark labels.
+- The Android ViewModel wires this adapter into the live ANS training screen's explicit correction action. The correction passes through the shared cycle; repeated prompt/correction pairs receive stable SHA-256 IDs. Ordinary chat messages and generated answers are not silently treated as labels.
 - Does not itself create cross-domain transfer or merge model weights. Other domains still need their own adapters and durable storage.
 
-This is an orchestration foundation, not evidence that all task domains are already connected or that JARVIS adapts to arbitrary tasks. The current language decoder and association learner remain separate until their adapters are explicitly implemented and tested. The in-process duplicate window is not a durable exactly-once guarantee across application restarts.
+This is an orchestration foundation, not evidence that all task domains are already connected or that JARVIS adapts to arbitrary tasks. Only the language correction path is wired to the Android UI; association, decision, tool-use and memory-retrieval domains still need adapters. The persisted ID ledger improves restart deduplication but is not a transactional exactly-once guarantee across the separate model and preference stores.
 
 ### C6 tests authored
 
-`ANS100AdaptiveLearningCycleTest` covers trusted routing, rejection of self-generated/implicit feedback, duplicate suppression in one process, missing adapters and retry after a learner failure. `ANS100SequenceLanguageLearnerAdapterTest` covers routing a user correction into persisted decoder fine-tuning and rejection of unsupported benchmark updates.
+`ANS100AdaptiveLearningCycleTest` covers trusted routing, rejection of self-generated/implicit feedback, duplicate suppression, restored-ID deduplication, missing adapters and retry after a learner failure. `ANS100SequenceLanguageLearnerAdapterTest` covers routing a user correction into persisted decoder fine-tuning and rejection of unsupported benchmark updates.
 
 **Test state:** AUTHORED, NOT RUN. No Gradle build, JVM test suite, CI run, APK or device verification was performed for C6.
