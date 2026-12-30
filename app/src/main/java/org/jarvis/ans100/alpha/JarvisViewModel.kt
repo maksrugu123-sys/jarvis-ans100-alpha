@@ -23,6 +23,7 @@ import org.jarvis.ans100.alpha.data.ANS100NeuralResponseGenerator
 import org.jarvis.ans100.alpha.data.ANS100TrainableLanguageModule
 import org.jarvis.ans100.alpha.data.ANS100AdaptiveLearningCycle
 import org.jarvis.ans100.alpha.data.ANS100SequenceLanguageLearnerAdapter
+import org.jarvis.ans100.alpha.data.ANS100NeuralAssociationLearnerAdapter
 import org.jarvis.ans100.alpha.data.ANS100SequenceFeedbackTrainer
 import org.jarvis.ans100.alpha.data.ANS100TrainableSequenceDecoder
 import org.jarvis.ans100.alpha.data.FileANS100SequenceModelStorage
@@ -398,7 +399,18 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         Application.MODE_PRIVATE,
     )
     private val adaptiveLearningCycle = ANS100AdaptiveLearningCycle(
-        learners = listOf(ANS100SequenceLanguageLearnerAdapter(sequenceLanguageModule)),
+        learners = listOf(
+            ANS100SequenceLanguageLearnerAdapter(sequenceLanguageModule),
+            ANS100NeuralAssociationLearnerAdapter { turnId, candidateId, feedbackId, reward, source ->
+                hybridNeuronNetwork.applyNeuralAssociationFeedback(
+                    feedbackId = feedbackId,
+                    turnId = turnId,
+                    candidateId = candidateId,
+                    reward = reward,
+                    source = source,
+                )
+            },
+        ),
         initialRememberedExperienceIds = runCatching {
             val saved = JSONArray(adaptiveLearningPreferences.getString("processed_ids", "[]"))
             List(saved.length()) { index -> saved.getString(index) }
@@ -1879,24 +1891,31 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             ),
         )
         hybridNetworkExecutor.execute {
-            val updated = runCatching {
-                hybridNeuronNetwork.applyNeuralAssociationFeedback(
-                    feedbackId = trace.third,
-                    turnId = trace.first,
-                    candidateId = trace.second,
-                    reward = if (positive) 1.0 else -1.0,
-                    source = org.jarvis.ans100.alpha.data.ANS100CandidateFeedbackLearner.FeedbackSource.EXPLICIT_USER,
+            val cycleResult = runCatching {
+                val reward = if (positive) 1.0 else -1.0
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest((trace.first + "|" + trace.second + "|" + reward).toByteArray(Charsets.UTF_8))
+                    .joinToString("") { "%02x".format(it) }
+                adaptiveLearningCycle.observe(
+                    ANS100AdaptiveLearningCycle.Experience(
+                        id = "assoc-$digest",
+                        domain = ANS100AdaptiveLearningCycle.TaskDomain.CONCEPT_ASSOCIATION,
+                        input = trace.first,
+                        expectedOutcome = trace.second,
+                        observedOutcome = trace.third,
+                        reward = reward,
+                        source = ANS100AdaptiveLearningCycle.EvidenceSource.EXPLICIT_USER_CORRECTION,
+                    ),
                 )
-            }.getOrDefault(0)
+            }
             mainHandler.post {
                 val current = mutableState.value
                 mutableState.value = current.copy(conversation = current.conversation.copy(
                     neuralAssociationFeedback = null,
-                    hybridFeedbackMessage = if (updated > 0) {
-                        "Связь понятий сохранена: обновлено синапсов — $updated."
-                    } else {
-                        "Оценка связи принята, но подходящих следов для обучения нет."
-                    },
+                    hybridFeedbackMessage = cycleResult.fold(
+                        { it.detail },
+                        { "Не удалось применить оценку связи: ${it.message ?: "ошибка обучения"}" },
+                    ),
                 ))
             }
         }
