@@ -15,6 +15,7 @@ class ANS100CrossTaskRepresentationBridgeTest {
         sourceDomain = ANS100AdaptiveLearningCycle.TaskDomain.LANGUAGE,
         spaceId = "ans-shared-v1",
         values = listOf(0.1, -0.25, 0.8),
+        content = "verified representation text",
         quality = quality,
         source = source,
         evidenceRef = "verified:task-17",
