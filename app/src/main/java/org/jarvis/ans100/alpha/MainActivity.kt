@@ -4400,6 +4400,23 @@ private fun AnsSequenceTrainingPanel(
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         }
+        if (state.status.startsWith("Ошибка хранилища:")) {
+            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Повреждён checkpoint декодера", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Обучение заблокировано, чтобы не перезаписать неизвестное состояние. Можно явно удалить только повреждённые веса и начать обучение заново; история диалога не затрагивается.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(
+                        onClick = onResetCorruptCheckpoint,
+                        enabled = !state.busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Удалить повреждённые веса и восстановить декодер") }
+                }
+            }
+        }
         Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 SectionHeading("1 · Обучающие пары", "вопрос => правильный ответ")
