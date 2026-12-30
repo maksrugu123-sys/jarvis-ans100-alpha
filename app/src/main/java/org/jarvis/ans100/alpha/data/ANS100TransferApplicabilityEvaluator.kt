@@ -6,7 +6,7 @@ package org.jarvis.ans100.alpha.data
  * Lexical cosine is only a relevance feature. It is not truth, confidence in
  * the answer, or proof that applying an example will improve a task.
  */
-object ANS100TransferApplicabilityEvaluator {
+class ANS100TransferApplicabilityEvaluator {
     data class Assessment(
         val applicable: Boolean,
         val score: Double,
@@ -98,12 +98,14 @@ object ANS100TransferApplicabilityEvaluator {
         } else null
     }
 
-    const val MIN_SIMILARITY = 0.38
-    const val MIN_APPLICABILITY_SCORE = 0.55
-    const val MIN_OUTCOME_RELIABILITY = 0.35
-    const val MIN_OUTCOMES_FOR_RELIABILITY = 3
-    const val MAX_OUTCOMES_PER_REPRESENTATION = 32
-    const val MAX_TRACKED_REPRESENTATIONS = 512
-    private const val ID_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
-    private val SUPPORTED_INTENTS = setOf("question", "explanation")
+    companion object {
+        const val MIN_SIMILARITY = 0.38
+        const val MIN_APPLICABILITY_SCORE = 0.55
+        const val MIN_OUTCOME_RELIABILITY = 0.35
+        const val MIN_OUTCOMES_FOR_RELIABILITY = 3
+        const val MAX_OUTCOMES_PER_REPRESENTATION = 32
+        const val MAX_TRACKED_REPRESENTATIONS = 512
+        private const val ID_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        private val SUPPORTED_INTENTS = setOf("question", "explanation")
+    }
 }
