@@ -29,6 +29,11 @@ class ANS100TransferredRepresentationIndex(
     @Synchronized
     fun accept(candidate: ANS100CrossTaskRepresentationBridge.TransferCandidate): Boolean {
         require(candidate.targetDomain == targetDomain) { "transfer candidate targets another domain" }
+        require(candidate.sourceDomain != candidate.targetDomain) { "same-domain values are not cross-task transfers" }
+        require(
+            candidate.source == ANS100AdaptiveLearningCycle.EvidenceSource.EXPLICIT_USER_CORRECTION ||
+                candidate.source == ANS100AdaptiveLearningCycle.EvidenceSource.VERIFIED_EXTERNAL_OUTCOME,
+        ) { "untrusted provenance cannot enter the target index" }
         require(candidate.spaceId == ANS100SharedRepresentationEncoder.SPACE_ID) {
             "unsupported shared representation space"
         }
