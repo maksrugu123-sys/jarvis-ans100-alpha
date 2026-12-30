@@ -3,7 +3,7 @@ package org.jarvis.ans100.alpha.data
 /**
  * Compatibility policy adapter for callers that do not have a completed
  * hybrid-population turn. The live Android dialogue route uses
- * ANS100HybridPopulationController and its evidence-bound Qwen handoff instead.
+ * ANS100HybridPopulationController and its evidence-bound decision contract instead.
  * This policy remains Core-heuristic orchestration, not a learned neural model.
  */
 class ANS100DecisionPolicy {
