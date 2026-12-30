@@ -28,6 +28,7 @@ class ANS100TransferredRepresentationIndex(
     /** Accepts only a candidate already approved by ANS100CrossTaskRepresentationBridge. */
     @Synchronized
     fun accept(candidate: ANS100CrossTaskRepresentationBridge.TransferCandidate): Boolean {
+        require(candidate.representationId.matches(ID_PATTERN)) { "invalid representation ID" }
         require(candidate.targetDomain == targetDomain) { "transfer candidate targets another domain" }
         require(candidate.sourceDomain != candidate.targetDomain) { "same-domain values are not cross-task transfers" }
         require(
@@ -38,7 +39,9 @@ class ANS100TransferredRepresentationIndex(
             "unsupported shared representation space"
         }
         require(candidate.values.size == ANS100SharedRepresentationEncoder.DIMENSIONS)
-        require(candidate.content.isNotBlank() && candidate.content.length <= ANS100CrossTaskRepresentationBridge.MAX_CONTENT_CHARS)
+        require(candidate.content.isNotBlank() &&
+            candidate.content.length <= ANS100CrossTaskRepresentationBridge.MAX_CONTENT_CHARS &&
+            candidate.content.none { it == '\u0000' })
         require(candidate.values.all { it.isFinite() && it in -1.0..1.0 })
         require(candidate.quality.isFinite() && candidate.quality in MIN_QUALITY..1.0)
         require(candidate.evidenceRef.isNotBlank() && candidate.evidenceRef.length <= 128)
@@ -84,6 +87,7 @@ class ANS100TransferredRepresentationIndex(
     fun size(): Int = entries.size
 
     companion object {
+        private val ID_PATTERN = Regex("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
         const val DEFAULT_MAX_ENTRIES = 256
         const val MAX_ENTRIES = 2_048
         const val DEFAULT_QUERY_LIMIT = 3
