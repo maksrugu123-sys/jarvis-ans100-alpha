@@ -102,7 +102,7 @@ class ANS100TransferredRepresentationIndex(
         require(candidate.values.size == ANS100SharedRepresentationEncoder.DIMENSIONS)
         require(candidate.content.isNotBlank() &&
             candidate.content.length <= ANS100CrossTaskRepresentationBridge.MAX_CONTENT_CHARS &&
-            candidate.content.none { it == '\\u0000' })
+            candidate.content.none { it == '\u0000' })
         require(candidate.values.all { it.isFinite() && it in -1.0..1.0 })
         require(candidate.quality.isFinite() && candidate.quality in MIN_QUALITY..1.0)
         require(candidate.evidenceRef.isNotBlank() && candidate.evidenceRef.length <= 128)
