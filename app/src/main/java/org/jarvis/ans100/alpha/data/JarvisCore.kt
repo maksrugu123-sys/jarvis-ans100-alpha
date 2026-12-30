@@ -519,7 +519,7 @@ class JarvisCore(
             taskId = taskId,
             messages = messages,
             usedTransferRepresentationIds = responseEngine.lastUsedTransferRepresentationIds()
-                .distinct().take(ANS100TransferOutcomeAttribution.MAX_BOUND_REPRESENTATIONS),
+                .distinct().take(ANS100TransferApplicabilityEvaluator.MAX_ATTRIBUTED_REPRESENTATIONS),
             attributionBound = false,
         )
     }
