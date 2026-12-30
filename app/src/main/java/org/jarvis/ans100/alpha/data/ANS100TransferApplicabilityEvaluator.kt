@@ -1,5 +1,11 @@
 package org.jarvis.ans100.alpha.data
 
+data class ANS100TransferOutcomeRecord(
+    val representationId: String,
+    val reward: Double,
+    val evidenceRef: String,
+)
+
 /**
  * Conservative target-side gate for previously corrected cross-task examples.
  *
@@ -7,7 +13,7 @@ package org.jarvis.ans100.alpha.data
  * the answer, or proof that applying an example will improve a task.
  */
 class ANS100TransferApplicabilityEvaluator(
-    initialOutcomes: Collection<OutcomeRecord> = emptyList(),
+    initialOutcomes: Collection<ANS100TransferOutcomeRecord> = emptyList(),
     private val onChanged: (List<OutcomeRecord>) -> Unit = {},
 ) {
     data class Assessment(
@@ -15,12 +21,6 @@ class ANS100TransferApplicabilityEvaluator(
         val score: Double,
         val outcomeReliability: Double?,
         val reason: String,
-    )
-
-    data class OutcomeRecord(
-        val representationId: String,
-        val reward: Double,
-        val evidenceRef: String,
     )
 
     private data class Outcome(val reward: Double, val evidenceRef: String)
@@ -122,11 +122,11 @@ class ANS100TransferApplicabilityEvaluator(
     fun outcomeCount(representationId: String): Int = outcomes[representationId]?.size ?: 0
 
     @Synchronized
-    fun snapshot(): List<OutcomeRecord> = outcomes.flatMap { (id, history) ->
-        history.map { OutcomeRecord(id, it.reward, it.evidenceRef) }
+    fun snapshot(): List<ANS100TransferOutcomeRecord> = outcomes.flatMap { (id, history) ->
+        history.map { ANS100TransferOutcomeRecord(id, it.reward, it.evidenceRef) }
     }
 
-    private fun isValidRecord(record: OutcomeRecord): Boolean =
+    private fun isValidRecord(record: ANS100TransferOutcomeRecord): Boolean =
         record.representationId.matches(ID_PATTERN) &&
             record.reward.isFinite() && record.reward in -1.0..1.0 &&
             record.evidenceRef.isNotBlank() && record.evidenceRef.length <= 128
