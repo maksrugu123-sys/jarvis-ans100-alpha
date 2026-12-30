@@ -918,6 +918,35 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun resetAnsSequenceModelAfterStorageErrorAsync() {
+        val current = mutableState.value.sequenceTraining
+        if (current.busy) return
+        if (sequenceLanguageModule.status().storageError == null) return
+        mutableState.value = mutableState.value.copy(sequenceTraining = current.copy(
+            busy = true,
+            message = "Удаление повреждённого checkpoint…",
+        ))
+        sequenceTrainingExecutor.execute {
+            val result = runCatching { sequenceLanguageModule.resetAfterStorageError() }
+            mainHandler.post {
+                val previous = mutableState.value.sequenceTraining
+                val status = sequenceLanguageModule.status()
+                mutableState.value = mutableState.value.copy(sequenceTraining = previous.copy(
+                    busy = false,
+                    status = when {
+                        status.storageError != null -> "Ошибка хранилища: " + status.storageError
+                        status.trained -> "Обучена · словарь: " + status.vocabularySize + " · скрытый слой: " + status.hiddenSize
+                        else -> "Не обучена · повреждённый checkpoint удалён"
+                    },
+                    message = result.fold(
+                        { "Повреждённые веса удалены. Теперь можно загрузить проверенные пары и обучить декодер заново." },
+                        { "Не удалось восстановить декодер: " + (it.message ?: "неизвестная ошибка") },
+                    ),
+                ))
+            }
+        }
+    }
+
     fun applyAnsSequenceCorrectionAsync(prompt: String, correction: String) {
         val current = mutableState.value.sequenceTraining
         if (current.busy) return
