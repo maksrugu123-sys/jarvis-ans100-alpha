@@ -394,7 +394,7 @@ class LocalConsoleService:
             core_status = self.jarvis_core.status(memories)
             runtime_ready = self.response_engine.runtime_available
             label = self.response_engine.backend_label
-            chat_mode = "neuron_native"
+            chat_mode = "local_fallback"
             return {
                 "revision": self.workspace_revision,
                 "conversation": record,
@@ -496,7 +496,7 @@ class LocalConsoleService:
                 "model_configured": False,
                 "runtime_available": runtime_ready,
                 "chat_available": True,
-                "chat_mode": "neuron_native",
+                "chat_mode": "local_fallback",
                 "backend_label": self.response_engine.backend_label,
                 "dialogue_neurons": self.dialog_neurons.status(),
                 "core_status": self.jarvis_core.status(memories),
