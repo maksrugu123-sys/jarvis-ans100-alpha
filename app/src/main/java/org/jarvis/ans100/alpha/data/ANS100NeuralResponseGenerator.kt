@@ -19,6 +19,9 @@ class ANS100NeuralResponseGenerator(
     private val transferApplicabilityEvaluator: ANS100TransferApplicabilityEvaluator = ANS100TransferApplicabilityEvaluator(),
 ) : LocalResponseEngine {
 
+    override fun lastUsedTransferRepresentationIds(): List<String> =
+        lastTrace.usedTransferRepresentationIds.toList()
+
     /** Verified external outcomes may be recorded by a future trusted tool-ingestion path. */
     fun recordVerifiedTransferOutcome(
         representationId: String,
