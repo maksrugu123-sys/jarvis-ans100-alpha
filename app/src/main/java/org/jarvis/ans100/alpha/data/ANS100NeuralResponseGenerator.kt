@@ -35,7 +35,6 @@ class ANS100NeuralResponseGenerator(
         private set
 
     override val backendLabel: String = "ANS-100 Neural Response v1 · локально"
-    override val languageModelConfigured: Boolean = false
     override val supportsWorkspaceMemory: Boolean = true
 
     override fun respond(
