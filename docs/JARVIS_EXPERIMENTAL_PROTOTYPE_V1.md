@@ -78,7 +78,7 @@ The existing Jetpack Compose client remains in `app/` (application ID `org.jarvi
 - approved local memories;
 - an in-process ten-neuron Kotlin ANS-100 signal pass;
 - a separate 10,000-slot sparse dialogue-intent classifier with four labels, local numeric checkpoint, metrics display and explicit feedback buttons;
-- an optional SQLite/JNVM sparse LIF-DT dialogue graph with 9,996 feature neurons and four terminal outputs, initialized by the user and fed at most 128 hashed feature events per ordinary turn; explicit feedback may apply bounded delayed numeric R-STDP when an eligibility trace exists. The graph is a separate numeric side channel, not the 10,000-slot classifier, does not independently choose a label and does not control Qwen's reply;
+- an optional SQLite/JNVM sparse LIF-DT dialogue graph with 9,996 feature neurons and four terminal outputs, initialized by the user and fed at most 128 hashed feature events per ordinary turn; explicit feedback may apply bounded delayed numeric R-STDP when an eligibility trace exists. The graph is a separate numeric side channel, not the 10,000-slot classifier, does not independently choose a label and does not generate or control the recurrent decoder's reply;
 - optional Termux extension for the authenticated loopback Python bridge, shared workspace, task/session administration, symbolic reasoning preview, and encrypted workspace transfer/backup.
 
 #### Native ANS sequence decoder
