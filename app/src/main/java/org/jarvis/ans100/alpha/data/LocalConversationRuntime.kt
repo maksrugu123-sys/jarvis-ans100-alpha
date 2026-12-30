@@ -303,8 +303,17 @@ data class DialogueNeuralAnalysis(
     }
 }
 
+data class TaskScopedResponse(
+    val taskId: String,
+    val messages: List<LocalConversationMessage>,
+    val usedTransferRepresentationIds: List<String>,
+    val attributionBound: Boolean,
+)
+
 interface LocalResponseEngine {
     val backendLabel: String
+    /** Exact transferred examples admitted to the most recently generated response. */
+    fun lastUsedTransferRepresentationIds(): List<String> = emptyList()
     /** True when the engine can use approved workspace memories. */
     val supportsWorkspaceMemory: Boolean get() = false
     fun respond(
