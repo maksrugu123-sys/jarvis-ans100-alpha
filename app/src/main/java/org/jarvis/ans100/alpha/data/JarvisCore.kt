@@ -396,7 +396,7 @@ internal object LocalDialogueFastPaths {
 }
 
 /**
- * Owns every Android conversation turn. Language generation, read-only JPVR
+ * Owns every Android conversation turn. Response generation, read-only JPVR
  * recall and the optional ANS-100 signal pass are separate components.
  */
 data class JarvisCoreStatus(
