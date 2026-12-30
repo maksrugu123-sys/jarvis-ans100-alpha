@@ -305,10 +305,8 @@ data class DialogueNeuralAnalysis(
 
 interface LocalResponseEngine {
     val backendLabel: String
-    /** True only when a local model artifact is installed; inference is not implied. */
-    val languageModelConfigured: Boolean get() = false
-    /** True when the engine can use approved workspace memories without an LLM. */
-    val supportsWorkspaceMemory: Boolean get() = languageModelConfigured
+    /** True when the engine can use approved workspace memories. */
+    val supportsWorkspaceMemory: Boolean get() = false
     fun respond(
         prompt: String,
         recentHistory: List<LocalConversationMessage>,
@@ -342,9 +340,9 @@ interface LocalResponseEngine {
     ): String = respond(prompt, recentHistory, memoryContext, signalContext, understandingContext)
 }
 
-/** Deterministic command/greeting fallback; it deliberately is not an LLM. */
+/** Deterministic command/greeting fallback used only when the neural decoder is unavailable. */
 class LocalFallbackResponseEngine : LocalResponseEngine {
-    override val backendLabel: String = "Локальный базовый ответчик · без LLM"
+    override val backendLabel: String = "Локальный резервный ответчик"
 
     override fun respond(
         prompt: String,
@@ -372,19 +370,19 @@ class LocalFallbackResponseEngine : LocalResponseEngine {
                 normalized == "что ты умеешь" || normalized == "что ты можешь" -> {
                 "Сейчас доступен базовый локальный режим. Команды: /help — справка, " +
                     "/status — состояние. Я могу принять и сохранить текст диалога. " +
-                    "Полноценная языковая модель, голос и выполнение действий пока не подключены."
+                    "Нейронный декодер пока не обучен; голос и выполнение действий отключены."
             }
             normalized == "/status" -> {
                 "JARVIS работает через локальный ответчик внутри Android-приложения. " +
                     "Для этого диалога не нужны Termux, сервер или интернет. " +
-                    "Языковая модель и нейронный runtime пока не подключены; внешние действия выключены."
+                    "Нейронный декодер пока не обучен; внешние действия выключены."
             }
             understandingContext?.intent == "greeting" || normalized in setOf(
                 "привет", "здравствуй", "здравствуйте", "доброе утро",
                 "добрый день", "добрый вечер", "hello", "hi",
             ) || normalized.startsWith("привет ") -> {
                 "Привет! Я JARVIS. Диалог сохраняется локально на этом устройстве. " +
-                    "Пока я использую базовый ответчик, а не полноценную языковую модель. " +
+                    "Пока используется ограниченный резервный ответчик. " +
                     "Напиши /help, чтобы увидеть доступные команды."
             }
             understandingContext?.intent == "thanks" -> {
@@ -395,7 +393,7 @@ class LocalFallbackResponseEngine : LocalResponseEngine {
             }
             understandingContext != null -> {
                 "Я разобрал сообщение локально, но пока не располагаю достаточными сведениями для уверенного ответа. " +
-                    "Уточни, пожалуйста, какой именно результат тебе нужен. Языковая модель для этого ответа не использовалась."
+                    "Уточни, пожалуйста, какой именно результат тебе нужен. Нейронный декодер пока не обучен на достаточном корпусе."
             }
             else -> {
                 "Я получил и сохранил сообщение локально, но пока не могу дать содержательный " +
