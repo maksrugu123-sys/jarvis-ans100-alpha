@@ -157,4 +157,4 @@ New component: `ANS100TransferredRepresentationIndex`.
 - `LocalConversationCoordinator.learnExplicitLanguageCorrection` and `correctLatestAnswer` first submit explicit feedback to the LANGUAGE learner. Only a result with `learningApplied=true` is considered for transfer.
 - The accepted source payload contains a bounded pair of original prompt and corrected continuation. The bridge validates provenance and the shared feature-space ID before the DECISION index accepts it.
 - `ANS100NeuralResponseGenerator` queries that index on each normal prompt. For question/explanation replies, retrieved correction examples are shown as examples only; they are not promoted to approved workspace facts, training labels or action instructions.
-- The transfer index is session-memory only at this stage. App restart clears it; persistence is a separate follow-up task.
+- The transfer index is persisted locally in the dedicated app-private store described above. It remains separate from the user's exportable workspace memory and from neural model weights.
