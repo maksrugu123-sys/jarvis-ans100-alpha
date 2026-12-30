@@ -119,7 +119,10 @@ class ANS100NeuralResponseGenerator(
         // Prefer learned token-by-token generation only after the decoder has
         // been explicitly trained and its output passes conservative bounds.
         // Critical capability/correction paths remain deterministic and inspectable.
-        if (intent !in setOf("capability_question", "correction", "greeting", "farewell")) {
+        if (intent !in setOf(
+            "capability_question", "self_description", "meta_reasoning_question",
+            "correction", "greeting", "thanks", "farewell", "action_request",
+        )) {
             val modelContext = buildGenerationContext(
                 history = history,
                 memories = selectedMemories,
