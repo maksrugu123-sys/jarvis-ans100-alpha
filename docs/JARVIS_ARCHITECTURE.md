@@ -7,6 +7,9 @@
 
 > Этот документ фиксирует идеи и решения, обсуждённые до начала реализации. Он не означает, что описанные механизмы уже написаны, собраны или проверены. Все показатели производительности и объёмы памяти должны быть измерены экспериментально.
 
+> **Актуализация 30 декабря 2026:** исторические предложения ниже, в которых упоминаются Qwen/LiteRT-LM, больше не описывают текущую реализацию. В ветке `experiment/neuron-native-dialogue-v1` внешняя модель полностью удалена: нет зависимостей, адаптеров, загрузки, импорта или CLI-пути к файлу модели. Android использует собственный обучаемый рекуррентный ANS-декодер; Python/desktop пока использует ограниченный локальный fallback. Исторические записи сохранены для прослеживаемости, но не являются инструкциями по установке или активной архитектурой.
+
+
 ---
 
 ## 1. Назначение проекта
@@ -4490,38 +4493,23 @@ The Android-local codec permits at most 120 messages / 60 complete exchanges, 4,
 
 **Verification:** GitHub source readback and static cross-file inspection only. Gradle sync/build, Kotlin tests, APK/AAB, emulator/device install, airplane-mode behavior, performance/RAM/battery measurements, CI and GitHub Actions are NOT RUN.
 
-**Next:** the optional model adapter is now present at source level (§3.55), but still needs authorized runtime/device verification. The next implementation priority is to move Android conversations into the portable shared workspace contract and add cancellation/streaming and model-integrity handling. Do not spend the next stage expanding signer/enrollment/security infrastructure: the user-facing priority is a usable local assistant. Keep external actions disabled until separately prioritized and all required safety guarantees are independently verified.
+**Next:** stabilize and verify the native ANS sequence decoder (§3.55), then move Android conversations into the portable shared workspace contract. The decoder remains a small research network; do not infer broad language quality from source presence. Do not spend the next stage expanding signer/enrollment/security infrastructure: the user-facing priority is a usable local assistant. Keep external actions disabled until separately prioritized and all required safety guarantees are independently verified.
 
 
-### 3.55. Opt-In Offline LiteRT-LM Conversation Backend V0.1
+### 3.55. Native ANS recurrent text decoder V1
 
-**Status:** IMPLEMENTED at source level for Android and desktop/PWA; runtime compatibility, model inference, performance and device behavior are NOT VERIFIED. This is a language-model adapter, not an implementation of the ANS-100 neural runtime. Model/runtime: LiteRT-LM 0.17.1 with the Qwen3-0.6B INT4 no-think artifact, manually supplied by the user.
+**Статус:** Android source-level integration. No external/pretrained model artifact, LiteRT dependency, download/import route or model-path CLI option remains. Android Core routes eligible turns through `ANS100NeuralResponseGenerator` to `ANS100TrainableLanguageModule` and `ANS100TrainableSequenceDecoder`.
 
-**Shared model contract**
-- Artifact filename: `qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm`; model repository: https://huggingface.co/litert-community/Qwen3-0.6B-int4. The file is approximately 347 MB, is not bundled in the repository or APK, and is not downloaded by JARVIS.
-- The selected no-think model is a compact first inference target for short direct answers. It is not selected as a capable multi-step reasoning model. A model file passing the current filename/size checks is not cryptographic or semantic proof that its contents are authentic or compatible.
-- Both adapters use CPU execution, a 1,280-token context ceiling, at most 96 generated tokens, a 900-character user prompt limit, a short four-message history window, and disabled automatic tool calling. There is no cloud fallback, model auto-download, shell/tool integration or external action execution.
-- LiteRT-LM official API references: https://ai.google.dev/edge/litert-lm/android and https://ai.google.dev/edge/litert-lm/python.
+- The decoder is a compact trainable recurrent Elman network with a bounded subword tokenizer.
+- It learns next-token generation from explicit prompt/answer pairs supplied through the Android training interface.
+- The module persists numeric vocabulary/weight snapshots in app-private storage and publishes a candidate only after successful persistence.
+- At inference it emits tokens sequentially, bounded by output length and end markers. The response generator accepts learned output only when prompt coverage, confidence and completion checks pass.
+- If the decoder is untrained or its output fails validation, Android uses conservative neuro-symbolic fallback paths. Those fallbacks must not be described as neural free-form generation.
+- The 10,000-slot intent classifier and 9,996-feature sparse LIF-DT graph remain separate numerical/readout experiments; they are not the text sequence decoder.
 
-**Android source path**
-- `LiteRtLmModelStore` imports the exact expected filename through Android Storage Access Framework into app-private files. It bounds the imported file to 300–400 MiB, writes a temporary file and fsyncs before publication. It currently checks filename and size only; it does not verify a publisher-provided cryptographic digest.
-- `LiteRtLmResponseEngine` lazily initializes a CPU Engine on the conversation background executor, uses a 1,280-token engine limit and 96-token response limit, and closes each Conversation after generation. It rejects model initialization when Android reports low memory or less than 1,280 MiB available. This is a guardrail, not an OOM guarantee or proof that the model fits the target phone.
-- If the artifact is absent, the bounded deterministic greeting/help/status fallback is used and must continue to identify itself as a fallback.
+**Platform boundary:** desktop/PWA's pretrained-model integration has also been removed, but the Python port of the ANS recurrent sequence decoder is not implemented. Desktop currently uses a bounded deterministic fallback. Android build, tests, held-out Russian generation quality, device inference, latency, RAM, battery and thermal behavior remain unverified.
 
-**Desktop/PWA source path**
-- `tools/jarvis_app/local_inference.py` wraps the optional `litert-lm-api==0.17.1` Python package. The console accepts an explicit `--model` path; no model is fetched automatically.
-- Authenticated GET/POST `/api/conversation` expose backend availability and use workspace revision compare-and-swap when persisting messages. The PWA send control remains unavailable unless both the model path and Python runtime package are available.
-- Desktop conversation messages live in portable workspace `records.conversations`, so they can be included in manual JWS/JWB workspace transfer/backup.
-
-**Storage boundary and product limitations**
-- Android conversation history is still stored separately in app-private SharedPreferences. It is not currently imported into or exported through the shared workspace/JWS/JWB path. Desktop and Android therefore do not share one continuous conversation history; there is no live sync or device pairing.
-- The Qwen response engine is not connected to ReasoningEngine, Task Loop, CQE, Memory Retrieval or ANS-100 NetworkRuntime. Offline speech is not implemented.
-- Requests are synchronous within the respective background/server execution path; user-visible streaming and cancellation are not implemented in this adapter stage.
-- The Android app currently has generic conversation repository/coordinator tests, not dedicated LiteRT model-store or model-engine tests. The desktop adapter has fake-runtime tests. All are AUTHORED, NOT RUN under the current execution restriction.
-
-**Verification:** GitHub source readback and static cross-file review only. No Python tests, Kotlin tests, Gradle sync/build, APK/AAB, actual model load/inference, Android or PC runtime, browser/PWA flow, airplane-mode check, RAM/latency/throughput/battery/thermal benchmark, CI or GitHub Actions was run. No device measurement is claimed.
-
-**Next:** unify Android conversation storage with the existing portable workspace contract; add model-store/backend regression tests, cancellation and streaming; obtain a trusted model digest and validate model contents where the distribution provides one; then, only after separate user authorization, measure the model on the target Android phone and a desktop. Keep LLM capability, symbolic reasoning and ANS-100 research status separate.
+**Next:** rerun Android unit tests and build, fix any compile/regression failures, validate the sequence decoder on a held-out Russian corpus, and port the same bounded decoder contract to Python only after the Kotlin behavior is stable. No general-intelligence or fluent-arbitrary-dialogue claim is justified by source presence alone.
 
 ### 3.56. JARVIS Core JPVR recall and ANS-100 conversation signal pass V1 (historical)
 
@@ -4530,12 +4518,12 @@ The Android-local codec permits at most 120 messages / 60 complete exchanges, 4,
 **JARVIS Core ownership**
 - Android `JarvisCore` owns the conversation turn, keeps the bounded SharedPreferences history boundary, selects reference memories and passes optional signal diagnostics to the language component.
 - Desktop/PWA `tools/jarvis_app/jarvis_core.py` owns the same desktop conversation turn and invokes the optional Python signal pre-pass.
-- Qwen/LiteRT-LM remains a language-generation component, not the JARVIS Core or the ANS-100 network.
+- The Android recurrent ANS decoder is the native language-generation component; desktop's Python response path remains a deterministic fallback.
 
 **Android JPVR memory path**
 - After authenticated workspace fetch, confirmed merge/import or confirmed restore, the ViewModel loads only records with `user_approved=true` into `LocalWorkspaceMemoryCache`.
 - Cache bounds: at most 2,000 records, 700 characters per memory, and 64 characters per category. The current V1-era cache description is superseded by §3.69: Android now persists device-local approved memories in an app-private versioned SharedPreferences store without Termux; approved workspace imports are merged into it, and bridge-token removal does not erase local records.
-- Core selects at most three lexical-overlap records, with a total selected-context limit of 1,800 characters, and passes them to LiteRT-LM as explicitly untrusted reference notes. Retrieval is keyword overlap, not semantic search.
+- Core selects at most three lexical-overlap records, with a total selected-context limit of 1,800 characters, and passes them to the Android ANS decoder as bounded, untrusted reference context. Retrieval is keyword overlap, not semantic search.
 - The new Android store is not native JPVR and device-local notes are not automatically transferred to PC/JWS/JWB. There is no automatic cross-device synchronization.
 
 **ANS-100 signal pass**
