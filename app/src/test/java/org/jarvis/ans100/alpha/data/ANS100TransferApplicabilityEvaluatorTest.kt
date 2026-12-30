@@ -135,7 +135,7 @@ class ANS100TransferApplicabilityEvaluatorTest {
     fun invalidRestoredRecordsAreIgnored() {
         val restored = ANS100TransferApplicabilityEvaluator(
             initialOutcomes = listOf(
-                ANS100TransferApplicabilityEvaluator.OutcomeRecord("bad id", 1.0, "evidence:1"),
+                ANS100TransferOutcomeRecord("bad id", 1.0, "evidence:1"),
                 ANS100TransferApplicabilityEvaluator.OutcomeRecord("good-id", Double.NaN, "evidence:2"),
                 ANS100TransferApplicabilityEvaluator.OutcomeRecord("good-id", 1.0, "evidence:3"),
             ),
