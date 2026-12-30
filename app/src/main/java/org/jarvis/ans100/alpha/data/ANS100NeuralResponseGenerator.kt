@@ -5,7 +5,7 @@ import java.util.Locale
 /**
  * First ANS-owned response realizer.
  *
- * It does not load or call an external/pretrained language model. It uses the
+ * It has no external-model dependency. It uses the
  * ANS-owned recurrent decoder when its output is eligible, with Core analysis,
  * approved memories and dialogue safeguards for the remaining response paths.
  *
