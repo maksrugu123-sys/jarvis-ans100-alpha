@@ -140,14 +140,16 @@ New component: `ANS100TransferredRepresentationIndex`.
 - A target-domain index accepts only `TransferCandidate` values produced by the existing provenance/space/quality gate.
 - It enforces its configured target domain, exact V1 feature-space ID, 64 dimensions, finite bounded values and a minimum quality of 0.75.
 - It stores a bounded set of immutable vectors, rejects duplicate representation IDs and evicts the oldest entry at capacity.
+- The Android ViewModel persists this index in a dedicated app-private SharedPreferences namespace (jarvis_transferred_decision_v1), separate from user memory exports/imports, conversation storage and model-weight checkpoints. Only bounded candidate fields are serialized; the index restores at most 256 newest rows and revalidates every row's domain, provenance, feature space, dimensions, values, content and quality. Malformed or invalid rows are skipped independently.
+- A successful insertion is synchronously committed before accept returns. If the preference commit fails, the in-memory insertion is rolled back and the error propagates. Duplicate inserts do not trigger another write.
 - A target task can query nearest transferred vectors using cosine similarity. The score is a lexical-feature similarity only; it is not semantic confidence, truth or proof that transfer improves a task.
-- This establishes a concrete target-side consumer and retrieval API. The Android ViewModel shares one DECISION index between the correction coordinator and response generator. Only successfully applied explicit language corrections are encoded and offered through the provenance/space gate. On later question/explanation turns, the generator encodes the new prompt, retrieves up to two close examples and labels them as prior corrections rather than facts. The index is currently in-memory only, so it is cleared when the app process restarts; it does not change decoder/neuron weights. No autonomous cross-task transfer is claimed.
+- This establishes a concrete target-side consumer and retrieval API. The Android ViewModel shares one DECISION index between the correction coordinator and response generator. Only successfully applied explicit language corrections are encoded and offered through the provenance/space gate. On later question/explanation turns, the generator encodes the new prompt, retrieves up to two close examples and labels them as prior corrections rather than facts. The target index now survives Android process restarts on the same device. This is a local cache of approved correction examples, not user workspace memory, a cloud-synced store or a model-weight checkpoint; clearing app data removes it. It does not change decoder/neuron weights. No autonomous cross-task transfer is claimed.
 
 ### C8 tests authored
 
 `ANS100TransferredRepresentationIndexTest` verifies that an approved candidate is stored and retrieved by the target index, that duplicates and incompatible target/space values are rejected, that nearest-match ordering works, and that capacity eviction is bounded. `ANS100CrossTaskLiveDialogueIntegrationTest` verifies the live correction-to-index-to-response path and confirms that unapplied corrections are not transferred.
 
-**Test state:** AUTHORED, NOT RUN. No Gradle compile, JVM test suite, CI workflow or device run was performed for C7/C8.
+**Test state:** AUTHORED, NOT RUN. Index tests now also cover snapshot restoration, duplicate suppression after recreation, trust revalidation and rollback on persistence failure. No Gradle compile, JVM test suite, CI workflow or device run was performed for C7/C8.
 
 
 ### Live dialogue integration details
