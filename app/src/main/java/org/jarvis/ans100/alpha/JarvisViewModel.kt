@@ -453,6 +453,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
         reload()
         reloadConversation()
+        refreshAnsSequenceTrainingStatus()
         // The legacy three-layer dialogue graph is no longer initialized or refreshed on startup.
         if (extensionInstalled && mutableState.value.runtime.hasAccessToken) {
             // Only attempt optional bridge discovery when the companion app is installed.
