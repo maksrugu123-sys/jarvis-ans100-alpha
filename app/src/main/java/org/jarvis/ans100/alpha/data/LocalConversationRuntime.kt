@@ -305,6 +305,8 @@ data class DialogueNeuralAnalysis(
 
 interface LocalResponseEngine {
     val backendLabel: String
+    /** No external/pretrained model is part of the native ANS response path. */
+    val externalModelConfigured: Boolean get() = false
     /** True when the engine can use approved workspace memories. */
     val supportsWorkspaceMemory: Boolean get() = false
     fun respond(
