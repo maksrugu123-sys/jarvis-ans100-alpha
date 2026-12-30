@@ -399,9 +399,62 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         "jarvis_adaptive_learning_v1",
         Application.MODE_PRIVATE,
     )
-    private val transferredDecisionIndex = ANS100TransferredRepresentationIndex(
-        ANS100AdaptiveLearningCycle.TaskDomain.DECISION,
+    // Correction examples are persisted separately from user memory and model weights.
+    private val transferredDecisionPreferences = appContext.getSharedPreferences(
+        "jarvis_transferred_decision_v1",
+        Application.MODE_PRIVATE,
     )
+    private val transferredDecisionIndex = ANS100TransferredRepresentationIndex(
+        targetDomain = ANS100AdaptiveLearningCycle.TaskDomain.DECISION,
+        initialCandidates = restoreTransferredDecisionCandidates(),
+        onChanged = { candidates ->
+            val json = JSONArray().apply {
+                candidates.takeLast(ANS100TransferredRepresentationIndex.DEFAULT_MAX_ENTRIES).forEach { candidate ->
+                    put(JSONObject().apply {
+                        put("id", candidate.representationId)
+                        put("source_domain", candidate.sourceDomain.name)
+                        put("target_domain", candidate.targetDomain.name)
+                        put("space_id", candidate.spaceId)
+                        put("values", JSONArray().apply { candidate.values.forEach { put(it) } })
+                        put("content", candidate.content)
+                        put("quality", candidate.quality)
+                        put("source", candidate.source.name)
+                        put("evidence_ref", candidate.evidenceRef)
+                    })
+                }
+            }
+            check(transferredDecisionPreferences.edit().putString("candidates", json.toString()).commit()) {
+                "Не удалось сохранить перенесённые примеры диалога."
+            }
+        },
+    )
+
+    /** Corrupt rows are skipped independently; the snapshot is capped before restoration. */
+    private fun restoreTransferredDecisionCandidates():
+        List<org.jarvis.ans100.alpha.data.ANS100CrossTaskRepresentationBridge.TransferCandidate> {
+        val raw = transferredDecisionPreferences.getString("candidates", null) ?: return emptyList()
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
+        val start = (array.length() - ANS100TransferredRepresentationIndex.DEFAULT_MAX_ENTRIES).coerceAtLeast(0)
+        return (start until array.length()).mapNotNull { index ->
+            runCatching {
+                val row = array.getJSONObject(index)
+                val valuesJson = row.getJSONArray("values")
+                require(valuesJson.length() == org.jarvis.ans100.alpha.data.ANS100SharedRepresentationEncoder.DIMENSIONS)
+                val values = List(valuesJson.length()) { valuesJson.getDouble(it) }
+                org.jarvis.ans100.alpha.data.ANS100CrossTaskRepresentationBridge.TransferCandidate(
+                    representationId = row.getString("id"),
+                    sourceDomain = ANS100AdaptiveLearningCycle.TaskDomain.valueOf(row.getString("source_domain")),
+                    targetDomain = ANS100AdaptiveLearningCycle.TaskDomain.valueOf(row.getString("target_domain")),
+                    spaceId = row.getString("space_id"),
+                    values = values,
+                    content = row.getString("content"),
+                    quality = row.getDouble("quality"),
+                    source = ANS100AdaptiveLearningCycle.EvidenceSource.valueOf(row.getString("source")),
+                    evidenceRef = row.getString("evidence_ref"),
+                )
+            }.getOrNull()
+        }.distinctBy { it.representationId }
+    }
     private val adaptiveLearningCycle = ANS100AdaptiveLearningCycle(
         learners = listOf(
             ANS100SequenceLanguageLearnerAdapter(sequenceLanguageModule),
