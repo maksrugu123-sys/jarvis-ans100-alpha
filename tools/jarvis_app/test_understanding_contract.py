@@ -153,7 +153,7 @@ class UnderstandingContractTests(unittest.TestCase):
         action = analyze_text("Найди ошибки и исправь их в проекте")
         self.assertEqual("action_request", action["intent"])
         self.assertEqual(["ошибки", "проекте"], action["reasoning_plan"]["focus_terms"])
-        self.assertEqual("comparison", analyze_text("Что лучше: Qwen3 или ANS-100?")["intent"])
+        self.assertEqual("comparison", analyze_text("Что лучше: Python или ANS-100?")["intent"])
         self.assertEqual("explanation", analyze_text("Объясни, зачем это нужно")["intent"])
 
     def test_marker_matching_does_not_use_arbitrary_substrings(self) -> None:
