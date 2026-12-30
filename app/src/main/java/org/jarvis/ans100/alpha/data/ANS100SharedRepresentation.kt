@@ -31,6 +31,7 @@ data class ANS100SharedRepresentation(
         require(spaceId == ANS100SharedRepresentationEncoder.SPACE_ID)
         require(values.size == ANS100SharedRepresentationEncoder.DIMENSIONS)
         require(content.isNotBlank() && content.length <= ANS100SharedRepresentationEncoder.MAX_INPUT_CHARS)
+        require(content.none { it == '\u0000' })
         require(values.all { it.isFinite() && it in -1.0..1.0 })
         require(quality.isFinite() && quality in 0.0..1.0)
         require(evidenceRef.isNotBlank() && evidenceRef.length <= MAX_EVIDENCE_REF_CHARS)
@@ -70,6 +71,7 @@ object ANS100SharedRepresentationEncoder {
         evidenceRef: String,
     ): ANS100SharedRepresentation {
         require(text.isNotBlank() && text.length <= MAX_INPUT_CHARS)
+        require(text.none { it == '\u0000' })
         require(evidenceRef.isNotBlank() &&
             evidenceRef.length <= ANS100SharedRepresentation.MAX_EVIDENCE_REF_CHARS)
 
