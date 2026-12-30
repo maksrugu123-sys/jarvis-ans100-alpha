@@ -22,6 +22,7 @@ import org.jarvis.ans100.alpha.data.LocalWorkspaceMemoryCache
 import org.jarvis.ans100.alpha.data.ANS100NeuralResponseGenerator
 import org.jarvis.ans100.alpha.data.ANS100TrainableLanguageModule
 import org.jarvis.ans100.alpha.data.ANS100AdaptiveLearningCycle
+import org.jarvis.ans100.alpha.data.ANS100TransferredRepresentationIndex
 import org.jarvis.ans100.alpha.data.ANS100SequenceLanguageLearnerAdapter
 import org.jarvis.ans100.alpha.data.ANS100NeuralAssociationLearnerAdapter
 import org.jarvis.ans100.alpha.data.ANS100SequenceFeedbackTrainer
