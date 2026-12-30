@@ -33,6 +33,8 @@ class ANS100NeuralResponseGenerator(
         val strategy: String,
         val source: String,
         val usedMemoryIds: List<String>,
+        /** Exact transferred examples inserted into this response's context. */
+        val usedTransferRepresentationIds: List<String> = emptyList(),
         val usedNeuralReadout: Boolean,
         val confidence: Double,
     )
@@ -135,17 +137,23 @@ class ANS100NeuralResponseGenerator(
             parsed.intent == "statement_or_unknown" && neuralIntent != null -> neuralIntent
             else -> parsed.intent
         }
-        val transferredExamples = if (intent == "question" || intent == "explanation") {
-            transferredMatches.mapNotNull { match ->
+        val applicableTransferredMatches = if (intent == "question" || intent == "explanation") {
+            transferredMatches.filter { match ->
                 transferApplicabilityEvaluator.assess(
                     candidate = match.candidate,
                     cosineSimilarity = match.cosineSimilarity,
                     targetDomain = ANS100AdaptiveLearningCycle.TaskDomain.DECISION,
                     taskIntent = intent,
-                ).takeIf { it.applicable }?.let { match.candidate.content.take(MAX_TRANSFERRED_EXAMPLE_CHARS) }
+                ).applicable
             }.take(2)
         } else {
             emptyList()
+        }
+        val transferredExamples = applicableTransferredMatches.map {
+            it.candidate.content.take(MAX_TRANSFERRED_EXAMPLE_CHARS)
+        }
+        val usedTransferRepresentationIds = applicableTransferredMatches.map {
+            it.candidate.representationId
         }
         val confidence = if (intent == neuralIntent) {
             ((neural?.classifierConfidenceMargin ?: 0.0) / 100.0).coerceIn(0.0, 1.0)
@@ -179,6 +187,7 @@ class ANS100NeuralResponseGenerator(
                     strategy = "learned_sequence_generation",
                     source = "trained_ans100_recurrent_decoder",
                     usedMemoryIds = emptyList(),
+                    usedTransferRepresentationIds = emptyList(),
                     usedNeuralReadout = true,
                     confidence = learned.meanTokenConfidence,
                 )
@@ -212,6 +221,7 @@ class ANS100NeuralResponseGenerator(
             strategy = intent,
             source = source,
             usedMemoryIds = selectedMemories.map { it.id },
+            usedTransferRepresentationIds = usedTransferRepresentationIds,
             usedNeuralReadout = intent == neuralIntent,
             confidence = confidence,
         )
