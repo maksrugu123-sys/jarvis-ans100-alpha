@@ -124,7 +124,7 @@ New component: `ANS100SharedRepresentation` and `ANS100SharedRepresentationEncod
 - The representation ID is deterministic for the version, domain, evidence reference and normalized text. The vector itself is domain-independent for identical normalized text.
 - The `quality` field currently indicates successful bounded feature encoding, not semantic correctness, confidence or probability.
 - This is a shared lexical feature basis, not a trained semantic embedding. Hash collisions are possible, and similar meanings expressed with different words are not guaranteed to be close in this space.
-- The domain adapters expose representation creation. New target component `ANS100TransferredRepresentationIndex` accepts only bridge-approved candidates for its configured task domain, stores bounded vectors, suppresses duplicate IDs and retrieves nearest vectors by cosine similarity. This is actual target-side vector consumption/retrieval, but it is an in-memory index: it is not yet wired into the live Android turn pipeline, persisted across restarts, or used to update neural weights. A nearest lexical-feature match is not semantic confidence or a verified fact.
+- The domain adapters expose representation creation. The target-side index and its live Android dialogue integration are described in C8 below. The feature space remains lexical hashing rather than a trained semantic embedding; nearest-neighbour similarity is not semantic confidence or a verified fact.
 
 ### C7 tests authored
 
