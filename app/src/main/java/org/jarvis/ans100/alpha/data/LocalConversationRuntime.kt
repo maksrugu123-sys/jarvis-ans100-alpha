@@ -305,6 +305,8 @@ data class DialogueNeuralAnalysis(
 
 interface LocalResponseEngine {
     val backendLabel: String
+    /** Always false for the native ANS response path; retained as a status compatibility field. */
+    val languageModelConfigured: Boolean get() = false
     /** True when the engine can use approved workspace memories. */
     val supportsWorkspaceMemory: Boolean get() = false
     fun respond(
