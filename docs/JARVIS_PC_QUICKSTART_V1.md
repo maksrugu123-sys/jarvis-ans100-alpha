@@ -15,10 +15,10 @@ This guide describes the existing Python local console for Linux/macOS and the c
 - Encrypted `.jws` workspace export/import in the PWA, with merge preview, explicit confirmation and no silent overwrites.
 - Separate encrypted `.jwb` workspace backup and full replacement restore, with integrity validation, current-revision backup acknowledgement, preview, explicit confirmation and server-side CAS.
 - Bounded symbolic reasoning preview using structured facts and actions.
-- Optional visible Chromium research panel: search, open and read page text; pause automation for manual user takeover; ask the local model about the current page with the source URL saved alongside the answer.
+- Optional visible Chromium research panel: search, open and read page text; pause automation for manual user takeover. Page excerpts can be passed as untrusted context to the bounded local response engine, but the desktop neural text decoder is not yet ported.
 - Bearer-token protected state and mutation routes.
 
-An optional LiteRT-LM source adapter for Qwen3-0.6B INT4 no-think inference exists, and the local conversation route is wired through JARVIS Core. The adapter requires an explicitly supplied model file; successful inference and natural-language response quality have not been runtime-verified. Not yet delivered: verified production conversation quality, production task execution, offline voice, native Windows/macOS/Linux package, multi-source evidence validation, secure network isolation for untrusted pages, or automatic synchronization with Android.
+The external/pretrained-model adapter, download/import path and runtime dependency have been removed from the desktop console. The current Python response path is a bounded deterministic fallback; it can handle basic social replies and Core intent/plan notices but does not yet generate arbitrary text with a trainable neural decoder. Not yet delivered: the Python port of the ANS recurrent sequence decoder, verified production conversation quality, production task execution, offline voice, native Windows/macOS/Linux package, multi-source evidence validation, secure network isolation for untrusted pages, or automatic synchronization with Android.
 
 ## Requirements
 
@@ -41,7 +41,7 @@ The seek-based I/O fallback has dedicated source tests, including a Windows-only
 
 ## Start on Windows 10 or Windows 11
 
-For a one-click first launch, double-click `start_jarvis_windows.bat` in the repository root. The launcher starts the local Python console if port 8765 is not already responding, waits for its health endpoint, and opens the JARVIS PWA in an app-mode window. It checks common system-wide and per-user install locations for Microsoft Edge first, then Google Chrome, and falls back to the default browser if neither is found. It sets Python UTF-8 and unbuffered-output environment flags for clearer Windows terminal logs. Keep the separate **JARVIS Core** terminal open. The one-time access token is printed there; enter it in the JARVIS sign-in panel. The launcher does not install Python, Playwright, Chromium or the language model.
+For a one-click first launch, double-click `start_jarvis_windows.bat` in the repository root. The launcher starts the local Python console if port 8765 is not already responding, waits for its health endpoint, and opens the JARVIS PWA in an app-mode window. It checks common system-wide and per-user install locations for Microsoft Edge first, then Google Chrome, and falls back to the default browser if neither is found. It sets Python UTF-8 and unbuffered-output environment flags for clearer Windows terminal logs. Keep the separate **JARVIS Core** terminal open. The one-time access token is printed there; enter it in the JARVIS sign-in panel. The launcher does not install Python, Playwright or Chromium.
 
 You can also start manually. Open PowerShell in the repository directory:
 
@@ -89,7 +89,7 @@ These are UI-level deterministic command routes to the existing read-only browse
 The ANS-100 panel reports the source-defined desktop V4 topology contract: seven populations, 10,000 declared neuron IDs, and 25,500 expected directed connections. This status endpoint reads metadata only; it does not construct the network or allocate 10,000 runtime neurons. The topology is currently a source-level foundation and is **not connected to the live desktop conversation path**. The existing 10-neuron structural conversation signal preprocessor remains separate, as does the small four-output dialogue R-STDP experiment shown below it. Do not interpret the declared connection count as a measured runtime graph until the topology builder tests and integration/parity work have been run.
 
 
-Browser-only chat commands remain available even when the local language-model runtime is missing. The send button changes to **Команда браузера**; recognized browser commands are handled locally in the PWA before any model request. Non-browser chat messages still require the configured LiteRT-LM runtime and return a clear unavailable message instead of being sent to a missing model.
+The desktop chat always uses the bounded local response path; no model file or inference runtime is required. Browser-only commands are handled locally in the PWA before the ordinary chat route. The send button remains available for local chat, and browser search/open/read continues to work independently.
 
 ## Chrome / Edge browser extension
 
@@ -102,7 +102,7 @@ The JARVIS panel includes a download link for a Manifest V3 companion extension.
 5. Pin **JARVIS Browser Bridge** to the browser toolbar.
 6. Open the JARVIS Core terminal, copy the one-time access token and paste it into the extension popup. Press **Подключить**.
 
-The extension opens a public web address in a new tab or starts a Bing search. It can also read up to 12,000 characters of the active tab and send the text to the local JARVIS model, but only after the user opens the extension and presses **Передать страницу и спросить**. It requests temporary access to the active tab and does not run a background page collector. The token is stored in the extension's local browser-profile storage; **Забыть токен** removes it.
+The extension opens a public web address in a new tab or starts a Bing search. It can also read up to 12,000 characters of the active tab and send the text to the local JARVIS response engine, but only after the user opens the extension and presses **Передать страницу и спросить**. The desktop response path is currently a bounded fallback, not a trainable text generator, so this handoff does not imply free-form page summarization. It requests temporary access to the active tab and does not run a background page collector. The token is stored in the extension's local browser-profile storage; **Забыть токен** removes it.
 
 Only `http://127.0.0.1:8765` is used for the local API. The server allows CORS only from a valid Chrome/Edge extension origin and only for the two extension bridge endpoints. The API still requires the JARVIS Bearer token. The server rejects localhost, private and reserved source-page URLs before accepting their text. The extension does not read cookies, passwords, browser history or all tabs and cannot submit forms, click page controls, download/upload files, log into accounts or run shell commands.
 
@@ -122,7 +122,7 @@ On Windows, use `py -3 -m pip install -r requirements-browser.txt` and `py -3 -m
 After starting the local console and signing in to the PWA, use the **Браузер JARVIS** panel:
 1. Enter a search query. Chromium opens visibly and the PWA lists the extracted source links.
 2. Open a result, then use **Прочитать открытую страницу** to display the extracted text.
-3. Enter a question and choose **Спросить JARVIS**. This requires an installed and available local language model. The model receives up to 1,800 characters of page text as explicitly untrusted context, and the saved answer includes the page URL.
+3. Enter a question and choose **Спросить JARVIS**. The page excerpt is passed as explicitly untrusted context to the local response engine. The current desktop fallback cannot produce a reliable free-form summary; the saved response and source URL should not be treated as an evidence-verified answer.
 4. Choose **Забрать управление** to pause JARVIS while you interact with the visible window; choose **Вернуть управление JARVIS** when finished.
 5. Choose **Закрыть браузер** to close the dedicated browser context.
 
@@ -185,6 +185,6 @@ For the packaged build, extract the complete build archive and place `start_jarv
 
 The first Windows build is produced by the dedicated workflow `.github/workflows/windows-desktop.yml` on pushes to `experiment/jarvis-integrated-prototype-v1` that touch the Windows packaging or desktop runtime paths. The artifact is named `jarvis-windows-portable`. The build is performed on a Windows runner; it does not execute the Android Gradle build or the Python test suite.
 
-The base package does not bundle the optional LiteRT-LM runtime/model or Playwright/Chromium. Those remain separate optional installations. Browser extension installation remains manual through Chrome/Edge developer mode. The packaged build and Windows/Chrome/Edge runtime must be considered **unverified until the workflow succeeds and a user performs a real Windows smoke test**.
+The base package does not bundle Playwright or Chromium; these remain separate optional browser installations. Browser extension installation remains manual through Chrome/Edge developer mode. The packaged build and Windows/Chrome/Edge runtime must be considered **unverified until the workflow succeeds and a user performs a real Windows smoke test**.
 
 Regression coverage: `tools/jarvis_app/test_windows_packaging.py` checks the packaging entry point, included UI/extension assets and launcher contract. Status: **NOT RUN**.
