@@ -94,6 +94,22 @@ class ANS100TaskScopedResponseIntegrationTest {
     }
 
     @Test
+    fun commandTurnCannotReusePreviousResponseTrace() {
+        val attribution = ANS100TransferOutcomeAttribution(ANS100TransferApplicabilityEvaluator())
+        val coordinator = LocalConversationCoordinator(
+            repository = LocalConversationRepository(Storage()),
+            responseEngine = TracedEngine(listOf("stale-representation")),
+            transferOutcomeAttribution = attribution,
+        )
+
+        val response = coordinator.sendForTask("task-command", "/help")
+
+        assertTrue(response.usedTransferRepresentationIds.isEmpty())
+        assertFalse(response.attributionBound)
+        assertEquals(0, attribution.pendingTaskCount())
+    }
+
+    @Test
     fun responseWithoutTransferredExamplesDoesNotCreatePendingAttribution() {
         val attribution = ANS100TransferOutcomeAttribution(ANS100TransferApplicabilityEvaluator())
         val coordinator = LocalConversationCoordinator(
