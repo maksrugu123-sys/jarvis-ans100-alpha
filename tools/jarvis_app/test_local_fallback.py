@@ -13,7 +13,7 @@ class LocalFallbackResponseEngineTests(unittest.TestCase):
     def test_is_available_without_claiming_a_language_model(self):
         self.assertTrue(self.engine.runtime_available)
         self.assertFalse(self.engine.language_model_configured)
-        self.assertIn("без языковой модели", self.engine.backend_label)
+        self.assertIn("локальный офлайн-контур", self.engine.backend_label)
 
     def test_help_and_status_are_available_offline(self):
         self.assertIn("экспериментальный JARVIS", self.engine.respond("/help", []))
@@ -31,7 +31,7 @@ class LocalFallbackResponseEngineTests(unittest.TestCase):
 
     def test_unknown_question_does_not_fake_an_answer(self):
         answer = self.engine.respond("Как устроен квантовый компьютер?", [])
-        self.assertIn("не умеет формировать свободные содержательные ответы", answer)
+        self.assertIn("нейронный декодер не обучен", answer)
 
 
 if __name__ == "__main__":
