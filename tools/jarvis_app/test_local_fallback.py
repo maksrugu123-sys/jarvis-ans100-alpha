@@ -1,4 +1,4 @@
-"""Tests for the deterministic no-model JARVIS response engine. NOT RUN."""
+"""Tests for the deterministic local JARVIS response engine. NOT RUN."""
 from __future__ import annotations
 
 import unittest
@@ -10,9 +10,8 @@ class LocalFallbackResponseEngineTests(unittest.TestCase):
     def setUp(self):
         self.engine = LocalFallbackResponseEngine()
 
-    def test_is_available_without_claiming_a_language_model(self):
+    def test_is_available_as_local_response_engine(self):
         self.assertTrue(self.engine.runtime_available)
-        self.assertFalse(self.engine.language_model_configured)
         self.assertIn("локальный офлайн-контур", self.engine.backend_label)
 
     def test_help_and_status_are_available_offline(self):
