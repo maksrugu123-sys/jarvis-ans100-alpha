@@ -392,10 +392,33 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     private val sequenceLanguageModule = ANS100TrainableLanguageModule(
         FileANS100SequenceModelStorage(application.applicationContext),
     )
-    // Only the explicit "correct last answer" action enters this learning cycle.
-    // The bounded ID set currently lasts for this ViewModel process only.
+    // Only explicit user corrections enter this cycle. Processed IDs survive app restarts.
+    private val adaptiveLearningPreferences = appContext.getSharedPreferences(
+        "jarvis_adaptive_learning_v1",
+        Application.MODE_PRIVATE,
+    )
     private val adaptiveLearningCycle = ANS100AdaptiveLearningCycle(
         learners = listOf(ANS100SequenceLanguageLearnerAdapter(sequenceLanguageModule)),
+        initialRememberedExperienceIds = runCatching {
+            val saved = JSONArray(adaptiveLearningPreferences.getString("processed_ids", "[]"))
+            List(saved.length()) { index -> saved.getString(index) }
+        }.getOrDefault(emptyList()),
+        onExperienceRemembered = { id ->
+            val saved = runCatching {
+                val json = JSONArray(adaptiveLearningPreferences.getString("processed_ids", "[]"))
+                LinkedHashSet<String>().apply {
+                    for (index in 0 until json.length()) add(json.getString(index))
+                }
+            }.getOrDefault(LinkedHashSet())
+            saved += id
+            while (saved.size > ANS100AdaptiveLearningCycle.DEFAULT_MAX_REMEMBERED_EXPERIENCES) {
+                saved.remove(saved.first())
+            }
+            val json = JSONArray().apply { saved.forEach(::put) }
+            check(adaptiveLearningPreferences.edit().putString("processed_ids", json.toString()).commit()) {
+                "Не удалось сохранить журнал обработанных обучающих примеров."
+            }
+        },
     )
     private val conversationCoordinator = LocalConversationCoordinator(
         LocalConversationRepository(
