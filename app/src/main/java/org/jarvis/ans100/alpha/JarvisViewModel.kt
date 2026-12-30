@@ -241,7 +241,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     val neuronComputeBenchmarkStatusState = mutableStateOf("Сравнительный тест ещё не запускался.")
     val neuronComputeBenchmarkBusyState = mutableStateOf(false)
     val neuronComputeBenchmarkReportState = mutableStateOf<org.jarvis.ans100.alpha.data.AndroidNeuronKernelBenchmarkReport?>(null)
-    val benchmarkPendingFilesState = mutableStateOf<ANS100BenchmarkJsonl.PredictionFiles?>(null)
     val benchmarkPendingEncodingFilesState = mutableStateOf<ANS100BenchmarkJsonl.EncodingComparisonFiles?>(null)
 
     private val benchmarkPreferences = application.getSharedPreferences("jarvis_benchmark_checkpoint_v1", Application.MODE_PRIVATE)
