@@ -59,6 +59,25 @@ class ANS100TransferApplicabilityEvaluatorTest {
     }
 
     @Test
+    fun repeatedVerifiedSuccessesPreserveApplicability() {
+        val item = candidate()
+        repeat(3) { index ->
+            assertTrue(evaluator.recordVerifiedOutcome(
+                item.representationId, 1.0,
+                ANS100AdaptiveLearningCycle.EvidenceSource.VERIFIED_EXTERNAL_OUTCOME,
+                "verified-success:$index",
+            ))
+        }
+
+        val result = evaluator.assess(
+            item, 0.9, ANS100AdaptiveLearningCycle.TaskDomain.DECISION, "question",
+        )
+        assertTrue(result.applicable)
+        assertEquals(1.0, result.outcomeReliability!!, 1e-9)
+        assertEquals("relevant_and_supported", result.reason)
+    }
+
+    @Test
     fun repeatedVerifiedFailuresLowerApplicability() {
         val item = candidate()
         repeat(3) { index ->
