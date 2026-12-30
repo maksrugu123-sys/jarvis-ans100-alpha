@@ -25,6 +25,7 @@ class ANS100CrossTaskRepresentationBridge(
         val targetDomain: ANS100AdaptiveLearningCycle.TaskDomain,
         val spaceId: String,
         val values: List<Double>,
+        val content: String,
         val quality: Double,
         val evidenceRef: String,
     )
