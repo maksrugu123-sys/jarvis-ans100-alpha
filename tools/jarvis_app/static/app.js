@@ -1178,10 +1178,10 @@ $("#backup-restore-confirm").addEventListener("click", async event => {
 function renderConversation(state) {
   currentConversation = state.conversation || null;
   conversationMode = state.chat_mode || "unavailable";
-  $("#chat-backend").textContent = state.backend_label || "Локальная модель не настроена.";
+  $("#chat-backend").textContent = state.backend_label || "Локальный JARVIS";
   const modelStatus = state.chat_available
     ? "Диалог: " + (state.backend_label || state.chat_mode || "доступен")
-    : "Диалог: runtime модели недоступен";
+    : "Диалог: локальный контур недоступен";
   setNavHealth(
     $("#nav-core-state")?.textContent || "Ядро: подключено",
     modelStatus,
@@ -1192,7 +1192,7 @@ function renderConversation(state) {
   conversationReady = Boolean(state.chat_available ?? (state.model_configured && state.runtime_available));
   button.disabled = false;
   button.textContent = conversationReady
-    ? (conversationMode === "fallback" ? "Отправить JARVIS" : "Отправить локальной модели")
+    ? "Отправить JARVIS"
     : "Команда браузера";
   const root = $("#chat-messages");
   root.replaceChildren();
@@ -1200,9 +1200,9 @@ function renderConversation(state) {
   root.classList.toggle("empty", messages.length === 0);
   if (!messages.length) {
     if (conversationMode === "fallback") {
-      root.textContent = "Базовый офлайн-режим активен. Попробуйте /help или /status. Для свободного диалога можно подключить локальную модель.";
+      root.textContent = "Локальный офлайн-режим активен. Попробуйте /help или /status. На ПК нейронная генерация последовательностей пока не подключена.";
     } else if (!conversationReady) {
-      root.textContent = "Runtime LiteRT-LM недоступен. Команды браузера всё ещё можно отправлять через поле ниже; для свободного диалога установите litert-lm-api==0.17.1 и проверьте файл модели.";
+      root.textContent = "Локальный диалоговый контур недоступен. Команды браузера можно отправлять отдельно.";
     } else {
       root.textContent = "История локального диалога пока пуста.";
     }
@@ -1364,14 +1364,14 @@ $("#chat-form").addEventListener("submit", async event => {
   const text = input.value.trim();
   if (!text || button.disabled) return;
   button.disabled = true;
-  button.textContent = "Модель отвечает…";
+  button.textContent = "JARVIS формирует ответ…";
   try {
     if (await routeBrowserCommand(text)) {
       input.value = "";
       return;
     }
     if (!conversationReady) {
-      throw new Error("Локальная модель сейчас недоступна. Команды браузера работают отдельно; для обычного диалога настройте LiteRT-LM и файл модели.");
+      throw new Error("Локальный диалоговый контур сейчас недоступен. Команды браузера работают отдельно.");
     }
     const before = await api("/api/conversation");
     const result = await api("/api/conversation", {text, expected_revision: before.revision});
