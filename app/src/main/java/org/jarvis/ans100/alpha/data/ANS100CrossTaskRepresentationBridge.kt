@@ -27,6 +27,7 @@ class ANS100CrossTaskRepresentationBridge(
         val values: List<Double>,
         val content: String,
         val quality: Double,
+        val source: ANS100AdaptiveLearningCycle.EvidenceSource,
         val evidenceRef: String,
     )
 
@@ -92,6 +93,7 @@ class ANS100CrossTaskRepresentationBridge(
                 values = representation.values.toList(),
                 content = representation.content,
                 quality = representation.quality,
+                source = representation.source,
                 evidenceRef = representation.evidenceRef,
             ),
             null,
