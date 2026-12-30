@@ -412,6 +412,59 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     val state: StateFlow<JarvisUiState> = mutableState.asStateFlow()
 
     init {
+        // Bootstrap only the first-party ANS decoder from the bundled training split.
+        // Never train on held-out examples and never overwrite a restored/corrupt checkpoint.
+        val initialSequenceStatus = sequenceLanguageModule.status()
+        if (!initialSequenceStatus.trained && initialSequenceStatus.storageError == null) {
+            mutableState.value = mutableState.value.copy(
+                sequenceTraining = mutableState.value.sequenceTraining.copy(
+                    busy = true,
+                    status = "Первичное обучение ANS-декодера…",
+                    message = "Локальные нейроны обучаются на встроенных проверенных парах; это выполняется один раз.",
+                ),
+            )
+            sequenceTrainingExecutor.execute {
+                val bootstrap = runCatching {
+                    val raw = appContext.assets.open("multiturn_train_ru_v1.txt")
+                        .bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val pairs = raw.lineSequence()
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() && !it.startsWith("#") }
+                        .mapNotNull { line ->
+                            val split = line.split("=>", limit = 2)
+                            if (split.size == 2 && split[0].isNotBlank() && split[1].isNotBlank()) {
+                                split[0].trim() to split[1].trim()
+                            } else null
+                        }.toList()
+                    require(pairs.size == 52) {
+                        "Ожидалось 52 встроенные обучающие пары, получено ${pairs.size}."
+                    }
+                    conversationCoordinator.trainSequenceLanguagePairs(
+                        pairs,
+                        ANS100TrainableSequenceDecoder.DEFAULT_EPOCHS,
+                    )
+                }
+                mainHandler.post {
+                    val status = sequenceLanguageModule.status()
+                    val label = when {
+                        status.storageError != null -> "Ошибка хранилища: ${status.storageError}"
+                        status.trained -> "Обучена · словарь: ${status.vocabularySize} токенов · скрытый слой: ${status.hiddenSize} нейронов · сохранение: ${if (status.storageLoaded) "загружено" else "активно"}"
+                        else -> "Не обучена · требуется проверенный набор примеров"
+                    }
+                    val previous = mutableState.value.sequenceTraining
+                    mutableState.value = mutableState.value.copy(
+                        sequenceTraining = previous.copy(
+                            busy = false,
+                            status = label,
+                            message = bootstrap.fold(
+                                { "Первичное обучение завершено: ${it.exampleCount} пар, ${it.trainingTokenCount} целевых токенов, ${it.epochsCompleted} эпох. Генератор теперь может использовать собственный ANS-декодер; качество требует отдельной проверки." },
+                                { "Автоматическое обучение не выполнено: ${it.message ?: "неизвестная ошибка"}. Можно загрузить обучающие пары вручную." },
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
         val localMemorySnapshot = workspaceMemoryCache.snapshot()
         mutableState.value = mutableState.value.copy(
             localMemory = LocalMemoryUiState(
