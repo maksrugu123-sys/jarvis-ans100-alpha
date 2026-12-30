@@ -33,7 +33,7 @@ The immediate user-facing priority is coherent Russian conversation and useful a
 ## 2. Important mechanisms that are not one integrated ANS brain
 
 1. **250k JNVM runtime:** a separate bounded SQLite-backed runtime exists in source, along with decision-bound learning-cycle components. The README records that this bridge is not instantiated by MainActivity or the ordinary Android chat route. It must not be described as the live brain behind every answer.
-2. **10k hybrid dialogue network:** the ordinary chat side channel is a separate topology. Existing documentation notes that equal initial readout drive can cause all four outputs to spike from one feature. It is not a trained language model and does not currently select a reliable semantic class.
+2. **10k hybrid dialogue network:** the ordinary chat side channel is a separate topology. Existing documentation notes that equal initial readout drive can cause all four outputs to spike from one feature. It is not the trainable recurrent sequence decoder and does not currently select a reliable semantic class.
 3. **Python neuron runtime / JPVR:** the Python reference path contains richer network, checkpoint and storage work, but Python reference integration is not Android runtime parity. The working-set paging and atomic multi-neuron residency story remains incomplete.
 4. **Attention scheduling:** ranking utilities exist, but the integration audit says the attention batch policy is not wired into NetworkRuntime as a real compute-budget scheduler.
 5. **Predictive processing:** current feature prediction is bounded one-step persistence, not a learned hierarchical world model or general sequence predictor.
