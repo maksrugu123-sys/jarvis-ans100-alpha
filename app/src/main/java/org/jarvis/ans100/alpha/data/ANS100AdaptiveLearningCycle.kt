@@ -10,6 +10,8 @@ package org.jarvis.ans100.alpha.data
 class ANS100AdaptiveLearningCycle(
     learners: List<Learner>,
     private val maxRememberedExperienceIds: Int = DEFAULT_MAX_REMEMBERED_EXPERIENCES,
+    initialRememberedExperienceIds: Collection<String> = emptyList(),
+    private val onExperienceRemembered: (String) -> Unit = {},
 ) {
     enum class TaskDomain {
         LANGUAGE,
@@ -66,6 +68,11 @@ class ANS100AdaptiveLearningCycle(
             "only one learner adapter may own each task domain"
         }
         learnersByDomain = learners.associateBy { it.domain }
+        require(initialRememberedExperienceIds.all { ID_PATTERN.matches(it) }) {
+            "persisted experience IDs contain invalid values"
+        }
+        initialRememberedExperienceIds.takeLast(maxRememberedExperienceIds)
+            .forEach { rememberedIds += it }
     }
 
     @Synchronized
@@ -92,6 +99,12 @@ class ANS100AdaptiveLearningCycle(
 
     private fun remember(id: String) {
         rememberedIds += id
+        try {
+            onExperienceRemembered(id)
+        } catch (error: Exception) {
+            rememberedIds.remove(id)
+            throw error
+        }
         while (rememberedIds.size > maxRememberedExperienceIds) {
             val oldest = rememberedIds.first()
             rememberedIds.remove(oldest)
