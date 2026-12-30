@@ -18,24 +18,17 @@ python3 -m tools.jarvis_app --port 8765 --platform desktop
 
 Open `http://127.0.0.1:8765/` in the same computer. The first launch prints a one-time local access token; enter it in the sign-in panel. Keep the process running while using the console. It binds only to loopback.
 
-The PC console now starts without a language model in **basic offline mode**. This fallback supports basic social replies, `/help` and `/status`; for other messages it can display the Core's heuristic intent and clarification/plan notice, but it does not answer arbitrary questions or pretend to be an LLM. The same JARVIS Core still processes each turn through bounded approved-memory retrieval, the ANS-100 signal pre-pass, and the 10,000-feature sparse dialogue classifier.
+The PC console now starts in local offline mode. It uses a bounded deterministic fallback for basic social replies, `/help` and `/status`; for other messages it can display the Core's heuristic intent and clarification/plan notice, but it does not yet have a trainable text-sequence decoder. The same JARVIS Core still processes each turn through bounded approved-memory retrieval, the ANS-100 signal pre-pass, and the 10,000-feature sparse dialogue classifier.
 
-When the user supplies the supported model artifact and installs the matching runtime, the same console uses local Qwen generation:
-
-```sh
-python3 -m pip install -r requirements-litert-lm.txt
-python3 -m tools.jarvis_app --port 8765 --platform desktop --model /absolute/path/qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm
-```
-
-The model is not downloaded automatically or included in the repository. Model compatibility, Russian-language quality, speed, memory use and thermal behavior remain unverified.
+Desktop/PWA's pretrained-model download/import path has been removed. The Python response path currently remains a bounded deterministic fallback; porting the trainable ANS sequence decoder to Python is a separate unfinished task.
 
 ### JARVIS Core understanding and pre-generation planning
 
 Every ordinary conversation turn is first processed by JARVIS Core on both platforms, before the response engine is called. Android uses `LocalUnderstandingPipeline`; PC/PWA uses `tools.jarvis_app.understanding.analyze_text`. Both produce the bounded `JARVIS_UNDERSTANDING_V1` record: a heuristic intent, task type, key terms, possible entities, negation and context indicators, plus a short evidence list.
 
-Core also creates a `JARVIS_REASONING_PLAN_V1` template plan with up to six focus terms extracted from the message and up to five intent-specific steps for question, explanation, comparison, action request, continuation, correction or basic social intents. Context-dependent messages request clarification when there is no recent user turn; when history exists, Core marks it as available for Qwen to examine rather than claiming it has resolved the reference. The plan is advisory and explicitly has `execution_authorized=false`.
+Core also creates a `JARVIS_REASONING_PLAN_V1` template plan with up to six focus terms extracted from the message and up to five intent-specific steps for question, explanation, comparison, action request, continuation, correction or basic social intents. Context-dependent messages request clarification when there is no recent user turn; when history exists, Core marks it as available to the response engine without claiming it has resolved the reference. The plan is advisory and explicitly has `execution_authorized=false`.
 
-When Qwen is installed, the original user message and this Core-produced analysis are both passed to the language adapter; Qwen formulates the natural-language answer. The adapters bound and validate the V1 context. When no model is installed, the local fallback still receives the Core analysis and can display a basic intent/plan notice, but it cannot provide open-ended factual conversation.
+On Android, the original user message and bounded Core context are passed to `ANS100NeuralResponseGenerator`. If its separately trained recurrent decoder is ready and the output passes validation, it generates answer tokens sequentially. Otherwise Android uses conservative neuro-symbolic fallback paths. Desktop/PWA currently uses its deterministic local fallback and does not yet port the trainable sequence decoder.
 
 On PC/PWA, non-ambiguous question/explanation/comparison/action-request plans are also converted by Core into bounded candidate DAGs and passed through `ReasoningEngineV01` for dependency validation. This graph is not executable, and Android native Kotlin has not yet received the same adapter. This is the beginning of independent JARVIS processing, not proof of deep semantic intelligence. The parser uses explicit rules and the plan uses templates; neither is a trained general-purpose reasoning model. A shared TSV fixture is read by both Android and Python test sources. Twelve Android understanding tests, fifteen Python contract/reasoning-integration tests and three Android Core integration tests are AUTHORED, NOT RUN. No cross-platform runtime parity or quality measurement is claimed.
 
@@ -68,37 +61,32 @@ In this Android PWA mode, the deterministic fallback chat, local workspace, appr
 
 ### Dialogue-neuron experiment
 
-The Python dialogue layer is a sparse feature classifier, not 10,000 simultaneously simulated LIF neurons and not a language model. It hashes tokens and adjacent token pairs into a bank of 10,000 addressable feature units. Its first labels are greeting, question, thanks and farewell.
+The Python dialogue layer is a sparse feature classifier, not 10,000 simultaneously simulated LIF neurons and not a text generator. It hashes tokens and adjacent token pairs into a bank of 10,000 addressable feature units. Its first labels are greeting, question, thanks and farewell.
 
 The classifier begins untrained. It does not silently learn from chat. To train it, enter a sample and choose the correct label in the **Экспериментальные диалоговые нейроны** panel, then explicitly press **Обучить на этом примере**. The local checkpoint is:
 
 `~/.jarvis-ans100-alpha/dialog-neurons-v1.json`
 
-The checkpoint stores numeric weights and a training counter, not the original text examples. A classification is only a heuristic text-pattern estimate; a missing or weak prediction is reported as no confident label. This is an experimental side signal and does not replace the language model.
+The checkpoint stores numeric weights and a training counter, not the original text examples. A classification is only a heuristic text-pattern estimate; a missing or weak prediction is reported as no confident label. This is an experimental side signal and does not generate response text; Android's recurrent sequence decoder is a separate component.
 
 ### Android application
 
 The existing Jetpack Compose client remains in `app/` (application ID `org.jarvis.ans100.alpha`). Its source includes:
 - local chat and bounded chat history without Termux;
-- a deterministic Core-analysis-aware fallback for basic social replies and intent/plan notices when no model is imported;
-- optional local LiteRT-LM model, installed through an in-app resumable download or manual import;
+- an ANS-owned trainable recurrent sequence decoder with explicit prompt/answer training, a bounded subword vocabulary and an app-private numeric checkpoint; untrained/invalid outputs fall back to bounded neuro-symbolic responses;
+- no external/pretrained model download, import, LiteRT dependency or model file;
 - approved local memories;
 - an in-process ten-neuron Kotlin ANS-100 signal pass;
 - a separate 10,000-slot sparse dialogue-intent classifier with four labels, local numeric checkpoint, metrics display and explicit feedback buttons;
 - an optional SQLite/JNVM sparse LIF-DT dialogue graph with 9,996 feature neurons and four terminal outputs, initialized by the user and fed at most 128 hashed feature events per ordinary turn; explicit feedback may apply bounded delayed numeric R-STDP when an eligibility trace exists. The graph is a separate numeric side channel, not the 10,000-slot classifier, does not independently choose a label and does not control Qwen's reply;
 - optional Termux extension for the authenticated loopback Python bridge, shared workspace, task/session administration, symbolic reasoning preview, and encrypted workspace transfer/backup.
 
-#### In-app language-model installation
+#### Native ANS sequence decoder
 
-The native Android chat offers a **Download language model** action when no model is installed. The source implementation downloads the Qwen3-0.6B INT4 no-think LiteRT-LM artifact from a pinned Hugging Face revision, displays progress, supports cancellation and HTTP Range resume, verifies the exact 347,251,840-byte size and SHA-256 before publishing the file, and stores it under the app-private `files/models` directory. The base APK does not contain model weights. After a successful install the design uses local offline inference; the actual download and inference have not yet been verified on a device. The user can also import the same model file manually.
+The Android response path uses `ANS100TrainableLanguageModule` and `ANS100TrainableSequenceDecoder`, a compact ANS-owned recurrent network with a bounded subword tokenizer. It is trained locally from explicit prompt/answer examples and persists numeric weights in an app-private checkpoint. After training, the decoder predicts answer tokens sequentially. No model file is downloaded or imported, and no pretrained inference runtime is included.
 
-Pinned source: [litert-community/Qwen3-0.6B-int4](https://huggingface.co/litert-community/Qwen3-0.6B-int4), revision `6aa2daf8aba4aa456797fb8040b36a3948bcfda7`. Artifact: `qwen3_0.6b_nothink_q4_block32_ekv1280.litertlm`; SHA-256: `2df6821ec12702dafd33915e7a1a1adc7c4b053f3672fd9555dfaf3a114c4139`. The model card declares Apache-2.0. This file matches the app's current LiteRT-LM 0.17.1 dependency; do not silently replace it with the newer dynamic export, which has different runtime requirements.
-
-The Android downloader also checks the full HTTP byte-range bounds and rejects encoded responses for resumable downloads. Cancellation disconnects the active request, including when the Android ViewModel is cleared; interrupted partial data can be resumed after reopening the app. The inference prompt is deliberately bounded for the 1,280-token model context: up to 750 characters per user prompt, the last two messages (up to 160 characters each), up to two approved memories (up to 120 characters each), and a compact numeric ANS-100 summary. These are conservative source-level limits, not a measured token-count guarantee. The model returns up to 96 output tokens.
-
-The download implementation is source-level only. No APK build, device download, inference, memory benchmark or runtime compatibility test has been performed. The model's measured RAM use and generation speed on the target TECNO phone are unknown; a 331 MiB file can require substantially more RAM while running.
-
-**Important platform boundary:** native Android now has its own sparse 10,000-slot classifier in `LocalDialogFeatureClassifier.kt`. It maps up to 256 Unicode tokens and adjacent pairs into a sparse subset of the 10,000-slot bank, predicts four simple intent labels, and starts untrained. The Compose panel shows active-feature count and a heuristic label only when its score margin is large enough. The user must explicitly choose one of four feedback labels to update weights. The Android checkpoint contains numeric weights and a training counter, not raw utterances. The Python implementation uses BLAKE2-based hashing while Kotlin uses SHA-256, so their feature IDs and checkpoints are not interchangeable. This classifier is separate from the ten-neuron Kotlin ANS-100 signal pass and from Qwen; it does not generate text, perform semantic understanding, route actions or enter Qwen's prompt as a reasoning result.
+This decoder is distinct from the 10,000-slot sparse dialogue classifier and the 9,996-feature LIF-DT graph. Those components provide bounded signal/readout evidence; they do not generate free-form text. The recurrent decoder's fluency and generalization are not established, and held-out Russian quality plus target-device resource use still require measurement.
+**Important platform boundary:** native Android has its own sparse 10,000-slot classifier in `LocalDialogFeatureClassifier.kt`. It maps up to 256 Unicode tokens and adjacent pairs into a sparse subset of the 10,000-slot bank, predicts four simple intent labels, and starts untrained. The Compose panel shows active-feature count and a heuristic label only when its score margin is large enough. The user must explicitly choose one of four feedback labels to update weights. The Android checkpoint contains numeric weights and a training counter, not raw utterances. The Python implementation uses BLAKE2-based hashing while Kotlin uses SHA-256, so their feature IDs and checkpoints are not interchangeable. This classifier is separate from the ten-neuron Kotlin ANS-100 signal pass and from the trainable recurrent sequence decoder; it does not generate text, perform semantic understanding or route actions.
 
 No APK is included or claimed. The seven sparse-classifier tests, twelve Android understanding tests, fifteen Python contract/reasoning-integration tests and three Core handoff/history/fallback tests and four model-download validation tests are AUTHORED, NOT RUN. Android compilation, installation, actual download/resume and device inference remain unverified.
 
@@ -121,7 +109,7 @@ The browser opens a visible Chromium window and provides bounded search, open, r
 - A reasoning plan is a symbolic preview; it is not an approval or completed action.
 - The reference Task Loop, safety gate, CQE and persistence components are not yet assembled into a trusted autonomous action service.
 - The 10k sparse classifier does not provide general semantic understanding, text generation or human-like reasoning, and its Android/Python checkpoints are not cross-platform compatible.
-- The local language model is a separate generation component; it is not the ANS-100 network.
+- The trainable recurrent sequence decoder is separate from the sparse ANS-100 LIF graph; neither component alone establishes general semantic understanding.
 
 ## Data and safety
 
