@@ -687,8 +687,10 @@ class LocalConversationCoordinator(
     private val sequenceLanguageModule: ANS100TrainableLanguageModule? = null,
     semanticMemoryStorage: LocalSemanticDialogueMemoryStorage? = null,
     private val adaptiveLearningCycle: ANS100AdaptiveLearningCycle? = null,
+    private val transferredDecisionIndex: ANS100TransferredRepresentationIndex? = null,
 ) {
     private val core = JarvisCore(repository, responseEngine, memoryCache, semanticMemoryStorage)
+    private val crossTaskBridge = ANS100CrossTaskRepresentationBridge()
 
     val backendLabel: String get() = core.backendLabel
     fun status(): JarvisCoreStatus = core.status()
@@ -744,9 +746,10 @@ class LocalConversationCoordinator(
             .joinToString("") { "%02x".format(it) }
         val cycle = adaptiveLearningCycle
             ?: throw IllegalStateException("adaptive learning cycle is not configured")
-        return cycle.observe(
+        val experienceId = "manual-$digest"
+        val result = cycle.observe(
             ANS100AdaptiveLearningCycle.Experience(
-                id = "manual-$digest",
+                id = experienceId,
                 domain = ANS100AdaptiveLearningCycle.TaskDomain.LANGUAGE,
                 input = cleanPrompt,
                 expectedOutcome = cleanCorrection,
@@ -755,6 +758,10 @@ class LocalConversationCoordinator(
                 source = ANS100AdaptiveLearningCycle.EvidenceSource.EXPLICIT_USER_CORRECTION,
             ),
         )
+        if (result.learningApplied) {
+            addApprovedDecisionExample(cleanPrompt, cleanCorrection, experienceId)
+        }
+        return result
     }
 
     /**
@@ -784,9 +791,10 @@ class LocalConversationCoordinator(
         val digest = java.security.MessageDigest.getInstance("SHA-256")
             .digest(stableMaterial.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
-        return cycle.observe(
+        val experienceId = "chat-$digest"
+        val result = cycle.observe(
             ANS100AdaptiveLearningCycle.Experience(
-                id = "chat-$digest",
+                id = experienceId,
                 domain = ANS100AdaptiveLearningCycle.TaskDomain.LANGUAGE,
                 input = exchange[0].text,
                 expectedOutcome = corrected,
@@ -795,6 +803,35 @@ class LocalConversationCoordinator(
                 source = ANS100AdaptiveLearningCycle.EvidenceSource.EXPLICIT_USER_CORRECTION,
             ),
         )
+        if (result.learningApplied) {
+            addApprovedDecisionExample(exchange[0].text, corrected, experienceId)
+        }
+        return result
+    }
+
+    /**
+     * Routes only a successfully applied explicit language correction into the
+     * DECISION feature space. The target index stores it as an example, never
+     * as a verified fact or an automatic training label.
+     */
+    private fun addApprovedDecisionExample(
+        prompt: String,
+        correction: String,
+        evidenceRef: String,
+    ) {
+        val targetIndex = transferredDecisionIndex ?: return
+        val representation = ANS100SharedRepresentationEncoder.encode(
+            "$prompt\\n$correction",
+            ANS100AdaptiveLearningCycle.TaskDomain.LANGUAGE,
+            ANS100AdaptiveLearningCycle.EvidenceSource.EXPLICIT_USER_CORRECTION,
+            evidenceRef,
+        )
+        val proposal = crossTaskBridge.propose(
+            representation.toTransferRepresentation(),
+            ANS100AdaptiveLearningCycle.TaskDomain.DECISION,
+            ANS100SharedRepresentationEncoder.SPACE_ID,
+        )
+        proposal.candidate?.let(targetIndex::accept)
     }
 
     fun clear() = core.clear()
