@@ -1259,7 +1259,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     appendLine("Резервная копия JARVIS проверена.")
                     appendLine("Всего записей: ${decoded.size}; активных воспоминаний: $activeCount.")
                     appendLine("Текущая память пока не изменена.")
-                    append("Чтобы заменить её данными из этой копии, отправь: /memory import confirm. Для отмены: /memory import cancel.")
+                    append("Чтобы добавить из файла недостающие записи, сохранив текущую память, отправь: /memory import confirm. Для отмены: /memory import cancel.")
                 }
                 val messages = conversationCoordinator.sendWithExternalResult("/memory import", response)
                 val snapshot = workspaceMemoryCache.snapshot()
@@ -1344,10 +1344,14 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 val existingContentKeys = existing.mapTo(mutableSetOf()) {
                     it.category.trim().lowercase(Locale.ROOT) + "\u0000" + it.content.trim().lowercase(Locale.ROOT)
                 }
-                val additions = imported.filter { record ->
+                val additions = mutableListOf<LocalWorkspaceMemory>()
+                imported.forEach { record ->
                     val contentKey = record.category.trim().lowercase(Locale.ROOT) +
                         "\u0000" + record.content.trim().lowercase(Locale.ROOT)
-                    record.id !in existingIds && contentKey !in existingContentKeys
+                    if (record.id !in existingIds && existingContentKeys.add(contentKey)) {
+                        existingIds.add(record.id)
+                        additions += record
+                    }
                 }
                 val merged = existing + additions
                 require(merged.size <= 2_000) {
