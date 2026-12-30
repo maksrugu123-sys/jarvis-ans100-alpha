@@ -187,18 +187,20 @@ class ANS100TransferredRepresentationIndexTest {
     }
 
     @Test
-    fun restoredSnapshotIsRevalidatedAndInvalidRowsAreRejected() {
-        val valid = approvedCandidate()
-        val invalid = valid.copy(
+    fun restoredSnapshotRejectsForgedUntrustedProvenance() {
+        val invalid = approvedCandidate().copy(
             source = ANS100AdaptiveLearningCycle.EvidenceSource.MODEL_GENERATED,
             representationId = "invalid-source",
         )
-        val restored = ANS100TransferredRepresentationIndex(
-            targetDomain = ANS100AdaptiveLearningCycle.TaskDomain.DECISION,
-            initialCandidates = listOf(valid, invalid),
-        )
-        // Construction rejects invalid persisted input rather than trusting its origin.
-        assertEquals(1, restored.size())
+        try {
+            ANS100TransferredRepresentationIndex(
+                targetDomain = ANS100AdaptiveLearningCycle.TaskDomain.DECISION,
+                initialCandidates = listOf(invalid),
+            )
+            throw AssertionError("restored generated examples must be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected: persisted data is treated as untrusted input.
+        }
     }
 
 }
