@@ -1,5 +1,7 @@
 # ANS-100 Hybrid Cognitive Architecture V1
 
+> **Current-branch correction (30 December 2026):** this is a historical proposal. All Qwen/LiteRT language-realizer and handoff references below are superseded and are not implemented in the current branch. External model dependencies, artifacts, download/import controls and adapters have been removed. Android uses its own trainable recurrent ANS decoder; desktop currently uses a bounded fallback. Do not follow the historical model-installation references below.
+
 **Status:** DECIDED / SPECIFIED. The user selected the hybrid architecture (one 10,000-neuron sparse network with specialized interacting populations and bounded software agents). This document is a design contract, not an implementation or a claim of general intelligence.
 
 **Target branch:** `experiment/jarvis-integrated-prototype-v1`
