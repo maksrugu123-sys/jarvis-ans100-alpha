@@ -158,3 +158,22 @@ New component: `ANS100TransferredRepresentationIndex`.
 - The accepted source payload contains a bounded pair of original prompt and corrected continuation. The bridge validates provenance and the shared feature-space ID before the DECISION index accepts it.
 - `ANS100NeuralResponseGenerator` queries that index on each normal prompt. For question/explanation replies, retrieved correction examples are shown as examples only; they are not promoted to approved workspace facts, training labels or action instructions.
 - The transfer index is persisted locally in the dedicated app-private store described above. It remains separate from the user's exportable workspace memory and from neural model weights.
+
+
+## C9 — transfer applicability and outcome evaluation (experimental)
+
+New component: `ANS100TransferApplicabilityEvaluator`.
+
+- Retrieval and use are now separate stages. The response generator may retrieve a wider candidate set, but transferred examples are inserted into the response context only for `question` and `explanation` intents.
+- Each candidate is checked against the requested target domain, trusted provenance, supported task intent and a minimum lexical cosine similarity of 0.38.
+- The applicability score combines lexical similarity (70%), encoding-quality metadata (20%) and provenance class (10%). It is a routing heuristic, not a probability that the example is true or that the resulting answer is correct.
+- Only up to two candidates that pass the gate are included, and they remain explicitly labelled as prior corrected examples rather than facts, instructions or training labels.
+- A bounded outcome ledger can accept feedback only from `VERIFIED_EXTERNAL_OUTCOME`, with finite reward in [-1, 1] and a unique evidence reference. Model-generated output and implicit behavior are rejected. After at least three verified outcomes, the observed average reliability can reduce or block future applicability; repeated evidence references are deduplicated.
+- Outcome records currently live in process memory and are not yet connected to a trusted tool-result ingestion path or persisted across restarts. Until that integration exists, the ledger does not learn from ordinary generated answers or user behavior.
+- The response generator currently uses the applicability gate, but does not automatically update neural weights. A nearest example remains supporting context only.
+
+### C9 tests authored
+
+`ANS100TransferApplicabilityEvaluatorTest` covers supported task gating, wrong target domain, low lexical relevance, rejection of generated feedback, reliability reduction after repeated verified failures and outcome-evidence deduplication.
+
+**Test state:** AUTHORED, NOT RUN. No Gradle compile, JVM test suite, CI workflow, Android build or device run was performed for C9.
