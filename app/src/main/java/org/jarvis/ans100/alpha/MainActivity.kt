@@ -3890,6 +3890,7 @@ private fun SettingsPanel(
     onGlowChange: (Boolean) -> Unit,
     backgroundEnabled: Boolean,
     onBackgroundChange: (Boolean) -> Unit,
+    conversation: LocalConversationUiState,
     ansNeuronComputeMode: org.jarvis.ans100.alpha.data.AndroidNeuronComputeMode,
     onAnsNeuronComputeModeChange: (org.jarvis.ans100.alpha.data.AndroidNeuronComputeMode) -> Unit,
     ansNeuronRamBudgetMb: Int,
