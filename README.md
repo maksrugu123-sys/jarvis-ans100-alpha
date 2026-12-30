@@ -2,7 +2,7 @@
 
 > **Integrated experimental prototype:** see [JARVIS Experimental Integrated Prototype V1](docs/JARVIS_EXPERIMENTAL_PROTOTYPE_V1.md) and the [JARVIS Completion Audit V1](docs/JARVIS_COMPLETION_AUDIT_V1.md). This branch contains the Android client, local ANS conversation route, native trainable sequence decoder, memory and training flows, and separately scoped neural-runtime experiments. No external/pretrained language-model adapter is part of the target architecture. Source presence is not proof of runtime integration or quality.
 
-> **Latest Android verification (24 November 2026):** the most recent recorded CI run completed 552 unit tests with 2 failures in `ANS100NeuralResponseGeneratorTest`; subsequent source/test corrections are committed but NOT rerun. The APK step was skipped. Automatic push/PR builds are paused; the Android workflow is manual-only. No current APK or physical-device verification is claimed.
+> **Latest Android verification (24 November 2026):** the most recent recorded CI run completed 552 unit tests with 2 failures in `ANS100NeuralResponseGeneratorTest`; subsequent source/test corrections are committed but NOT rerun. The new `experiment/neuron-native-dialogue-v1` branch also has no CI run yet. The APK step was skipped. Automatic push/PR builds are paused; the Android workflow is manual-only. No current APK or physical-device verification is claimed.
 
 > **First APK path:** [build and install the first Android prototype](docs/FIRST_ANDROID_PROTOTYPE.md). Run the workflow manually only after the current source stabilization pass is ready.
 
