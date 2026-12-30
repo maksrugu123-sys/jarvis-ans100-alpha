@@ -24,6 +24,7 @@ import org.jarvis.ans100.alpha.data.ANS100TrainableLanguageModule
 import org.jarvis.ans100.alpha.data.ANS100AdaptiveLearningCycle
 import org.jarvis.ans100.alpha.data.ANS100TransferredRepresentationIndex
 import org.jarvis.ans100.alpha.data.ANS100TransferApplicabilityEvaluator
+import org.jarvis.ans100.alpha.data.ANS100TransferOutcomeAttribution
 import org.jarvis.ans100.alpha.data.ANS100SequenceLanguageLearnerAdapter
 import org.jarvis.ans100.alpha.data.ANS100NeuralAssociationLearnerAdapter
 import org.jarvis.ans100.alpha.data.ANS100SequenceFeedbackTrainer
