@@ -123,10 +123,10 @@ class ANS100NeuralResponseGenerator(
             "correction", "greeting", "thanks", "farewell", "action_request",
         )) {
             val modelContext = buildGenerationContext(history)
-            // With no dialogue or approved memories, feed the exact prompt alone.
-            // Heuristic analysis text is not training data and can corrupt a short learned prefix.
+            // With no dialogue history, feed the exact prompt alone.
+            // Untrained memory/analysis markers are deliberately excluded from decoder input.
             val learned = sequenceLanguageModule?.let { module ->
-                if (history.isEmpty() && selectedMemories.isEmpty()) module.generate(clean)
+                if (modelContext.isBlank()) module.generate(clean)
                 else module.generateWithContext(clean, modelContext)
             }
             if (learned != null &&
@@ -197,60 +197,6 @@ class ANS100NeuralResponseGenerator(
             }
         }
     }
-
-    private fun buildGenerationContext(
-        history: List<LocalConversationMessage>,
-        memories: List<LocalWorkspaceMemory>,
-        understanding: LocalUnderstanding,
-        neural: DialogueNeuralAnalysis?,
-    ): String = buildString {
-        val recent = history.takeLast(MAX_CONTEXT_HISTORY_MESSAGES)
-        if (recent.isNotEmpty()) {
-            append("[dialogue context] ")
-            recent.forEach { message ->
-                append(if (message.role == ConversationRole.USER) "user: " else "ans: ")
-                append(message.text.take(MAX_CONTEXT_MESSAGE_CHARS))
-                append(" ")
-            }
-        }
-        if (memories.isNotEmpty()) {
-            append("[approved memory] ")
-            memories.take(MAX_MEMORIES_PER_REPLY).forEach { memory ->
-                append(memory.category.take(48)).append(": ")
-                append(memory.content.take(MAX_MEMORY_TEXT_CHARS)).append(" ")
-            }
-        }
-        val semanticContext = understanding.semanticMemory.toModelContext()
-        if (semanticContext.isNotBlank()) {
-            append("[semantic dialogue memory] ")
-            append(semanticContext.take(1_800)).append(" ")
-        }
-        val reasoning = understanding.reasoningPlan.steps.take(MAX_PLAN_STEPS)
-        if (understanding.intent != "statement_or_unknown" ||
-            understanding.keyTerms.isNotEmpty() || reasoning.isNotEmpty()
-        ) {
-            append("[ans analysis] intent=").append(understanding.intent)
-            if (understanding.keyTerms.isNotEmpty()) {
-                append("; terms=").append(understanding.keyTerms.take(5).joinToString(", "))
-            }
-            if (understanding.entities.isNotEmpty()) {
-                append("; entities=").append(understanding.entities.take(4).joinToString(", "))
-            }
-            if (reasoning.isNotEmpty()) {
-                append("; heuristic plan=").append(reasoning.joinToString(" -> "))
-            }
-            append(". ")
-        }
-        understanding.reasoningResult?.let { result ->
-            append("[bounded symbolic dependency check] ")
-            append(result.toModelContext().take(MAX_SYMBOLIC_REASONING_CONTEXT_CHARS))
-            append(" ")
-        }
-        val neuralSummary = neural?.toModelContext()?.take(MAX_NEURAL_CONTEXT_CHARS)
-        if (!neuralSummary.isNullOrBlank()) {
-            append("[neural telemetry] ").append(neuralSummary).append(" ")
-        }
-    }.take(MAX_GENERATION_CONTEXT_CHARS)
 
     private fun evidenceReply(
         understanding: LocalUnderstanding,
