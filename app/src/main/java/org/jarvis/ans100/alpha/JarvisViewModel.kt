@@ -113,6 +113,7 @@ data class LocalConversationUiState(
     val canonicalReadoutFeedback: CanonicalReadoutFeedbackUi? = null,
     val lastTurnDurationMs: Long = 0L,
     val streamingResponse: String = "",
+    val lastTaskId: String? = null,
     val ans100ProcessedEvents: Int = 0,
     val ans100SpikeCount: Int = 0,
     val ans100ActiveNeuronCount: Int = 0,
@@ -430,6 +431,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             }
         },
     )
+    private val transferOutcomeAttribution = ANS100TransferOutcomeAttribution(transferApplicabilityEvaluator)
     private val transferredDecisionIndex = ANS100TransferredRepresentationIndex(
         targetDomain = ANS100AdaptiveLearningCycle.TaskDomain.DECISION,
         initialCandidates = restoreTransferredDecisionCandidates(),
@@ -553,6 +555,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         phoneSemanticMemoryStorage,
         adaptiveLearningCycle,
         transferredDecisionIndex,
+        transferOutcomeAttribution,
     )
     private val runtimeClient = LocalRuntimeBridgeClient()
     private val runtimeTokenStore = RuntimeAccessTokenStore(application.applicationContext)
@@ -1653,7 +1656,13 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 // Neural preprocessing is optional: the normal turn is committed even
                 // when both the Termux endpoint and the in-process checkpoint are unavailable.
-                val messages = conversationCoordinator.send(clean, signalContext, neuralAnalysisForModel)
+                val taskScopedResponse = conversationCoordinator.sendForTask(
+                    taskId = "conversation-${UUID.randomUUID()}",
+                    prompt = clean,
+                    signalContext = signalContext,
+                    dialogueNeuralAnalysis = neuralAnalysisForModel,
+                )
+                val messages = taskScopedResponse.messages
                 val elapsedMs = ((System.nanoTime() - turnStartedAtNs) / 1_000_000L).coerceAtLeast(0L)
                 val coreStatus = conversationCoordinator.status()
                 mainHandler.post {
@@ -1661,6 +1670,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     mutableState.value = current.copy(
                         conversation = current.conversation.copy(
                             messages = messages,
+                            lastTaskId = taskScopedResponse.taskId.takeIf { taskScopedResponse.attributionBound },
                             isBusy = false,
                             streamingResponse = "",
                             error = null,
@@ -1705,6 +1715,15 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
     }
+
+    /**
+     * Accepts task outcomes only through a separately injected verifier. No raw
+     * tool result or UI success flag is treated as verified evidence.
+     */
+    fun recordVerifiedConversationOutcome(
+        outcome: ANS100TransferOutcomeAttribution.RawTaskOutcome,
+        verifier: ANS100TransferOutcomeAttribution.IndependentVerifier,
+    ): Boolean = conversationCoordinator.recordVerifiedTaskOutcome(outcome, verifier)
 
     /**
      * Applies one explicit rating to the latest eligible ANS-100 answer trace.
