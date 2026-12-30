@@ -98,16 +98,39 @@ class ANS100TransferApplicabilityEvaluator(
         reward: Double,
         source: ANS100AdaptiveLearningCycle.EvidenceSource,
         evidenceRef: String,
-    ): Boolean {
-        require(representationId.matches(ID_PATTERN))
+    ): Boolean = recordVerifiedOutcomes(
+        listOf(representationId), reward, source, evidenceRef,
+    ) == 1
+
+    /**
+     * Atomically attributes one independently verified task result to the exact
+     * transferred examples used by that task's response.
+     */
+    @Synchronized
+    fun recordVerifiedOutcomes(
+        representationIds: Collection<String>,
+        reward: Double,
+        source: ANS100AdaptiveLearningCycle.EvidenceSource,
+        evidenceRef: String,
+    ): Int {
+        require(representationIds.size in 1..MAX_ATTRIBUTED_REPRESENTATIONS)
+        require(representationIds.all { it.matches(ID_PATTERN) })
         require(reward.isFinite() && reward in -1.0..1.0)
         require(evidenceRef.isNotBlank() && evidenceRef.length <= 128)
-        if (source != ANS100AdaptiveLearningCycle.EvidenceSource.VERIFIED_EXTERNAL_OUTCOME) return false
-        val history = outcomes.getOrPut(representationId) { mutableListOf() }
-        if (history.any { it.evidenceRef == evidenceRef }) return false
+        if (source != ANS100AdaptiveLearningCycle.EvidenceSource.VERIFIED_EXTERNAL_OUTCOME) return 0
+
+        val ids = representationIds.distinct()
+        val accepted = ids.filter { id ->
+            outcomes[id].orEmpty().none { it.evidenceRef == evidenceRef }
+        }
+        if (accepted.isEmpty()) return 0
+
         val previousState = outcomes.mapValues { (_, entries) -> entries.toList() }
-        history += Outcome(reward, evidenceRef)
-        while (history.size > MAX_OUTCOMES_PER_REPRESENTATION) history.removeAt(0)
+        accepted.forEach { id ->
+            val history = outcomes.getOrPut(id) { mutableListOf() }
+            history += Outcome(reward, evidenceRef)
+            while (history.size > MAX_OUTCOMES_PER_REPRESENTATION) history.removeAt(0)
+        }
         while (outcomes.size > MAX_TRACKED_REPRESENTATIONS) outcomes.remove(outcomes.keys.first())
         try {
             onChanged(snapshot())
@@ -116,7 +139,7 @@ class ANS100TransferApplicabilityEvaluator(
             previousState.forEach { (id, entries) -> outcomes[id] = entries.toMutableList() }
             throw error
         }
-        return true
+        return accepted.size
     }
 
     @Synchronized
@@ -146,6 +169,7 @@ class ANS100TransferApplicabilityEvaluator(
         const val MIN_OUTCOMES_FOR_RELIABILITY = 3
         const val MAX_OUTCOMES_PER_REPRESENTATION = 32
         const val MAX_TRACKED_REPRESENTATIONS = 512
+        const val MAX_ATTRIBUTED_REPRESENTATIONS = 8
         private val ID_PATTERN = Regex("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
         private val SUPPORTED_INTENTS = setOf("question", "explanation")
     }
