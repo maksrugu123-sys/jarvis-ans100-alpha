@@ -441,7 +441,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 val valuesJson = row.getJSONArray("values")
                 require(valuesJson.length() == org.jarvis.ans100.alpha.data.ANS100SharedRepresentationEncoder.DIMENSIONS)
                 val values = List(valuesJson.length()) { valuesJson.getDouble(it) }
-                org.jarvis.ans100.alpha.data.ANS100CrossTaskRepresentationBridge.TransferCandidate(
+                val candidate = org.jarvis.ans100.alpha.data.ANS100CrossTaskRepresentationBridge.TransferCandidate(
                     representationId = row.getString("id"),
                     sourceDomain = ANS100AdaptiveLearningCycle.TaskDomain.valueOf(row.getString("source_domain")),
                     targetDomain = ANS100AdaptiveLearningCycle.TaskDomain.valueOf(row.getString("target_domain")),
@@ -452,6 +452,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     source = ANS100AdaptiveLearningCycle.EvidenceSource.valueOf(row.getString("source")),
                     evidenceRef = row.getString("evidence_ref"),
                 )
+                // Reuse the target index's full trust and bounds validation for each row.
+                ANS100TransferredRepresentationIndex(
+                    targetDomain = ANS100AdaptiveLearningCycle.TaskDomain.DECISION,
+                    initialCandidates = listOf(candidate),
+                ).snapshot().single()
             }.getOrNull()
         }.distinctBy { it.representationId }
     }
