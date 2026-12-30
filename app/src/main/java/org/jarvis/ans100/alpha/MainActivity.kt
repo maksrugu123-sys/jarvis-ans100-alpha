@@ -509,6 +509,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                                 onRateLatestAnswer = viewModel::rateLatestHybridAnswer,
                                 onRateNeuralAssociation = viewModel::rateNeuralAssociationCandidate,
                                 onRateCanonicalReadout = viewModel::rateCanonicalReadout,
+                                onOpenSettings = { selectedTab = 3 },
                                 feedbackAvailable = ui.conversation.hybridFeedbackAvailable,
                                 feedbackMessage = ui.conversation.hybridFeedbackMessage,
                                 glowEnabled = glowEnabled,
@@ -3671,6 +3672,7 @@ private fun ConversationPanel(
     onRateLatestAnswer: (Boolean) -> Unit,
     onRateNeuralAssociation: (String, Boolean) -> Unit,
     onRateCanonicalReadout: (String) -> Unit,
+    onOpenSettings: () -> Unit,
     feedbackAvailable: Boolean,
     feedbackMessage: String?,
     glowEnabled: Boolean,
@@ -3683,6 +3685,12 @@ private fun ConversationPanel(
         if (target >= 0) messageListState.animateScrollToItem(target)
     }
     Column(modifier = modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ChatTitleBar(
+            backendLabel = state.backendLabel,
+            isBusy = state.isBusy,
+            glowEnabled = glowEnabled,
+            onOpenSettings = onOpenSettings,
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
