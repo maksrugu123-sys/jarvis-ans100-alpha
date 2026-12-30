@@ -398,6 +398,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         "jarvis_adaptive_learning_v1",
         Application.MODE_PRIVATE,
     )
+    private val transferredDecisionIndex = ANS100TransferredRepresentationIndex(
+        ANS100AdaptiveLearningCycle.TaskDomain.DECISION,
+    )
     private val adaptiveLearningCycle = ANS100AdaptiveLearningCycle(
         learners = listOf(
             ANS100SequenceLanguageLearnerAdapter(sequenceLanguageModule),
@@ -436,11 +439,12 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         LocalConversationRepository(
             SharedPreferencesConversationStorage(application.applicationContext),
         ),
-        ANS100NeuralResponseGenerator(sequenceLanguageModule),
+        ANS100NeuralResponseGenerator(sequenceLanguageModule, transferredDecisionIndex),
         workspaceMemoryCache,
         sequenceLanguageModule,
         phoneSemanticMemoryStorage,
         adaptiveLearningCycle,
+        transferredDecisionIndex,
     )
     private val runtimeClient = LocalRuntimeBridgeClient()
     private val runtimeTokenStore = RuntimeAccessTokenStore(application.applicationContext)
