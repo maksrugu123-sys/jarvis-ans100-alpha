@@ -124,7 +124,6 @@ class ANS100AdaptiveLearningCycleTest {
         assertTrue(cycle.observe(experience()).learningApplied)
         assertEquals(2, calls)
     }
-}
 
     @Test
     fun persistedExperienceIdsPreventRelearningAfterCycleRecreation() {
