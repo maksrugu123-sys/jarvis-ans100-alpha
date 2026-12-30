@@ -12,21 +12,21 @@ JARVIS is a substantial experimental Android application with a locally owned AN
 
 It is **not yet a finished general-purpose AI assistant**. The largest gap is not the number of implemented classes; it is the distance between mechanisms that exist in source and mechanisms that actually participate in the ordinary chat turn.
 
-The immediate user-facing priority is coherent Russian conversation and useful answers on unfamiliar topics. The architectural priority is to converge on one inspectable execution path instead of allowing several parallel prototypes to look like one integrated brain.
+The immediate user-facing priority is coherent Russian conversation and useful answers on unfamiliar topics. The current branch removes all external/pretrained model integration, including LiteRT dependencies, model file import/download controls, Python adapters and CLI model-path options. Android retains only its own trainable recurrent ANS decoder; desktop currently uses a bounded fallback. The architectural priority is to converge on one inspectable execution path instead of allowing several parallel prototypes to look like one integrated brain.
 
 ## 1. What is connected to ordinary Android chat
 
 | Capability | Source-level status | Important boundary |
 |---|---|---|
 | Conversation ownership | Connected | `LocalConversationCoordinator` invokes `ANS100NeuralResponseGenerator` for ordinary chat. |
-| ANS response path | Connected | Uses deterministic response planning plus the optional trained sequence decoder; this is not yet a capable general language model. |
+| ANS response path | Connected | `ANS100NeuralResponseGenerator` calls the trainable recurrent sequence decoder when trained output passes validation; otherwise it uses bounded neuro-symbolic fallback. No pretrained model is used. |
 | Conversation history | Connected | Local SharedPreferences transcript with bounded context supplied to the Core. |
 | Semantic dialogue memory | Connected | Separate atomic versioned file; extraction is heuristic and bounded. |
 | Approved workspace memories | Connected | Core retrieval now uses active approved records only; superseded correction history remains stored but is excluded from live context. Truth of approved content is not independently verified. |
 | Short follow-up routing | Partially connected | Dialogue state and lexical reference resolution exist; ambiguous and longer references still need evaluation. |
 | Russian TTS | Connected in source | Uses Android TextToSpeech and installed voice packs; actual device voice quality is unverified. |
 | Web search | Connected in source | Link-first search path; network behavior and parser quality need live-device checks. |
-| Trainable sequence decoder | Connected behind an eligibility gate | Small Elman RNN; only useful after explicit training on a reviewed corpus. |
+| Trainable sequence decoder | Connected behind an eligibility gate | Small ANS-owned Elman RNN; only useful after explicit prompt/answer training on a reviewed corpus. Runtime/build and held-out Russian quality are not yet verified. |
 | 10k sparse dialogue network | Connected as a side channel | Does not currently generate or change the natural-language answer; its four readouts are not yet a validated semantic classifier. |
 | Optional Termux bridge | Optional | Enhances workspace/runtime capabilities; ordinary local chat should remain independent of it. |
 
