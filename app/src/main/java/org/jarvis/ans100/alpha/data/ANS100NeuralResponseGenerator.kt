@@ -122,12 +122,7 @@ class ANS100NeuralResponseGenerator(
             "capability_question", "self_description", "meta_reasoning_question",
             "correction", "greeting", "thanks", "farewell", "action_request",
         )) {
-            val modelContext = buildGenerationContext(
-                history = history,
-                memories = selectedMemories,
-                understanding = parsed,
-                neural = neural,
-            )
+            val modelContext = buildGenerationContext(history)
             // With no dialogue or approved memories, feed the exact prompt alone.
             // Heuristic analysis text is not training data and can corrupt a short learned prefix.
             val learned = sequenceLanguageModule?.let { module ->
@@ -145,7 +140,7 @@ class ANS100NeuralResponseGenerator(
                 lastTrace = GenerationTrace(
                     strategy = "learned_sequence_generation",
                     source = "trained_ans100_recurrent_decoder",
-                    usedMemoryIds = selectedMemories.map { it.id },
+                    usedMemoryIds = emptyList(),
                     usedNeuralReadout = true,
                     confidence = learned.meanTokenConfidence,
                 )
@@ -185,9 +180,24 @@ class ANS100NeuralResponseGenerator(
     }
 
     /**
-     * Packs only bounded, already-available ANS evidence into the learned
-     * decoder's recurrent prompt. Current user text remains the final segment.
+     * Packs only recent dialogue turns into the recurrent prompt. This matches
+     * the decoder's bundled multi-turn training format; heuristic plans and
+     * untrained memory markers are deliberately not injected as token context.
      */
+    private fun buildGenerationContext(
+        history: List<LocalConversationMessage>,
+    ): String = buildString {
+        val recent = history.takeLast(MAX_CONTEXT_HISTORY_MESSAGES)
+        if (recent.isNotEmpty()) {
+            append("[dialogue context] ")
+            recent.forEach { message ->
+                append(if (message.role == ConversationRole.USER) "user: " else "ans: ")
+                append(message.text.take(MAX_CONTEXT_MESSAGE_CHARS))
+                append(" ")
+            }
+        }
+    }
+
     private fun buildGenerationContext(
         history: List<LocalConversationMessage>,
         memories: List<LocalWorkspaceMemory>,
