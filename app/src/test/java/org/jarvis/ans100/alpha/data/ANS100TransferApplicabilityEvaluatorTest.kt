@@ -144,4 +144,55 @@ class ANS100TransferApplicabilityEvaluatorTest {
         assertEquals(0, restored.outcomeCount("bad id"))
     }
 
+    @Test
+    fun multiExampleOutcomeIsDeduplicatedAndRecordedForEveryBoundExample() {
+        val first = candidate().representationId
+        val secondRepresentation = ANS100SharedRepresentationEncoder.encode(
+            "verified example for a second related task",
+            ANS100AdaptiveLearningCycle.TaskDomain.LANGUAGE,
+            trusted,
+            "evidence:second",
+        )
+        val second = requireNotNull(ANS100CrossTaskRepresentationBridge().propose(
+            secondRepresentation.toTransferRepresentation(),
+            ANS100AdaptiveLearningCycle.TaskDomain.DECISION,
+            ANS100SharedRepresentationEncoder.SPACE_ID,
+        ).candidate).representationId
+
+        assertEquals(2, evaluator.recordVerifiedOutcomes(
+            listOf(first, second, first), 1.0,
+            ANS100AdaptiveLearningCycle.EvidenceSource.VERIFIED_EXTERNAL_OUTCOME,
+            "task-result:shared",
+        ))
+        assertEquals(1, evaluator.outcomeCount(first))
+        assertEquals(1, evaluator.outcomeCount(second))
+        assertEquals(0, evaluator.recordVerifiedOutcomes(
+            listOf(first, second), -1.0,
+            ANS100AdaptiveLearningCycle.EvidenceSource.VERIFIED_EXTERNAL_OUTCOME,
+            "task-result:shared",
+        ))
+        assertEquals(1, evaluator.outcomeCount(first))
+        assertEquals(1, evaluator.outcomeCount(second))
+    }
+
+    @Test
+    fun multiExamplePersistenceFailureRollsBackEveryCandidate() {
+        val first = candidate().representationId
+        val second = "second-representation"
+        val failing = ANS100TransferApplicabilityEvaluator(
+            onChanged = { error("disk unavailable") },
+        )
+        try {
+            failing.recordVerifiedOutcomes(
+                listOf(first, second), 1.0,
+                ANS100AdaptiveLearningCycle.EvidenceSource.VERIFIED_EXTERNAL_OUTCOME,
+                "task-result:rollback",
+            )
+            throw AssertionError("Expected persistence failure")
+        } catch (_: IllegalStateException) {
+            assertEquals(0, failing.outcomeCount(first))
+            assertEquals(0, failing.outcomeCount(second))
+        }
+    }
+
 }
