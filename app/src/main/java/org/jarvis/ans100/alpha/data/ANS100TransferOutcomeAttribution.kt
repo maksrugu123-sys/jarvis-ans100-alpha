@@ -15,6 +15,7 @@ class ANS100TransferOutcomeAttribution(
         val taskId: String,
         val evidenceRef: String,
         val reward: Double,
+        val observedAnswer: String = "",
     )
 
     data class VerifiedTaskOutcome internal constructor(
