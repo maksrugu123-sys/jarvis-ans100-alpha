@@ -91,4 +91,57 @@ class ANS100TransferApplicabilityEvaluatorTest {
         ))
         assertEquals(1, evaluator.outcomeCount(item.representationId))
     }
+
+    @Test
+    fun verifiedOutcomesSurviveEvaluatorRecreation() {
+        val item = candidate()
+        repeat(3) { index ->
+            assertTrue(evaluator.recordVerifiedOutcome(
+                item.representationId, -1.0,
+                ANS100AdaptiveLearningCycle.EvidenceSource.VERIFIED_EXTERNAL_OUTCOME,
+                "persisted-result:$index",
+            ))
+        }
+        val restored = ANS100TransferApplicabilityEvaluator(
+            initialOutcomes = evaluator.snapshot(),
+        )
+        assertEquals(3, restored.outcomeCount(item.representationId))
+        val assessment = restored.assess(
+            item, 0.9, ANS100AdaptiveLearningCycle.TaskDomain.DECISION, "question",
+        )
+        assertFalse(assessment.applicable)
+        assertEquals(0.0, assessment.outcomeReliability!!, 1e-9)
+    }
+
+    @Test
+    fun failedPersistenceCallbackRollsBackOutcome() {
+        val item = candidate()
+        val failing = ANS100TransferApplicabilityEvaluator(
+            onChanged = { error("disk unavailable") },
+        )
+        try {
+            failing.recordVerifiedOutcome(
+                item.representationId, 1.0,
+                ANS100AdaptiveLearningCycle.EvidenceSource.VERIFIED_EXTERNAL_OUTCOME,
+                "persist-failure:1",
+            )
+            throw AssertionError("Expected persistence failure")
+        } catch (_: IllegalStateException) {
+            assertEquals(0, failing.outcomeCount(item.representationId))
+        }
+    }
+
+    @Test
+    fun invalidRestoredRecordsAreIgnored() {
+        val restored = ANS100TransferApplicabilityEvaluator(
+            initialOutcomes = listOf(
+                ANS100TransferApplicabilityEvaluator.OutcomeRecord("bad id", 1.0, "evidence:1"),
+                ANS100TransferApplicabilityEvaluator.OutcomeRecord("good-id", Double.NaN, "evidence:2"),
+                ANS100TransferApplicabilityEvaluator.OutcomeRecord("good-id", 1.0, "evidence:3"),
+            ),
+        )
+        assertEquals(1, restored.outcomeCount("good-id"))
+        assertEquals(0, restored.outcomeCount("bad id"))
+    }
+
 }
