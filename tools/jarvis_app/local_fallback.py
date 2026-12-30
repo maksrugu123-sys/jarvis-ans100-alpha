@@ -1,8 +1,7 @@
-"""Deterministic no-model fallback for the experimental JARVIS console.
+"""Deterministic local response path for the experimental JARVIS console.
 
-This is a deliberately small command/greeting responder, not an LLM. It keeps
-chat usable before a local model is imported and reports the active subsystems
-without pretending to provide open-ended language understanding.
+This path uses bounded Core signals and explicit local memory only. It does not
+claim open-ended semantic understanding or neural sequence generation.
 """
 from __future__ import annotations
 
@@ -10,11 +9,11 @@ from collections.abc import Mapping, Sequence
 
 
 class LocalFallbackResponseEngine:
-    """Offline fallback matching the LocalResponseEngine/LiteRT adapter contract."""
+    """Offline response engine matching the LocalResponseEngine contract."""
 
     runtime_available = True
     language_model_configured = False
-    backend_label = "JARVIS базовый офлайн-режим · без языковой модели"
+    backend_label = "JARVIS · локальный офлайн-контур"
 
     def respond(
         self,
@@ -40,7 +39,7 @@ class LocalFallbackResponseEngine:
                 "подтверждаемая память, ANS-100 сигнальная обработка, экспериментальные "
                 "диалоговые нейроны, символьное планирование и управление сессиями/задачами. "
                 "На ПК также предусмотрен видимый браузер для чтения страниц. "
-                "Без импортированной языковой модели я отвечаю только на базовые команды. "
+                "Этот режим поддерживает базовые команды и ограниченный анализ запроса. "
                 "Внешние действия и автоматическое выполнение задач отключены."
             )
 
@@ -49,7 +48,7 @@ class LocalFallbackResponseEngine:
             neurons = dialog_neuron_context or {}
             memory_count = len(memory_context)
             parts = [
-                "JARVIS работает в базовом локальном режиме; полноценная языковая модель не подключена.",
+                "JARVIS работает в базовом локальном режиме; нейронный генератор последовательностей пока не обучен.",
                 f"Подтверждённых заметок, переданных в этот ход: {memory_count}.",
             ]
             if ans100_context:
@@ -96,7 +95,7 @@ class LocalFallbackResponseEngine:
             return (
                 "Привет! Я JARVIS. Базовый локальный режим активен, история сохраняется "
                 "в локальном рабочем пространстве. Для содержательного свободного диалога "
-                "подключите поддерживаемую локальную языковую модель."
+                "подключите поддерживаемую локальную нейронный декодер."
             )
 
         if normalized in {"спасибо", "благодарю", "thanks", "thank you"} or understood_intent == "thanks":
@@ -111,14 +110,14 @@ class LocalFallbackResponseEngine:
                 "Я получил структурированный план из "
                 f"{len(steps) if isinstance(steps, list) else 0} шагов. "
                 "Это только символьный предварительный план: ни один шаг не запускался. "
-                "Для содержательного объяснения подключите локальную языковую модель."
+                "Для содержательного ответа сначала обучите локальный нейронный декодер на проверенных парах вопрос–ответ."
             )
 
         if external_context is not None:
             title = external_context.get("title", "страница")
             return (
                 f"Страница «{title}» передана в контекст JARVIS, но базовый режим не умеет "
-                "суммировать произвольный текст. Подключите локальную языковую модель; "
+                "суммировать произвольный текст. Обученный нейронный декодер пока недоступен; "
                 "содержимое страницы останется недоверенным источником."
             )
 
@@ -153,8 +152,7 @@ class LocalFallbackResponseEngine:
             f"(оценка уверенности {confidence:.2f})."
             f"{plan_notice} "
             "Это ограниченная классификация признаков текста и шаблонное планирование, а не глубокое понимание. "
-            "Сейчас базовый режим не умеет формировать свободный содержательный ответ; "
-            "для него нужна подключённая языковая модель. Никакие внешние действия "
+            "Сейчас нейронный декодер не обучен на достаточном корпусе и не может сформировать свободный ответ.  Никакие внешние действия "
             "по этому сообщению не выполнялись."
         )
 
