@@ -154,4 +154,51 @@ class ANS100TransferredRepresentationIndexTest {
             it.candidate.representationId == first.representationId
         })
     }
+    @Test
+    fun snapshotCanRestoreIndexAndSuppressDuplicatesAfterRecreation() {
+        val candidate = approvedCandidate()
+        val first = ANS100TransferredRepresentationIndex(
+            ANS100AdaptiveLearningCycle.TaskDomain.DECISION,
+        )
+        assertTrue(first.accept(candidate))
+
+        val restored = ANS100TransferredRepresentationIndex(
+            targetDomain = ANS100AdaptiveLearningCycle.TaskDomain.DECISION,
+            initialCandidates = first.snapshot(),
+        )
+        assertEquals(1, restored.size())
+        assertFalse(restored.accept(candidate))
+        assertEquals(candidate.representationId, restored.snapshot().single().representationId)
+    }
+
+    @Test
+    fun failedPersistenceCallbackRollsBackNewCandidate() {
+        val index = ANS100TransferredRepresentationIndex(
+            targetDomain = ANS100AdaptiveLearningCycle.TaskDomain.DECISION,
+            onChanged = { throw IllegalStateException("disk full") },
+        )
+        try {
+            index.accept(approvedCandidate())
+            throw AssertionError("persistence failure must be propagated")
+        } catch (_: IllegalStateException) {
+            // Expected: in-memory state must remain unchanged.
+        }
+        assertEquals(0, index.size())
+    }
+
+    @Test
+    fun restoredSnapshotIsRevalidatedAndInvalidRowsAreRejected() {
+        val valid = approvedCandidate()
+        val invalid = valid.copy(
+            source = ANS100AdaptiveLearningCycle.EvidenceSource.MODEL_GENERATED,
+            representationId = "invalid-source",
+        )
+        val restored = ANS100TransferredRepresentationIndex(
+            targetDomain = ANS100AdaptiveLearningCycle.TaskDomain.DECISION,
+            initialCandidates = listOf(valid, invalid),
+        )
+        // Construction rejects invalid persisted input rather than trusting its origin.
+        assertEquals(1, restored.size())
+    }
+
 }
