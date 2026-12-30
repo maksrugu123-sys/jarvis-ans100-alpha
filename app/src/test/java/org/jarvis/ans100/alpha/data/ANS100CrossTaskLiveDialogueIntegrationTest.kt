@@ -61,6 +61,10 @@ class ANS100CrossTaskLiveDialogueIntegrationTest {
         assertTrue(reply.contains("Похожие примеры из ранее исправленных диалогов"))
         assertTrue(reply.contains(correction))
         assertEquals("cross_task_correction_examples_plus_core", generator.lastTrace.source)
+        assertEquals(
+            listOf(index.snapshot().single().representationId),
+            generator.lastTrace.usedTransferRepresentationIds,
+        )
     }
 
     @Test
