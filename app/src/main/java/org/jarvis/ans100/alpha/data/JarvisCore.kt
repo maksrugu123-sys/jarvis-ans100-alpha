@@ -401,7 +401,6 @@ internal object LocalDialogueFastPaths {
  */
 data class JarvisCoreStatus(
     val responseBackend: String,
-    val externalModelConfigured: Boolean,
     val recentConversationMemoryAvailable: Boolean = true,
     val longTermMemoryIntegrated: Boolean = false,
     val longTermMemoryRecordCount: Int = 0,
@@ -425,11 +424,6 @@ data class JarvisCoreStatus(
     val externalActionsEnabled: Boolean = false,
 ) {
     fun toUserMessage(): String {
-        val responseMode = if (externalModelConfigured) {
-            "внешние предобученные веса подключены; их использование не подтверждено"
-        } else {
-            "внешние предобученные веса не используются; ответ формирует локальный ANS-генератор"
-        }
         val memory = when {
             !longTermMemoryIntegrated -> "общий JPVR workspace ещё не загружен в это приложение"
             longTermMemoryRecordCount == 0 -> "workspace загружен, подтверждённых воспоминаний нет"
@@ -442,7 +436,7 @@ data class JarvisCoreStatus(
         }
         return buildString {
             appendLine("JARVIS Core · состояние компонентов")
-            appendLine("Механизм ответа: $responseMode ($responseBackend).")
+            appendLine("Механизм ответа: локальный ANS-генератор ($responseBackend).")
             appendLine("Кратковременная память диалога: ${if (recentConversationMemoryAvailable) "активна, история хранится локально" else "недоступна"}.")
             appendLine("Долговременная JPVR-память: $memory.")
             appendLine("Самостоятельный анализ JARVIS: ${if (understandingIntegratedIntoConversation) "выполнен для последнего сообщения" else "ещё не выполнялся"}.")
@@ -483,7 +477,6 @@ class JarvisCore(
         val signal = lastSignalContext
         return JarvisCoreStatus(
             responseBackend = responseEngine.backendLabel,
-            externalModelConfigured = responseEngine.externalModelConfigured,
             longTermMemoryIntegrated = snapshot.loaded,
             longTermMemoryRecordCount = snapshot.records.size,
             memoriesRetrievedLastTurn = lastRetrievedMemoryCount,
