@@ -686,6 +686,7 @@ class LocalConversationCoordinator(
     private val memoryCache: LocalWorkspaceMemoryCache = LocalWorkspaceMemoryCache(),
     private val sequenceLanguageModule: ANS100TrainableLanguageModule? = null,
     semanticMemoryStorage: LocalSemanticDialogueMemoryStorage? = null,
+    private val adaptiveLearningCycle: ANS100AdaptiveLearningCycle? = null,
 ) {
     private val core = JarvisCore(repository, responseEngine, memoryCache, semanticMemoryStorage)
 
@@ -736,7 +737,7 @@ class LocalConversationCoordinator(
     @Synchronized
     fun correctLatestAnswer(
         correctedAnswer: String,
-    ): ANS100TrainableSequenceDecoder.TrainingReport? {
+    ): ANS100AdaptiveLearningCycle.CycleResult? {
         val corrected = correctedAnswer.trim()
         require(corrected.isNotEmpty() &&
             corrected.length <= ANS100TrainableSequenceDecoder.MAX_EXAMPLE_CHARS &&
@@ -747,15 +748,23 @@ class LocalConversationCoordinator(
             exchange[0].role != ConversationRole.USER ||
             exchange[1].role != ConversationRole.ASSISTANT
         ) return null
-        // Re-submitting the answer unchanged is not a correction label. Treat it
-        // as a no-op so accidental duplicate feedback cannot reinforce the same
-        // continuation or create a misleading training event.
         if (corrected == exchange[1].text.trim()) return null
-        return applySequenceFeedback(
-            ANS100SequenceFeedbackTrainer.Feedback(
-                prompt = exchange[0].text,
-                correctedContinuation = corrected,
-                source = ANS100SequenceFeedbackTrainer.Source.EXPLICIT_USER_CORRECTION,
+
+        val cycle = adaptiveLearningCycle
+            ?: throw IllegalStateException("adaptive learning cycle is not configured")
+        val stableMaterial = exchange[0].id + "|" + exchange[1].id + "|" + corrected
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(stableMaterial.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return cycle.observe(
+            ANS100AdaptiveLearningCycle.Experience(
+                id = "chat-$digest",
+                domain = ANS100AdaptiveLearningCycle.TaskDomain.LANGUAGE,
+                input = exchange[0].text,
+                expectedOutcome = corrected,
+                observedOutcome = exchange[1].text,
+                reward = 1.0,
+                source = ANS100AdaptiveLearningCycle.EvidenceSource.EXPLICIT_USER_CORRECTION,
             ),
         )
     }
