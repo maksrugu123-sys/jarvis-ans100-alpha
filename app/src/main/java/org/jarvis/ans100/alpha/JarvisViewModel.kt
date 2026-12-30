@@ -51,7 +51,6 @@ import org.jarvis.ans100.alpha.data.TypedEvidenceEncoder
 import org.jarvis.ans100.alpha.data.TypedEvidenceInput
 import org.jarvis.ans100.alpha.data.ANS100HybridPopulationController
 import org.jarvis.ans100.alpha.data.ANS100CandidateSlotContract
-import org.jarvis.ans100.alpha.data.ANS100QwenHandoffBuilder
 import org.jarvis.ans100.alpha.data.LocalUnderstandingPipeline
 import org.jarvis.ans100.alpha.data.ANS100WorkspaceConceptInputBridge
 import org.jarvis.ans100.alpha.data.ANS100NeuralAssociationDecoder
@@ -99,7 +98,7 @@ data class LocalConversationUiState(
     val messages: List<LocalConversationMessage> = emptyList(),
     val isBusy: Boolean = false,
     val error: String? = null,
-    val backendLabel: String = "Локальный базовый ответчик · без LLM",
+    val backendLabel: String = "ANS-100 · локальная нейронная генерация",
     val hybridNetworkSummary: String? = null,
     val hybridNetworkStats: org.jarvis.ans100.alpha.data.AndroidNeuronNetworkStats? = null,
     val hybridPopulationActivity: List<org.jarvis.ans100.alpha.data.AndroidNeuronPopulationActivity> = emptyList(),
@@ -794,7 +793,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /** Qwen versus structured ANS on exactly the same held-out input. */
     fun runNeuronComputeBenchmark() {
         if (neuronComputeBenchmarkBusyState.value) return
         neuronComputeBenchmarkBusyState.value = true
@@ -1794,7 +1792,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     /**
      * Runs the eight-population graph, applies a conservative population gate,
-     * and prepares the evidence-bound decision package consumed by Qwen.
      * Core still proposes the candidate; neural activity can only validate a
      * complete bounded path or force abstention, not claim semantic certainty.
      */
@@ -2080,14 +2077,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                             if (saved > 0) latestHybridFeedback = turnId to selectedCandidateId
                         }
                     }
-                    val handoff = ANS100QwenHandoffBuilder().build(
-                        originalUserMessage = message,
-                        understanding = understanding,
-                        evidence = evidence,
-                        decision = decision,
-                        relationHypotheses = conceptInput.hypothesisReports,
-                        neuralAssociations = neuralAssociationResult.candidates,
-                    )
                     // Save one bounded neural-association trace for explicit concept-pair rating.
                     // The model's generated wording is never used as a teaching signal.
                     latestNeuralAssociationFeedback = null
@@ -2196,7 +2185,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         hybridTelemetrySummary = telemetrySummary,
                         hybridNetworkStats = hybridNetworkStats,
                         hybridPopulationActivity = telemetry.populations,
-                        hybridQwenHandoff = handoff,
                     )
                 } catch (_: Exception) {
                     null
