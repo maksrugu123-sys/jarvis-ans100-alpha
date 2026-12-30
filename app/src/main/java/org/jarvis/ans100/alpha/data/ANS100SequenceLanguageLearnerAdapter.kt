@@ -44,7 +44,7 @@ class ANS100SequenceLanguageLearnerAdapter(
         } else {
             ANS100AdaptiveLearningCycle.LearningResult(
                 true,
-                "ANS-декодер обновлён на проверенном опыте (" + report.examplesSeen + " примеров).",
+                "ANS-декодер обновлён на проверенном опыте (" + report.exampleCount + " примеров).",
             )
         }
     }
