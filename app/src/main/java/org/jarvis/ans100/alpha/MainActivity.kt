@@ -616,7 +616,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                                 }.onSuccess {
                                     sequenceTrainingExamples = it
                                     viewModel.setAnsSequenceTrainingMessage(
-                                        "Загружен встроенный набор: 32 обучающих диалога. Проверочные примеры сюда не включены.",
+                                        "Загружен встроенный набор: 52 обучающие пары, включая одиночные вопросы и контекстные диалоги. Проверочные примеры сюда не включены.",
                                     )
                                 }.onFailure {
                                     viewModel.setAnsSequenceTrainingMessage("Не удалось загрузить учебный набор: ${it.message}")
