@@ -126,6 +126,8 @@ class ANS100AdaptiveLearningCycleTest {
     }
 }
 
+}
+
     @Test
     fun persistedExperienceIdsPreventRelearningAfterCycleRecreation() {
         val persistedIds = mutableListOf("exp-1")
