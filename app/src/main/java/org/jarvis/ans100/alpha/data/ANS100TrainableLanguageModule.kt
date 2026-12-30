@@ -112,6 +112,19 @@ class ANS100TrainableLanguageModule(
         return report
     }
 
+    /**
+     * Explicit recovery path for an unreadable persisted snapshot. The user must
+     * choose to discard the corrupt checkpoint before training can resume.
+     */
+    @Synchronized
+    fun resetAfterStorageError() {
+        check(storageError != null) { "there is no storage error to recover from" }
+        check(storage.clearSnapshot()) { "Не удалось удалить повреждённый ANS checkpoint." }
+        decoder = newDecoder()
+        storageLoaded = false
+        storageError = null
+    }
+
     @Synchronized
     fun status(): Status = Status(
         trained = decoder.isTrained,
