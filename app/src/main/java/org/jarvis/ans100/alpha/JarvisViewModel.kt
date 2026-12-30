@@ -2,8 +2,6 @@ package org.jarvis.ans100.alpha
 
 import android.app.Application
 import android.content.Intent
-import android.content.ComponentCallbacks2
-import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.net.Uri
@@ -21,9 +19,6 @@ import org.jarvis.ans100.alpha.data.LocalConversationMessage
 import org.jarvis.ans100.alpha.data.LocalConversationRepository
 import org.jarvis.ans100.alpha.data.LocalWorkspaceMemory
 import org.jarvis.ans100.alpha.data.LocalWorkspaceMemoryCache
-import org.jarvis.ans100.alpha.data.LiteRtLmModelStore
-import org.jarvis.ans100.alpha.data.LiteRtLmDownloadCancelledException
-import org.jarvis.ans100.alpha.data.LiteRtLmResponseEngine
 import org.jarvis.ans100.alpha.data.ANS100NeuralResponseGenerator
 import org.jarvis.ans100.alpha.data.ANS100TrainableLanguageModule
 import org.jarvis.ans100.alpha.data.ANS100SequenceFeedbackTrainer
@@ -105,11 +100,6 @@ data class LocalConversationUiState(
     val isBusy: Boolean = false,
     val error: String? = null,
     val backendLabel: String = "Локальный базовый ответчик · без LLM",
-    val modelInstalled: Boolean = false,
-    val gpuEnabled: Boolean = false,
-    val modelStatus: String = "Модель не установлена.",
-    val modelDownloadProgress: Float? = null,
-    val modelDownloadStatus: String? = null,
     val hybridNetworkSummary: String? = null,
     val hybridNetworkStats: org.jarvis.ans100.alpha.data.AndroidNeuronNetworkStats? = null,
     val hybridPopulationActivity: List<org.jarvis.ans100.alpha.data.AndroidNeuronPopulationActivity> = emptyList(),
@@ -117,16 +107,7 @@ data class LocalConversationUiState(
     val hybridFeedbackMessage: String? = null,
     val neuralAssociationFeedback: NeuralAssociationFeedbackUi? = null,
     val canonicalReadoutFeedback: CanonicalReadoutFeedbackUi? = null,
-    val modelInitializationMs: Long = 0L,
-    val responseGenerationMs: Long = 0L,
     val lastTurnDurationMs: Long = 0L,
-    val responseTokenEstimate: Int = 0,
-    val timeToFirstTextMs: Long = 0L,
-    val contextTokenCount: Int = 0,
-    val estimatedInputTokens: Int = 0,
-    val omittedHistoryMessages: Int = 0,
-    val includedMemoryItems: Int = 0,
-    val omittedMemoryItems: Int = 0,
     val streamingResponse: String = "",
     val ans100ProcessedEvents: Int = 0,
     val ans100SpikeCount: Int = 0,
@@ -332,10 +313,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     private val repository = LocalDraftRepository(
         SharedPreferencesDraftStorage(application.applicationContext),
     )
-    private val modelStore = LiteRtLmModelStore(application.applicationContext)
-    private val conversationResponseEngine = LiteRtLmResponseEngine(
-        application.applicationContext, modelStore,
-    )
     private val conversationExecutor = Executors.newSingleThreadExecutor()
     private val hybridNetworkExecutor = Executors.newSingleThreadExecutor()
     private val neuronComputeBenchmarkExecutor = Executors.newSingleThreadExecutor()
@@ -436,42 +413,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     private val mutableState = MutableStateFlow(JarvisUiState())
     val state: StateFlow<JarvisUiState> = mutableState.asStateFlow()
 
-    private val modelMemoryCallbacks = object : ComponentCallbacks2 {
-        override fun onTrimMemory(level: Int) {
-            if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
-                releaseModelForMemoryPressure()
-            }
-        }
-
-        override fun onLowMemory() {
-            releaseModelForMemoryPressure()
-        }
-
-        override fun onConfigurationChanged(newConfig: Configuration) = Unit
-
-        private fun releaseModelForMemoryPressure() {
-            if (!conversationResponseEngine.languageModelConfigured) return
-            // Engine access is serialized with inference, download, import and deletion.
-            conversationExecutor.execute {
-                val released = runCatching {
-                    conversationResponseEngine.releaseForMemoryPressure()
-                }.getOrDefault(false)
-                if (released) {
-                    mainHandler.post {
-                        val current = mutableState.value
-                        mutableState.value = current.copy(
-                            conversation = current.conversation.copy(
-                                backendLabel = conversationCoordinator.backendLabel,
-                            ),
-                        )
-                    }
-                }
-            }
-        }
-    }
-
     init {
-        appContext.registerComponentCallbacks(modelMemoryCallbacks)
         val localMemorySnapshot = workspaceMemoryCache.snapshot()
         mutableState.value = mutableState.value.copy(
             localMemory = LocalMemoryUiState(
@@ -480,7 +422,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 error = localMemorySnapshot.error,
             ),
             conversation = mutableState.value.conversation.copy(
-                gpuEnabled = conversationResponseEngine.gpuEnabled,
                 backendLabel = conversationCoordinator.backendLabel,
             ),
         )
@@ -661,23 +602,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * Executes one isolated Qwen-only benchmark item. The callback is delivered
-     * on the main thread; all LiteRT engine access stays on conversationExecutor.
-     */
-    fun runTransformerOnlyBenchmark(
-        inputText: String,
-        onComplete: (Result<org.jarvis.ans100.alpha.data.LiteRtLmBenchmarkResult>) -> Unit,
-    ) {
-        conversationExecutor.execute {
-            val result = runCatching {
-                conversationResponseEngine.benchmarkTransformerOnly(inputText)
-            }
-            mainHandler.post { onComplete(result) }
-        }
-    }
-
-
-    /**
      * Runs one ANS-100-only benchmark item on its isolated SQLite topology.
      * A non-null label is permitted only for the development/training split.
      */
@@ -705,22 +629,10 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     }
 
 
-    data class PairedBenchmarkTaskResult(
-        val taskId: String,
-        val transformer: Result<org.jarvis.ans100.alpha.data.LiteRtLmBenchmarkResult>,
-        val ans100: Result<org.jarvis.ans100.alpha.data.ANS100StandaloneBenchmarkRuntime.TaskResult>,
-    )
-
     data class Ans100EncodingComparisonResult(
         val taskId: String,
         val lexical: Result<org.jarvis.ans100.alpha.data.ANS100StandaloneBenchmarkRuntime.TaskResult>,
         val structured: Result<org.jarvis.ans100.alpha.data.ANS100StandaloneBenchmarkRuntime.TaskResult>,
-    )
-
-    data class StructuredPairedBenchmarkTaskResult(
-        val taskId: String,
-        val transformer: Result<org.jarvis.ans100.alpha.data.LiteRtLmBenchmarkResult>,
-        val ans100Structured: Result<org.jarvis.ans100.alpha.data.ANS100StandaloneBenchmarkRuntime.TaskResult>,
     )
 
     /** Runs the B1 role-structured encoder without changing the legacy lexical baseline. */
@@ -883,241 +795,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /** Qwen versus structured ANS on exactly the same held-out input. */
-    fun runStructuredPairedBenchmarkTask(
-        taskId: String,
-        inputText: String,
-        onComplete: (StructuredPairedBenchmarkTaskResult) -> Unit,
-    ) {
-        require(listOf("pair_disjoint:", "concept_disjoint:", "compositional:").any { prefix -> taskId.startsWith(prefix) })
-        require(inputText.isNotBlank() &&
-            inputText.length <= org.jarvis.ans100.alpha.data.ANS100AssociativeFeatureEncoder.MAX_INPUT_CHARS)
-        conversationExecutor.execute {
-            val result = if (pairedBenchmarkSequence++ % 2L == 0L) {
-                val transformer = runCatching { conversationResponseEngine.benchmarkTransformerOnly(inputText, true) }
-                val structured = runCatching { ans100BenchmarkRuntime.runStructuredTask(taskId, inputText, null, true) }
-                StructuredPairedBenchmarkTaskResult(taskId, transformer, structured)
-            } else {
-                val structured = runCatching { ans100BenchmarkRuntime.runStructuredTask(taskId, inputText, null, true) }
-                val transformer = runCatching { conversationResponseEngine.benchmarkTransformerOnly(inputText, true) }
-                StructuredPairedBenchmarkTaskResult(taskId, transformer, structured)
-            }
-            mainHandler.post { onComplete(result) }
-        }
-    }
-
-    /**
-     * Conservative device guard for the on-device paired benchmark.
-     * PSS is process-wide (not model-specific); the thresholds are stop limits,
-     * not performance targets.
-     */
-    private fun benchmarkSafetyStopReason(): String? {
-        val manager = appContext.getSystemService(android.content.Context.ACTIVITY_SERVICE)
-            as? android.app.ActivityManager
-        val memory = android.app.ActivityManager.MemoryInfo()
-        manager?.getMemoryInfo(memory)
-        if (memory.lowMemory) return "Android reported low memory."
-        if (memory.availMem < 384L * 1024L * 1024L) {
-            return "Available system memory fell below the 384 MiB safety reserve."
-        }
-        val processPssMb = android.os.Debug.getPss().toLong() / 1024L
-        if (processPssMb >= 1_400L) {
-            return "JARVIS process PSS reached the 1400 MiB safety limit."
-        }
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            val power = appContext.getSystemService(android.content.Context.POWER_SERVICE)
-                as? android.os.PowerManager
-            if (power != null && power.currentThermalStatus >= android.os.PowerManager.THERMAL_STATUS_SEVERE) {
-                return "Android thermal status is severe or worse."
-            }
-        }
-        return null
-    }
-
-    fun runStructuredPairedBenchmarkBatch(
-        inputs: List<ANS100BenchmarkBatchInput>,
-        onProgress: (completed: Int, total: Int, result: StructuredPairedBenchmarkTaskResult) -> Unit,
-        onComplete: (List<StructuredPairedBenchmarkTaskResult>) -> Unit,
-    ) {
-        require(inputs.isNotEmpty() && inputs.size <= MAX_BENCHMARK_BATCH_SIZE)
-        require(inputs.map { it.taskId }.distinct().size == inputs.size)
-        require(inputs.all {
-            listOf("pair_disjoint:", "concept_disjoint:", "compositional:").any { prefix -> it.taskId.startsWith(prefix) } &&
-                it.inputText.isNotBlank() &&
-                it.inputText.length <= org.jarvis.ans100.alpha.data.ANS100AssociativeFeatureEncoder.MAX_INPUT_CHARS
-        }) { "structured paired evaluation accepts only valid held-out inputs" }
-        conversationExecutor.execute {
-            val results = ArrayList<StructuredPairedBenchmarkTaskResult>(inputs.size)
-            inputs.forEachIndexed { index, input ->
-                val stopReason = benchmarkSafetyStopReason()
-                val result = if (stopReason != null) {
-                    val stopped = Result.failure<Nothing>(
-                        IllegalStateException("BENCHMARK_SAFETY_STOP: $stopReason"),
-                    )
-                    StructuredPairedBenchmarkTaskResult(input.taskId, stopped, stopped)
-                } else if (pairedBenchmarkSequence++ % 2L == 0L) {
-                    val transformer = runCatching {
-                        conversationResponseEngine.benchmarkTransformerOnly(input.inputText, true)
-                    }
-                    val structured = runCatching {
-                        ans100BenchmarkRuntime.runStructuredTask(input.taskId, input.inputText, null, true)
-                    }
-                    StructuredPairedBenchmarkTaskResult(input.taskId, transformer, structured)
-                } else {
-                    val structured = runCatching {
-                        ans100BenchmarkRuntime.runStructuredTask(input.taskId, input.inputText, null, true)
-                    }
-                    val transformer = runCatching {
-                        conversationResponseEngine.benchmarkTransformerOnly(input.inputText, true)
-                    }
-                    StructuredPairedBenchmarkTaskResult(input.taskId, transformer, structured)
-                }
-                results.add(result)
-                val completed = index + 1
-                mainHandler.post {
-                    onProgress(completed, inputs.size, result)
-                }
-                if (result.transformer.exceptionOrNull()?.message?.startsWith("BENCHMARK_SAFETY_STOP:") == true ||
-                    result.ans100Structured.exceptionOrNull()?.message?.startsWith("BENCHMARK_SAFETY_STOP:") == true) {
-                    for (remaining in inputs.drop(index + 1)) {
-                        val stopped = Result.failure<Nothing>(
-                            IllegalStateException(result.transformer.exceptionOrNull()?.message ?: "BENCHMARK_SAFETY_STOP"),
-                        )
-                        results.add(StructuredPairedBenchmarkTaskResult(remaining.taskId, stopped, stopped))
-                    }
-                    mainHandler.post { onComplete(results) }
-                    return@execute
-                }
-            }
-            mainHandler.post { onComplete(results) }
-        }
-    }
-
-    /**
-     * Runs both models on identical held-out text, sequentially on one executor.
-     * Development tasks are rejected so evaluation cannot train on its own labels.
-     */
-    fun runPairedBenchmarkTask(
-        taskId: String,
-        inputText: String,
-        onComplete: (PairedBenchmarkTaskResult) -> Unit,
-    ) {
-        require(
-            listOf("pair_disjoint:", "concept_disjoint:", "compositional:").any { prefix -> taskId.startsWith(prefix) },
-        ) {
-            "paired benchmark evaluation accepts only held-out split task IDs"
-        }
-        require(
-            inputText.isNotBlank() &&
-                inputText.length <= org.jarvis.ans100.alpha.data.ANS100AssociativeFeatureEncoder.MAX_INPUT_CHARS,
-        ) {
-            "paired benchmark input must fit the shared 2048-character model limit"
-        }
-        conversationExecutor.execute {
-            val paired = runPairedBenchmarkTaskBlocking(taskId, inputText, coldStart = true)
-            mainHandler.post { onComplete(paired) }
-        }
-    }
-
-    /**
-     * Train only on explicitly exported development rows. Call resetAns100OnlyBenchmark
-     * before a fresh experiment; held-out rows are rejected here and by the runtime.
-     */
-    fun trainAns100DevelopmentBatch(
-        examples: List<ANS100BenchmarkDevelopmentExample>,
-        onProgress: (completed: Int, total: Int, result: Result<org.jarvis.ans100.alpha.data.ANS100StandaloneBenchmarkRuntime.TaskResult>) -> Unit,
-        onComplete: (List<Result<org.jarvis.ans100.alpha.data.ANS100StandaloneBenchmarkRuntime.TaskResult>>) -> Unit,
-    ) {
-        require(examples.isNotEmpty() && examples.size <= MAX_BENCHMARK_BATCH_SIZE) {
-            "development batch must contain 1..$MAX_BENCHMARK_BATCH_SIZE rows"
-        }
-        require(examples.map { it.taskId }.distinct().size == examples.size) {
-            "development batch contains duplicate task IDs"
-        }
-        require(examples.all {
-            it.taskId.startsWith("development:") &&
-                it.inputText.isNotBlank() &&
-                it.inputText.length <= org.jarvis.ans100.alpha.data.ANS100AssociativeFeatureEncoder.MAX_INPUT_CHARS &&
-                it.trainingLabel.uppercase() in setOf("YES", "NO", "UNKNOWN", "CONFLICT")
-        }) {
-            "development batch contains an invalid task, input, or canonical label"
-        }
-        conversationExecutor.execute {
-            val results = ArrayList<Result<org.jarvis.ans100.alpha.data.ANS100StandaloneBenchmarkRuntime.TaskResult>>(examples.size)
-            examples.forEachIndexed { index, example ->
-                val result = runCatching {
-                    val trained = ans100BenchmarkRuntime.runTask(
-                        example.taskId,
-                        example.inputText,
-                        example.trainingLabel,
-                    )
-                    check(trained.completed) {
-                        "${example.taskId}: ANS-100 did not drain the training event queue."
-                    }
-                    check(trained.trainingApplied) {
-                        "${example.taskId}: no canonical-readout synapse update was applied."
-                    }
-                    trained
-                }
-                results.add(result)
-                mainHandler.post { onProgress(index + 1, examples.size, result) }
-            }
-            mainHandler.post { onComplete(results) }
-        }
-    }
-
-    /**
-     * Run every held-out row through both systems on the same text. Individual failures
-     * remain attached to their task result; callers must persist null answers as abstentions.
-     */
-    fun runPairedBenchmarkBatch(
-        inputs: List<ANS100BenchmarkBatchInput>,
-        onProgress: (completed: Int, total: Int, result: PairedBenchmarkTaskResult) -> Unit,
-        onComplete: (List<PairedBenchmarkTaskResult>) -> Unit,
-    ) {
-        require(inputs.isNotEmpty() && inputs.size <= MAX_BENCHMARK_BATCH_SIZE) {
-            "held-out batch must contain 1..$MAX_BENCHMARK_BATCH_SIZE rows"
-        }
-        require(inputs.map { it.taskId }.distinct().size == inputs.size) {
-            "held-out batch contains duplicate task IDs"
-        }
-        require(inputs.all { input ->
-            listOf("pair_disjoint:", "concept_disjoint:", "compositional:").any { prefix -> input.taskId.startsWith(prefix) } &&
-                input.inputText.isNotBlank() &&
-                input.inputText.length <= org.jarvis.ans100.alpha.data.ANS100AssociativeFeatureEncoder.MAX_INPUT_CHARS
-        }) {
-            "paired batch accepts only valid held-out task IDs and shared-size inputs"
-        }
-        conversationExecutor.execute {
-            val results = ArrayList<PairedBenchmarkTaskResult>(inputs.size)
-            inputs.forEachIndexed { index, input ->
-                val result = runPairedBenchmarkTaskBlocking(input.taskId, input.inputText, coldStart = true)
-                results.add(result)
-                mainHandler.post { onProgress(index + 1, inputs.size, result) }
-            }
-            mainHandler.post { onComplete(results) }
-        }
-    }
-
-    private fun runPairedBenchmarkTaskBlocking(
-        taskId: String,
-        inputText: String,
-        coldStart: Boolean,
-    ): PairedBenchmarkTaskResult {
-        return if (pairedBenchmarkSequence++ % 2L == 0L) {
-            val transformer = runCatching {
-                conversationResponseEngine.benchmarkTransformerOnly(inputText, coldStart)
-            }
-            val ans100 = runCatching { ans100BenchmarkRuntime.runTask(taskId, inputText, null, coldStart) }
-            PairedBenchmarkTaskResult(taskId, transformer, ans100)
-        } else {
-            val ans100 = runCatching { ans100BenchmarkRuntime.runTask(taskId, inputText, null, coldStart) }
-            val transformer = runCatching {
-                conversationResponseEngine.benchmarkTransformerOnly(inputText, coldStart)
-            }
-            PairedBenchmarkTaskResult(taskId, transformer, ans100)
-        }
-    }
-
     fun runNeuronComputeBenchmark() {
         if (neuronComputeBenchmarkBusyState.value) return
         neuronComputeBenchmarkBusyState.value = true
@@ -1144,47 +821,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun setGpuEnabled(enabled: Boolean) {
-        val before = mutableState.value
-        if (before.conversation.isBusy || before.conversation.gpuEnabled == enabled) return
-        // LiteRT-LM Engine creation, use and close stay on the conversation executor.
-        mutableState.value = before.copy(
-            conversation = before.conversation.copy(
-                isBusy = true,
-                gpuEnabled = enabled,
-                error = null,
-            ),
-        )
-        conversationExecutor.execute {
-            try {
-                conversationResponseEngine.setGpuEnabled(enabled)
-                mainHandler.post {
-                    val current = mutableState.value
-                    mutableState.value = current.copy(
-                        conversation = current.conversation.copy(
-                            isBusy = false,
-                            gpuEnabled = conversationResponseEngine.gpuEnabled,
-                            backendLabel = conversationResponseEngine.backendLabel,
-                            error = null,
-                        ),
-                    )
-                }
-            } catch (error: Exception) {
-                mainHandler.post {
-                    val current = mutableState.value
-                    mutableState.value = current.copy(
-                        conversation = current.conversation.copy(
-                            isBusy = false,
-                            gpuEnabled = conversationResponseEngine.gpuEnabled,
-                            backendLabel = conversationResponseEngine.backendLabel,
-                            error = error.message ?: "Не удалось изменить режим GPU.",
-                        ),
-                    )
-                }
-            }
-        }
-    }
-
     fun reloadConversation() {
         try {
             // First app launch creates JARVIS/Memory/semantic-dialogue.jmem; later launches restore it.
@@ -1195,8 +831,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     messages = messages,
                     error = null,
                     backendLabel = conversationCoordinator.backendLabel,
-                    modelInstalled = modelStore.installedFile() != null,
-                    modelStatus = modelStore.statusMessage(),
                 ),
             )
         } catch (error: Exception) {
@@ -1205,136 +839,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     error = error.message ?: "Не удалось восстановить локальный диалог.",
                 ),
             )
-        }
-    }
-
-    fun downloadConversationModel() {
-        val before = mutableState.value
-        if (before.conversation.isBusy || modelStore.installedFile() != null) return
-        modelStore.prepareDownload()
-        mutableState.value = before.copy(conversation = before.conversation.copy(
-            isBusy = true,
-            error = null,
-            modelDownloadProgress = 0f,
-            modelDownloadStatus = "Подготовка безопасной загрузки модели…",
-        ))
-        conversationExecutor.execute {
-            try {
-                conversationResponseEngine.reset()
-                modelStore.downloadModel { bytes, total ->
-                    val progress = (bytes.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f)
-                    val status = "Загрузка модели: ${bytes / LiteRtLmModelStore.MIB} / ${total / LiteRtLmModelStore.MIB} МиБ"
-                    mainHandler.post {
-                        val current = mutableState.value
-                        mutableState.value = current.copy(conversation = current.conversation.copy(
-                            modelDownloadProgress = progress,
-                            modelDownloadStatus = status,
-                        ))
-                    }
-                }
-                mainHandler.post {
-                    val current = mutableState.value
-                    mutableState.value = current.copy(conversation = current.conversation.copy(
-                        isBusy = false,
-                        backendLabel = conversationResponseEngine.backendLabel,
-                        gpuEnabled = conversationResponseEngine.gpuEnabled,
-                        modelInstalled = modelStore.installedFile() != null,
-                        modelStatus = modelStore.statusMessage(),
-                        modelDownloadProgress = null,
-                        modelDownloadStatus = "Модель загружена и проверена. Теперь JARVIS может работать офлайн.",
-                        error = null,
-                    ))
-                }
-            } catch (error: Exception) {
-                mainHandler.post {
-                    val current = mutableState.value
-                    val cancelled = error is LiteRtLmDownloadCancelledException
-                    mutableState.value = current.copy(conversation = current.conversation.copy(
-                        isBusy = false,
-                        modelInstalled = modelStore.installedFile() != null,
-                        modelStatus = modelStore.statusMessage(),
-                        modelDownloadProgress = null,
-                        modelDownloadStatus = if (cancelled) {
-                            "Загрузка остановлена. Нажмите «Продолжить загрузку», чтобы продолжить с сохранённого места."
-                        } else {
-                            "Загрузка не завершена. Можно повторить или продолжить позже."
-                        },
-                        error = error.message ?: "Не удалось скачать локальную модель.",
-                    ))
-                }
-            }
-        }
-    }
-
-    fun cancelConversationModelDownload() {
-        modelStore.cancelDownload()
-        val current = mutableState.value
-        if (current.conversation.isBusy) {
-            mutableState.value = current.copy(conversation = current.conversation.copy(
-                modelDownloadStatus = "Останавливаем загрузку…",
-            ))
-        }
-    }
-
-    fun importConversationModel(uri: Uri) {
-        val before = mutableState.value
-        if (before.conversation.isBusy) return
-        mutableState.value = before.copy(conversation = before.conversation.copy(isBusy = true, error = null))
-        conversationExecutor.execute {
-            try {
-                conversationResponseEngine.reset()
-                modelStore.importModel(uri)
-                mainHandler.post {
-                    val current = mutableState.value
-                    mutableState.value = current.copy(conversation = current.conversation.copy(
-                        isBusy = false,
-                        backendLabel = conversationCoordinator.backendLabel,
-                        modelInstalled = modelStore.installedFile() != null,
-                        modelStatus = modelStore.statusMessage(),
-                        error = null,
-                    ))
-                }
-            } catch (error: Exception) {
-                mainHandler.post {
-                    val current = mutableState.value
-                    mutableState.value = current.copy(conversation = current.conversation.copy(
-                        isBusy = false,
-                        modelStatus = modelStore.statusMessage(),
-                        error = error.message ?: "Не удалось установить локальную модель.",
-                    ))
-                }
-            }
-        }
-    }
-
-    fun removeConversationModel() {
-        val before = mutableState.value
-        if (before.conversation.isBusy) return
-        mutableState.value = before.copy(conversation = before.conversation.copy(isBusy = true, error = null))
-        conversationExecutor.execute {
-            try {
-                conversationResponseEngine.reset()
-                if (!modelStore.deleteModel()) throw IllegalStateException("Не удалось удалить файл модели.")
-                mainHandler.post {
-                    val current = mutableState.value
-                    mutableState.value = current.copy(conversation = current.conversation.copy(
-                        isBusy = false,
-                        backendLabel = conversationCoordinator.backendLabel,
-                        modelInstalled = false,
-                        modelStatus = modelStore.statusMessage(),
-                        error = null,
-                    ))
-                }
-            } catch (error: Exception) {
-                mainHandler.post {
-                    val current = mutableState.value
-                    mutableState.value = current.copy(conversation = current.conversation.copy(
-                        isBusy = false,
-                        modelStatus = modelStore.statusMessage(),
-                        error = error.message ?: "Не удалось удалить локальную модель.",
-                    ))
-                }
-            }
         }
     }
 
@@ -1809,7 +1313,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
         conversationExecutor.execute {
             val turnStartedAtNs = System.nanoTime()
-            conversationResponseEngine.resetTurnMetrics()
             try {
                 // The eight-population ANS-100 graph is the only dialogue neural network.
                 val hybridDialogueAnalysis = if (!clean.startsWith("/")) {
@@ -1876,23 +1379,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 // Neural preprocessing is optional: the normal turn is committed even
                 // when both the Termux endpoint and the in-process checkpoint are unavailable.
-                conversationResponseEngine.onPartialResponse = { partial ->
-                    mainHandler.post {
-                        if (conversationGeneration == dialogueGeneration) {
-                            val current = mutableState.value
-                            mutableState.value = current.copy(
-                                conversation = current.conversation.copy(streamingResponse = partial),
-                            )
-                        }
-                    }
-                }
-                val messages = try {
-                    conversationCoordinator.send(clean, signalContext, neuralAnalysisForModel)
-                } finally {
-                    conversationResponseEngine.onPartialResponse = null
-                }
+                val messages = conversationCoordinator.send(clean, signalContext, neuralAnalysisForModel)
                 val elapsedMs = ((System.nanoTime() - turnStartedAtNs) / 1_000_000L).coerceAtLeast(0L)
-                val modelMetrics = conversationResponseEngine.performanceSnapshot()
                 val coreStatus = conversationCoordinator.status()
                 mainHandler.post {
                     val current = mutableState.value
@@ -1902,8 +1390,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                             isBusy = false,
                             streamingResponse = "",
                             error = null,
-                            backendLabel = conversationResponseEngine.backendLabel,
-                            gpuEnabled = conversationResponseEngine.gpuEnabled,
                             hybridNetworkSummary = if (clean.startsWith("/")) {
                                 current.conversation.hybridNetworkSummary
                             } else {
@@ -1920,16 +1406,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                             hybridFeedbackMessage = null,
                             neuralAssociationFeedback = pendingNeuralAssociationFeedbackUi,
                             canonicalReadoutFeedback = pendingCanonicalReadoutFeedbackUi,
-                            modelInitializationMs = modelMetrics.initializationMs,
-                            responseGenerationMs = modelMetrics.generationMs,
                             lastTurnDurationMs = elapsedMs,
-                            responseTokenEstimate = modelMetrics.outputTokenEstimate,
-                            timeToFirstTextMs = modelMetrics.timeToFirstTextMs,
-                            contextTokenCount = modelMetrics.contextTokenCount,
-                            estimatedInputTokens = modelMetrics.estimatedInputTokens,
-                            omittedHistoryMessages = modelMetrics.omittedHistoryMessages,
-                            includedMemoryItems = modelMetrics.includedMemoryItems,
-                            omittedMemoryItems = modelMetrics.omittedMemoryItems,
                             ans100ProcessedEvents = signalContext?.processedEvents ?: 0,
                             ans100SpikeCount = signalContext?.spikeCount ?: 0,
                             ans100ActiveNeuronCount = signalContext?.activeNeuronCount ?: 0,
@@ -1947,8 +1424,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         conversation = current.conversation.copy(
                             isBusy = false,
                             streamingResponse = "",
-                            backendLabel = conversationResponseEngine.backendLabel,
-                            gpuEnabled = conversationResponseEngine.gpuEnabled,
                             error = error.message ?: "Локальный ответ не сохранён.",
                         ),
                     )
@@ -3956,12 +3431,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     override fun onCleared() {
-        appContext.unregisterComponentCallbacks(modelMemoryCallbacks)
         // A ViewModel can be cleared while the HTTP download is active.
         // Disconnect it first so the worker can finish and close the model engine.
-        modelStore.cancelDownload()
         conversationExecutor.execute {
-            conversationResponseEngine.close()
             if (ans100BenchmarkRuntimeDelegate.isInitialized()) {
                 runCatching { ans100BenchmarkRuntime.close() }
             }
