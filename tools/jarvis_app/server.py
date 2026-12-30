@@ -23,7 +23,6 @@ import time
 import uuid
 from urllib.parse import urlsplit
 
-from .local_inference import LiteRtLmLocalEngine, LocalInferenceError
 from .local_fallback import LocalFallbackResponseEngine
 from .dialog_neurons import DialogNeuronService
 from tools.neuron_runtime.dialog_neuron_prototype import DialogNeuronError
@@ -207,7 +206,6 @@ class LocalConsoleService:
         rotate_token: bool = False,
         workspace_path: str | os.PathLike[str] | None = None,
         platform: str = "desktop",
-        model_path: str | os.PathLike[str] | None = None,
         ans100_state_path: str | os.PathLike[str] | None = None,
     ) -> None:
         default_path = Path.home() / ".jarvis-ans100-alpha" / "local-console.jpvr"
@@ -230,10 +228,7 @@ class LocalConsoleService:
         self.platform = platform
         peer_base = Path(data_path) if data_path is not None else (Path.home() / ".jarvis-ans100-alpha" / "local-console.jpvr")
         self.peer_memory_store = PeerMemorySyncStore(peer_base.with_name("peer-memory-sync.json"))
-        self.local_inference = (
-            LiteRtLmLocalEngine(model_path)
-            if model_path is not None else LocalFallbackResponseEngine()
-        )
+        self.response_engine = LocalFallbackResponseEngine()
         self.dialog_neurons = DialogNeuronService(
             self.data_path.parent / "dialog-neurons-v1.json"
         )
@@ -255,7 +250,7 @@ class LocalConsoleService:
         self.workspace_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.ans100_state_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.jarvis_core = JarvisCore(
-            self.local_inference,
+            self.response_engine,
             ConversationSignalRuntime(self.ans100_state_path),
             dialog_neuron_service=self.dialog_neurons,
             hybrid_ans100_runtime=HybridANS100Runtime() if self.platform == "desktop" else None,
@@ -333,8 +328,7 @@ class LocalConsoleService:
     def close(self) -> None:
         self.visible_browser.close()
         self.jarvis_core.close()
-        if self.local_inference is not None:
-            self.local_inference.close()
+        self.response_engine.close()
         self.dialog_rstdp.close()
         with self._lock:
             self.workspace_storage.close()
@@ -398,23 +392,15 @@ class LocalConsoleService:
             record = next((item for item in payload["records"]["conversations"] if item["id"] == "jarvis-local-chat"), None)
             memories = payload["records"].get("memories", [])
             core_status = self.jarvis_core.status(memories)
-            model_configured = bool(getattr(self.local_inference, "language_model_configured", True))
-            runtime_ready = bool(self.local_inference.runtime_available)
-            if model_configured and not runtime_ready:
-                label = "Модель указана, но пакет litert-lm-api==0.17.1 не установлен"
-                chat_mode = "unavailable"
-            elif model_configured:
-                label = self.local_inference.backend_label
-                chat_mode = "local_model"
-            else:
-                label = self.local_inference.backend_label
-                chat_mode = "fallback"
+            runtime_ready = self.response_engine.runtime_available
+            label = self.response_engine.backend_label
+            chat_mode = "neuron_native"
             return {
                 "revision": self.workspace_revision,
                 "conversation": record,
-                "model_configured": model_configured,
+                "model_configured": False,
                 "runtime_available": runtime_ready,
-                "chat_available": runtime_ready,
+                "chat_available": True,
                 "chat_mode": chat_mode,
                 "backend_label": label,
                 "dialogue_neurons": self.dialog_neurons.status(),
@@ -428,10 +414,6 @@ class LocalConsoleService:
         reasoning_request: object | None = None,
         external_context: object | None = None,
     ) -> dict[str, object]:
-        if self.local_inference is None:
-            raise LocalInferenceError("Укажите --model и установите litert-lm-api==0.17.1.")
-        if not self.local_inference.runtime_available:
-            raise LocalInferenceError("Установите пакет: pip install litert-lm-api==0.17.1")
         if not isinstance(text, str):
             raise LocalConsoleError("text должен быть строкой")
         clean = text.strip()
@@ -507,16 +489,15 @@ class LocalConsoleService:
             canonical = json.loads(encode_workspace(candidate).decode("utf-8"))
             saved = self.save_workspace(canonical, expected_revision)
             result_record = next(item for item in saved["workspace"]["records"]["conversations"] if item["id"] == "jarvis-local-chat")
-            model_configured = bool(getattr(self.local_inference, "language_model_configured", True))
-            runtime_ready = bool(self.local_inference.runtime_available)
+            runtime_ready = self.response_engine.runtime_available
             return {
                 "revision": saved["revision"],
                 "conversation": result_record,
-                "model_configured": model_configured,
+                "model_configured": False,
                 "runtime_available": runtime_ready,
-                "chat_available": runtime_ready,
-                "chat_mode": "local_model" if model_configured else "fallback",
-                "backend_label": self.local_inference.backend_label,
+                "chat_available": True,
+                "chat_mode": "neuron_native",
+                "backend_label": self.response_engine.backend_label,
                 "dialogue_neurons": self.dialog_neurons.status(),
                 "core_status": self.jarvis_core.status(memories),
                 "turn_trace": turn_trace,
@@ -1467,8 +1448,6 @@ def create_http_server(
                 self._error(400, str(exc))
             except (WorkspaceConflict, PeerMemorySyncConflict) as exc:
                 self._error(409, str(exc))
-            except LocalInferenceError as exc:
-                self._error(503, str(exc))
             except (WorkspaceError, PeerMemorySyncError) as exc:
                 self._error(400, str(exc))
             except (LocalConsoleError, DialogNeuronError, DialogRstdpError, TaskSessionError, TaskNotFound, TaskConflict) as exc:
@@ -1498,7 +1477,6 @@ def create_http_server(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="JARVIS local task console")
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--model", type=Path, default=None, help="path to the optional local .litertlm model; no download is performed")
     parser.add_argument(
         "--data",
         type=Path,
@@ -1531,7 +1509,6 @@ def main(argv: list[str] | None = None) -> int:
     service = LocalConsoleService(
         args.data, args.auth_file, rotate_token=args.rotate_token,
         workspace_path=args.workspace_file, platform=args.platform,
-        model_path=args.model,
     )
     server = create_http_server(service, port=args.port)
     print(f"JARVIS Local Console: http://127.0.0.1:{server.server_port}/")
