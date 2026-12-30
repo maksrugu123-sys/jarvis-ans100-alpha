@@ -36,6 +36,7 @@ class ANS100TransferApplicabilityEvaluator(
                         while (history.size > MAX_OUTCOMES_PER_REPRESENTATION) history.removeAt(0)
                     }
                 }
+                while (outcomes.size > MAX_TRACKED_REPRESENTATIONS) outcomes.remove(outcomes.keys.first())
             }
     }
 
