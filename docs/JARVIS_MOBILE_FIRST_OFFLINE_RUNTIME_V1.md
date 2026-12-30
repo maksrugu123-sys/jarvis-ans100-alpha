@@ -180,7 +180,7 @@ Required offline regression scenarios:
 1. Airplane mode enabled before app launch.
 2. App restart with network still disabled.
 3. Process killed during memory/checkpoint write.
-4. Missing or corrupted local model asset.
+4. Missing or corrupted ANS decoder checkpoint.
 5. Low-storage and low-memory conditions.
 6. User cancels a long-running request.
 7. Permission denied for microphone or a protected action.
