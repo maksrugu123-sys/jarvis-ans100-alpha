@@ -21,6 +21,8 @@ import org.jarvis.ans100.alpha.data.LocalWorkspaceMemory
 import org.jarvis.ans100.alpha.data.LocalWorkspaceMemoryCache
 import org.jarvis.ans100.alpha.data.ANS100NeuralResponseGenerator
 import org.jarvis.ans100.alpha.data.ANS100TrainableLanguageModule
+import org.jarvis.ans100.alpha.data.ANS100AdaptiveLearningCycle
+import org.jarvis.ans100.alpha.data.ANS100SequenceLanguageLearnerAdapter
 import org.jarvis.ans100.alpha.data.ANS100SequenceFeedbackTrainer
 import org.jarvis.ans100.alpha.data.ANS100TrainableSequenceDecoder
 import org.jarvis.ans100.alpha.data.FileANS100SequenceModelStorage
@@ -390,6 +392,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     private val sequenceLanguageModule = ANS100TrainableLanguageModule(
         FileANS100SequenceModelStorage(application.applicationContext),
     )
+    // Only the explicit "correct last answer" action enters this learning cycle.
+    // The bounded ID set currently lasts for this ViewModel process only.
+    private val adaptiveLearningCycle = ANS100AdaptiveLearningCycle(
+        learners = listOf(ANS100SequenceLanguageLearnerAdapter(sequenceLanguageModule)),
+    )
     private val conversationCoordinator = LocalConversationCoordinator(
         LocalConversationRepository(
             SharedPreferencesConversationStorage(application.applicationContext),
@@ -398,6 +405,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         workspaceMemoryCache,
         sequenceLanguageModule,
         phoneSemanticMemoryStorage,
+        adaptiveLearningCycle,
     )
     private val runtimeClient = LocalRuntimeBridgeClient()
     private val runtimeTokenStore = RuntimeAccessTokenStore(application.applicationContext)
@@ -1124,7 +1132,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     busy = false,
                     status = if (status.trained) "Обучена · словарь: ${status.vocabularySize} · скрытый слой: ${status.hiddenSize} · сохранение: ${if (status.storageLoaded) "загружено" else "активно"}" else "Не обучена",
                     message = result.fold(
-                        { report -> if (report == null) "Нет подходящего последнего обмена или декодер ещё не обучен." else "Исправление последнего ответа сохранено: обучено ${report.trainingTokenCount} токенов продолжения." },
+                        { result -> if (result == null) "Нет подходящего последнего обмена." else result.detail },
                         { error -> "Исправление не применено: ${error.message ?: "неизвестная ошибка"}" },
                     ),
                 ))
