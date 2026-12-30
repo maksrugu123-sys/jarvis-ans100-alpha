@@ -19,6 +19,8 @@ data class ANS100SharedRepresentation(
     val sourceDomain: ANS100AdaptiveLearningCycle.TaskDomain,
     val spaceId: String,
     val values: List<Double>,
+    /** Original approved/corrected text carried for target-side contextual retrieval. */
+    val content: String,
     /** Encoding integrity/coverage only; never a truth probability. */
     val quality: Double,
     val source: ANS100AdaptiveLearningCycle.EvidenceSource,
@@ -28,6 +30,7 @@ data class ANS100SharedRepresentation(
         require(id.matches(ID_PATTERN))
         require(spaceId == ANS100SharedRepresentationEncoder.SPACE_ID)
         require(values.size == ANS100SharedRepresentationEncoder.DIMENSIONS)
+        require(content.isNotBlank() && content.length <= ANS100SharedRepresentationEncoder.MAX_INPUT_CHARS)
         require(values.all { it.isFinite() && it in -1.0..1.0 })
         require(quality.isFinite() && quality in 0.0..1.0)
         require(evidenceRef.isNotBlank() && evidenceRef.length <= MAX_EVIDENCE_REF_CHARS)
@@ -38,6 +41,7 @@ data class ANS100SharedRepresentation(
         sourceDomain = sourceDomain,
         spaceId = spaceId,
         values = values.toList(),
+        content = content,
         quality = quality,
         source = source,
         evidenceRef = evidenceRef,
@@ -98,6 +102,7 @@ object ANS100SharedRepresentationEncoder {
             sourceDomain = sourceDomain,
             spaceId = SPACE_ID,
             values = normalizedVector,
+            content = text.trim(),
             quality = 1.0,
             source = source,
             evidenceRef = evidenceRef,
