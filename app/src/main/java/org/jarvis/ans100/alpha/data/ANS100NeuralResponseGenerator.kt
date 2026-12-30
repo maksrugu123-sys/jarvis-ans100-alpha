@@ -15,6 +15,7 @@ import java.util.Locale
  */
 class ANS100NeuralResponseGenerator(
     private val sequenceLanguageModule: ANS100TrainableLanguageModule? = null,
+    private val transferredDecisionIndex: ANS100TransferredRepresentationIndex? = null,
 ) : LocalResponseEngine {
     data class GenerationTrace(
         val strategy: String,
@@ -81,6 +82,23 @@ class ANS100NeuralResponseGenerator(
         val normalized = normalize(clean)
         val parsed = understanding ?: LocalUnderstandingPipeline().analyze(clean, history)
         val queryTerms = terms(clean)
+        // Cross-task examples are retrieved only from explicitly corrected,
+        // bridge-approved language experiences. Similarity is lexical, not truth.
+        val transferredExamples = transferredDecisionIndex?.let { index ->
+            runCatching {
+                val query = ANS100SharedRepresentationEncoder.encode(
+                    clean,
+                    ANS100AdaptiveLearningCycle.TaskDomain.DECISION,
+                    ANS100AdaptiveLearningCycle.EvidenceSource.MODEL_GENERATED,
+                    "query:live-dialogue",
+                )
+                index.findNearest(
+                    query.values,
+                    limit = 2,
+                    minimumSimilarity = MIN_TRANSFERRED_EXAMPLE_SIMILARITY,
+                ).map { it.candidate.content.take(MAX_TRANSFERRED_EXAMPLE_CHARS) }
+            }.getOrDefault(emptyList())
+        }.orEmpty()
         val rankedMemories = memories.asSequence()
             .filter { it.userApproved && it.supersededById == null && it.content.isNotBlank() }
             .map { memory ->
@@ -162,8 +180,8 @@ class ANS100NeuralResponseGenerator(
             "self_description" -> selfDescriptionReply()
             "correction" -> "Понял, ты указываешь на ошибку в предыдущем ответе. Какая именно часть неверна? Я сопоставлю её с исходным сообщением и сохранёнными сведениями."
             "comparison" -> comparisonReply(parsed, selectedMemories)
-            "explanation" -> generativeKnowledgeReply(clean, parsed, selectedMemories)
-            "question" -> generativeKnowledgeReply(clean, parsed, selectedMemories)
+            "explanation" -> generativeKnowledgeReply(clean, parsed, selectedMemories, transferredExamples)
+            "question" -> generativeKnowledgeReply(clean, parsed, selectedMemories, transferredExamples)
             "action_request" -> actionReply(parsed)
             "continuation" -> continuationReply(clean, parsed, history)
             else -> statementReply(clean, parsed, selectedMemories, normalized)
@@ -361,6 +379,7 @@ class ANS100NeuralResponseGenerator(
         prompt: String,
         understanding: LocalUnderstanding,
         memories: List<LocalWorkspaceMemory>,
+        transferredExamples: List<String> = emptyList(),
     ): String {
         if (memories.isNotEmpty()) return evidenceReply(understanding, memories)
         val normalized = normalize(prompt)
@@ -378,7 +397,11 @@ class ANS100NeuralResponseGenerator(
             else ->
                 "Мой предварительный разбор такой: сначала нужно определить основные свойства темы, затем понять, какие факторы на неё влияют, и проверить, какое объяснение лучше всего связывает их между собой. Я могу развить эту гипотезу дальше, не выдавая её за установленный факт."
         }
-        return "Попробую ответить по существу. Тема: «$subject». $reasoning"
+        val transferNote = transferredExamples.take(2).takeIf { it.isNotEmpty() }?.joinToString(
+            separator = "\\n",
+            prefix = "\\nПохожие примеры из ранее исправленных диалогов (это опыт, а не подтверждённый факт):\\n",
+        ) { "• ${it.take(MAX_TRANSFERRED_EXAMPLE_CHARS)}" }.orEmpty()
+        return "Попробую ответить по существу. Тема: «$subject». $reasoning$transferNote"
     }
 
     private fun isCapabilityQuestion(normalized: String): Boolean = listOf(
@@ -415,6 +438,8 @@ class ANS100NeuralResponseGenerator(
         const val MAX_NEURAL_CONTEXT_CHARS = 500
         const val MAX_GENERATION_CONTEXT_CHARS = 3_500
         const val MAX_MEMORIES_PER_REPLY = 3
+        const val MAX_TRANSFERRED_EXAMPLE_CHARS = 360
+        const val MIN_TRANSFERRED_EXAMPLE_SIMILARITY = 0.28
         const val MAX_MEMORY_TEXT_CHARS = 420
         const val MAX_HISTORY_EXCERPT_CHARS = 360
         const val MAX_PLAN_STEPS = 4
