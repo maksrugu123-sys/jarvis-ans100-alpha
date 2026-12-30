@@ -1548,6 +1548,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             conversation = before.conversation.copy(
                 isBusy = true,
                 error = null,
+                lastTaskId = null,
                 streamingResponse = "",
                 hybridFeedbackAvailable = false,
                 hybridFeedbackMessage = null,
