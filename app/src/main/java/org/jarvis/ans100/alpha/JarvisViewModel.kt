@@ -1024,7 +1024,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     busy = false,
                     status = if (status.trained) "Обучена · словарь: ${status.vocabularySize} · скрытый слой: ${status.hiddenSize} · сохранение: ${if (status.storageLoaded) "загружено" else "активно"}" else "Не обучена",
                     message = result.fold(
-                        { report -> if (report == null) "Исправление не применено." else "Исправление сохранено: обучено ${report.trainingTokenCount} токенов продолжения за ${report.epochsCompleted} эпох." },
+                        { cycleResult -> cycleResult.detail },
                         { "Не удалось применить исправление: ${it.message ?: "неизвестная ошибка"}" },
                     ),
                 ))
@@ -1104,14 +1104,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     fun applyAnsSequenceCorrection(
         prompt: String,
         correctedContinuation: String,
-    ): ANS100TrainableSequenceDecoder.TrainingReport? =
-        conversationCoordinator.applySequenceFeedback(
-            ANS100SequenceFeedbackTrainer.Feedback(
-                prompt = prompt,
-                correctedContinuation = correctedContinuation,
-                source = ANS100SequenceFeedbackTrainer.Source.EXPLICIT_USER_CORRECTION,
-            ),
-        )
+    ): ANS100AdaptiveLearningCycle.CycleResult =
+        conversationCoordinator.learnExplicitLanguageCorrection(prompt, correctedContinuation)
 
     /**
      * Learns from a correction attached to the latest persisted chat exchange.
