@@ -105,7 +105,7 @@ class ANS100TransferApplicabilityEvaluator {
         const val MIN_OUTCOMES_FOR_RELIABILITY = 3
         const val MAX_OUTCOMES_PER_REPRESENTATION = 32
         const val MAX_TRACKED_REPRESENTATIONS = 512
-        private const val ID_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+        private val ID_PATTERN = Regex("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
         private val SUPPORTED_INTENTS = setOf("question", "explanation")
     }
 }
