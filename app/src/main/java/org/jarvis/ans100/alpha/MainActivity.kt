@@ -650,6 +650,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                             onCorrect = {
                                 viewModel.applyAnsSequenceCorrectionAsync(sequenceCorrectionPrompt, sequenceCorrectionText)
                             },
+                            onResetCorruptCheckpoint = viewModel::resetAnsSequenceModelAfterStorageErrorAsync,
                             onEvaluate = {
                                 val cases = sequenceEvaluationCases.lineSequence().mapNotNull { line ->
                                     val split = line.split("=>", limit = 2)
@@ -4384,6 +4385,7 @@ private fun AnsSequenceTrainingPanel(
     onLoadEvaluation: () -> Unit,
     onTrain: () -> Unit,
     onCorrect: () -> Unit,
+    onResetCorruptCheckpoint: () -> Unit,
     onEvaluate: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
