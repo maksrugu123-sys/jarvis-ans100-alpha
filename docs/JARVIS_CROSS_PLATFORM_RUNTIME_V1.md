@@ -26,7 +26,7 @@ This is a shared product and data contract, not a claim that the current impleme
 | Android runtime connection | LocalRuntimeBridgeClient → 127.0.0.1:8765 | Optional Termux extension for shared JPVR workspace, task/session administration, symbolic preview and encrypted transfer; core chat/history and the Kotlin ANS-100 signal pass remain in-process |
 | Neural runtime | Python NeuronRuntime / NetworkRuntime reference; Kotlin in-process Android signal pass | Bounded ten-neuron request-shape signal preprocessing is used by desktop Core and Android; Android may prefer the authenticated Termux Python endpoint when connected, but falls back to Kotlin. This is not full cognition or dialogue learning |
 | Persistent storage | Python JPVR reference stores, including the shared workspace checkpoint | Android has bounded app-private conversation history, neural checkpoint and a separate approved-memory SharedPreferences store; no native Kotlin JPVR implementation or automatic cross-device sync yet |
-| Offline language model | Optional LiteRT-LM Qwen3 adapters called by JARVIS Core on Android and desktop/PWA | Source-level only; no inference or target-device performance has been verified |
+| Native response generation | Android ANS-owned trainable recurrent sequence decoder; desktop/PWA bounded local fallback pending Python decoder port | Android source-level only; training quality, build and target-device behavior remain unverified; desktop text generation is not implemented |
 
 The existing desktop PWA can be hosted by the Python local console on a PC. This gives a practical desktop development surface without pretending that a packaged desktop executable already exists. The shared workspace JSON contract, JPVR workspace store, authenticated local API V1, Android Compose memory manager and desktop PWA memory manager are present on `mobile-first-offline-v1`; both UIs support explicit-consent memory creation, search, listing and confirmed deletion. Manual encrypted `.jws` transfer is implemented on both platforms; the phone and PC still keep separate loopback-local files until the user explicitly moves a file between them.
 
@@ -155,9 +155,9 @@ Both platforms expose the same profile names but may choose different budgets ba
 - **BALANCED:** default after device-specific measurement.
 - **REFERENCE:** diagnostics and differential correctness; not a user-facing performance promise.
 
-The 64 MiB target applies only to a compact neural-core experiment. It is not the complete application, language model, memory database, or total process memory target.
+The 64 MiB target applies only to a compact neural-core experiment. It is not the complete application, conversation history, decoder checkpoint, memory database, or total process memory target.
 
-The capability registry reports actual limits and active backends. A PC may use a larger local language model than a phone; both still use compatible memory/task semantics. A model unavailable on one device must be reported as unavailable, not silently replaced by a cloud service.
+The capability registry reports actual limits and active backends. Android and PC may use different local response implementations while sharing compatible memory/task semantics. A capability unavailable on one device must be reported as unavailable, not silently replaced by a cloud service.
 
 ## 9. Security and trust invariants
 
@@ -199,7 +199,7 @@ The capability registry reports actual limits and active backends. A PC may use 
 
 ### Batch 5 — Local inference and JARVIS Core
 
-**Implemented at source level:** Android and desktop/PWA now have JARVIS Core conversation orchestrators. They own the turn boundary and call optional LiteRT-LM 0.17.1 adapters for the same manually supplied Qwen3-0.6B INT4 no-think artifact. Android imports through SAF and keeps recent chat in app-private SharedPreferences; desktop uses --model and persists chat in the JPVR-backed portable workspace. Desktop Core retrieves bounded JPVR memory; Android Core retrieves from an in-memory cache of user-approved JPVR records after an authenticated bridge refresh/import/restore.
+**Implemented at source level:** Android and desktop/PWA have JARVIS Core conversation orchestrators. Android calls the ANS-owned trainable recurrent sequence decoder, which learns next-token generation from explicit prompt/answer pairs and stores a numeric checkpoint in app-private storage. Desktop/PWA uses a bounded deterministic fallback; the Python port of the sequence decoder is not implemented. All external/pretrained model integration, download/import controls, runtime dependencies and CLI model-path options have been removed. Android keeps recent chat in app-private SharedPreferences; desktop persists chat in the JPVR-backed portable workspace. Desktop Core retrieves bounded JPVR memory; Android Core retrieves from an in-memory cache of user-approved JPVR records after an authenticated bridge refresh/import/restore.
 
 **Remaining acceptance work:** Android memory cache still depends on the optional Termux bridge and is not a native durable in-process JPVR store. Android and desktop histories remain separate; manual transfer of Android conversation into the shared workspace is not yet implemented. No actual inference, browser flow, model integrity verification, memory relevance evaluation, target-device resource measurement or cross-platform history round-trip has been run.
 
