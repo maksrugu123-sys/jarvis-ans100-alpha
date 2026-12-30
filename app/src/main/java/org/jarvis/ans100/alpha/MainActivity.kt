@@ -867,6 +867,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                                     }
                                 },
                                 conversation = ui.conversation,
+                                benchmarkViewModel = viewModel,
                                 ansNeuronComputeMode = ansNeuronComputeMode,
                                 onAnsNeuronComputeModeChange = { mode ->
                                     ansNeuronComputeMode = mode
@@ -3891,6 +3892,7 @@ private fun SettingsPanel(
     backgroundEnabled: Boolean,
     onBackgroundChange: (Boolean) -> Unit,
     conversation: LocalConversationUiState,
+    benchmarkViewModel: JarvisViewModel,
     ansNeuronComputeMode: org.jarvis.ans100.alpha.data.AndroidNeuronComputeMode,
     onAnsNeuronComputeModeChange: (org.jarvis.ans100.alpha.data.AndroidNeuronComputeMode) -> Unit,
     ansNeuronRamBudgetMb: Int,
