@@ -14,8 +14,30 @@ class ANS100TransferApplicabilityEvaluator {
         val reason: String,
     )
 
+    data class OutcomeRecord(
+        val representationId: String,
+        val reward: Double,
+        val evidenceRef: String,
+    )
+
     private data class Outcome(val reward: Double, val evidenceRef: String)
     private val outcomes = LinkedHashMap<String, MutableList<Outcome>>()
+
+    constructor(
+        initialOutcomes: Collection<OutcomeRecord> = emptyList(),
+        private val onChanged: (List<OutcomeRecord>) -> Unit = {},
+    ) {
+        initialOutcomes.takeLast(MAX_TRACKED_REPRESENTATIONS * MAX_OUTCOMES_PER_REPRESENTATION)
+            .forEach { record ->
+                if (isValidRecord(record)) {
+                    val history = outcomes.getOrPut(record.representationId) { mutableListOf() }
+                    if (history.none { it.evidenceRef == record.evidenceRef }) {
+                        history += Outcome(record.reward, record.evidenceRef)
+                        while (history.size > MAX_OUTCOMES_PER_REPRESENTATION) history.removeAt(0)
+                    }
+                }
+            }
+    }
 
     @Synchronized
     fun assess(
@@ -82,14 +104,32 @@ class ANS100TransferApplicabilityEvaluator {
         if (source != ANS100AdaptiveLearningCycle.EvidenceSource.VERIFIED_EXTERNAL_OUTCOME) return false
         val history = outcomes.getOrPut(representationId) { mutableListOf() }
         if (history.any { it.evidenceRef == evidenceRef }) return false
+        val previous = history.toList()
         history += Outcome(reward, evidenceRef)
         while (history.size > MAX_OUTCOMES_PER_REPRESENTATION) history.removeAt(0)
         while (outcomes.size > MAX_TRACKED_REPRESENTATIONS) outcomes.remove(outcomes.keys.first())
+        try {
+            onChanged(snapshot())
+        } catch (error: Exception) {
+            outcomes[representationId] = previous.toMutableList()
+            if (previous.isEmpty()) outcomes.remove(representationId)
+            throw error
+        }
         return true
     }
 
     @Synchronized
     fun outcomeCount(representationId: String): Int = outcomes[representationId]?.size ?: 0
+
+    @Synchronized
+    fun snapshot(): List<OutcomeRecord> = outcomes.flatMap { (id, history) ->
+        history.map { OutcomeRecord(id, it.reward, it.evidenceRef) }
+    }
+
+    private fun isValidRecord(record: OutcomeRecord): Boolean =
+        record.representationId.matches(ID_PATTERN) &&
+            record.reward.isFinite() && record.reward in -1.0..1.0 &&
+            record.evidenceRef.isNotBlank() && record.evidenceRef.length <= 128
 
     private fun reliability(representationId: String): Double? {
         val history = outcomes[representationId].orEmpty()
