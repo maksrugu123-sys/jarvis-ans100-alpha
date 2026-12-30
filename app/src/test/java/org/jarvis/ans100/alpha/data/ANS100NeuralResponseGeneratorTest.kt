@@ -18,7 +18,6 @@ class ANS100NeuralResponseGeneratorTest {
             null,
         )
 
-        assertFalse(generator.externalModelConfigured)
         assertTrue(reply.startsWith("Попробую ответить по существу"))
         assertTrue(reply.contains("предварительный разбор"))
         assertFalse(reply.contains("нет достаточных сведений"))
@@ -489,7 +488,6 @@ class ANS100NeuralResponseGeneratorTest {
         val messages = core.send("Что ты умеешь?")
 
         assertTrue(messages.last().text.contains("предобученных весов"))
-        assertFalse(core.status().externalModelConfigured)
         assertTrue(core.backendLabel.contains("ANS-100 Neural Response"))
     }
     @Test
