@@ -492,7 +492,6 @@ class LocalConsoleService:
             return {
                 "revision": saved["revision"],
                 "conversation": result_record,
-                "model_configured": False,
                 "runtime_available": runtime_ready,
                 "chat_available": True,
                 "chat_mode": "local_fallback",
