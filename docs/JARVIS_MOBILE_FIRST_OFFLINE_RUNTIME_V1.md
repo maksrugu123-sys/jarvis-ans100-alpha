@@ -17,7 +17,7 @@ Network access is an optional extension for explicitly requested remote capabili
 
 The initial mobile product is not required to reproduce the capabilities of a large cloud language model. It must provide a dependable, measurable local assistant foundation.
 
-The 64 MiB target applies only to a deliberately small/compact neural core profile, not to the entire Android app, language model, conversation history, indexes, or operating-system overhead. Total process memory must be measured on target devices and reported separately.
+The 64 MiB target applies only to a deliberately small/compact neural core profile, not to the entire Android app, recurrent decoder checkpoint, conversation history, indexes, or operating-system overhead. Total process memory must be measured on target devices and reported separately.
 
 Do not claim full natural-language competence, human-like reasoning, continuous learning, or offline voice until the corresponding implementation and tests demonstrate those capabilities.
 
@@ -96,14 +96,14 @@ Optional remote features must be separately permissioned, visibly indicated, and
 
 ### Phase C — Offline response engine
 
-**Implemented at source level:** Android and desktop/PWA now have optional LiteRT-LM 0.17.1 adapters using the manually supplied Qwen3-0.6B INT4 no-think model artifact (approximately 347 MB). Android imports the exact file through SAF into app-private storage and runs a CPU Engine behind LocalResponseEngine; desktop uses the optional pinned Python package and an explicit --model path. Both use bounded prompt/history/output limits and disable automatic tool calling. The deterministic Android fallback remains available when no model is installed.
+**Current source architecture:** all external/pretrained model adapters, model files, download/import controls, LiteRT dependencies and CLI model-path options have been removed. Android uses an ANS-owned trainable recurrent sequence decoder with a bounded subword vocabulary; it learns from explicit prompt/answer pairs and persists numeric weights in app-private storage. It emits tokens sequentially after training and falls back conservatively when untrained. The decoder is separate from the sparse LIF dialogue graph and does not establish general intelligence. Desktop/PWA currently uses a bounded deterministic fallback; porting the trainable sequence decoder to Python remains unfinished.
 
 **Not yet verified or complete:**
 - No actual model has been loaded and used for inference in this development cycle.
 - Memory, cold/warm load, first-token latency, generation speed, battery/thermal impact and Russian response quality have not been measured on the target phone or desktop.
 - Android checks only the expected filename and size; a trusted model-content digest is not yet checked.
 - Generation is synchronous from the background/server execution path; cancellation and token streaming are not implemented.
-- The current eight Android tests cover the generic conversation repository/coordinator, not the LiteRT model store/engine. Four desktop fake-runtime tests cover the Python adapter. All are AUTHORED, NOT RUN.
+- Android conversation, sequence-decoder and training tests are authored but have not been rerun after external-model removal. The Python desktop response path is still a deterministic fallback; no generative decoder tests exist there.
 
 **Acceptance:** NOT YET MET. Airplane-mode text interaction must be demonstrated with the actual installed artifact on the target Android device, with measured memory/latency/thermal behavior and accurate backend reporting. Desktop browser and model runtime must be checked separately; passing one platform does not verify the other.
 
@@ -189,7 +189,7 @@ Required offline regression scenarios:
 ## 9. Immediate implementation priorities
 
 1. **Completed at source level:** Android UI-to-conversation coordinator, replaceable response-engine boundary and in-process path independent of Termux/network.
-2. **Completed at source level:** optional LiteRT-LM adapter and manual model import on Android; matching optional local model adapter and PWA endpoint on desktop.
+2. **Current source state:** native ANS recurrent sequence decoder on Android; no pretrained model adapter or model-file import on Android or desktop. The Python generative decoder port remains outstanding.
 3. **Next implementation batch:** make Android user-approved JPVR memory persistent and retrievable in-process without Termux; then connect Android conversation records to the portable workspace/JWS/JWB contract without removing local-only operation.
 4. Port the bounded ANS-100 signal runtime into an in-process Kotlin/native adapter using shared deterministic fixtures. Keep the current Termux signal endpoint optional until the native path exists; do not claim full cognitive integration or enable dialogue learning.
 5. Add targeted model-store, inference lifecycle, JPVR retrieval, ANS-100 bridge/runtime, failure, low-memory and conversation-persistence regression tests; keep them AUTHORED, NOT RUN until test execution is explicitly authorized.
@@ -227,7 +227,7 @@ This is a staged engineering target, not a claim that the current repository alr
 
 - The built-in ANS-100 pass is a low-level numeric text-shape preprocessor, not semantic language understanding or a full reasoning engine. Dialogue learning remains disabled.
 - The local conversation history and signal checkpoint are app-private. Android also now persists approved device-local memories in a versioned SharedPreferences store without Termux. Add/delete commits run on the conversation background executor; the panel clears input only after a successful save and reflects approved workspace import/restore. This is not native JPVR and device-local notes are not automatically exported or synchronized to PC.
-- The local language model remains separately installed by the user. This change does not bundle model weights or prove successful inference.
+- No pretrained model is separately installed or bundled. Android's trainable decoder uses its own locally learned checkpoint; its generation quality and runtime performance still require verification.
 
 **Verification:** source-level edits and cross-file API inspection only. Kotlin tests, Gradle sync/build, APK/AAB, emulator/device execution, airplane-mode run, CI and GitHub Actions: **NOT RUN** by instruction. No runtime behavior is claimed as verified.
 
