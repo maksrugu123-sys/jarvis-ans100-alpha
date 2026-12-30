@@ -33,7 +33,7 @@ The recurrent decoder is distinct from the 10,000-slot sparse intent classifier 
 
 ## 4. Training and persistence
 
-Training is explicit and local. The user supplies prompt/answer examples through the ANS sequence-training interface. The decoder uses bounded corpus size, token count, vocabulary, epoch and weight limits. Candidate weights are written to the app-private snapshot before replacing the active in-memory decoder; a failed write leaves the previous active model intact.
+Training is explicit and local. The user supplies prompt/answer examples through the ANS sequence-training interface. The bundled starter corpus contains 52 Russian prompt/answer pairs, including single-turn questions and bounded multi-turn dialogue examples; a separate 8-pair held-out file is provided for evaluation and must not be added to training. The decoder uses bounded corpus size, token count, vocabulary, epoch and weight limits. Candidate weights are written to the app-private snapshot before replacing the active in-memory decoder; a failed write leaves the previous active model intact.
 
 The saved checkpoint contains numeric vocabulary/weights and decoder metadata, not an external pretrained artifact. Training quality must be assessed on a held-out set that is kept separate from training examples. Repeatedly training on the same small examples can overfit and does not demonstrate generalization.
 
