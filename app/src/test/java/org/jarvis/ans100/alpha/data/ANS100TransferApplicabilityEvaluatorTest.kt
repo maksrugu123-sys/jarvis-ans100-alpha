@@ -136,8 +136,8 @@ class ANS100TransferApplicabilityEvaluatorTest {
         val restored = ANS100TransferApplicabilityEvaluator(
             initialOutcomes = listOf(
                 ANS100TransferOutcomeRecord("bad id", 1.0, "evidence:1"),
-                ANS100TransferApplicabilityEvaluator.OutcomeRecord("good-id", Double.NaN, "evidence:2"),
-                ANS100TransferApplicabilityEvaluator.OutcomeRecord("good-id", 1.0, "evidence:3"),
+                ANS100TransferOutcomeRecord("good-id", Double.NaN, "evidence:2"),
+                ANS100TransferOutcomeRecord("good-id", 1.0, "evidence:3"),
             ),
         )
         assertEquals(1, restored.outcomeCount("good-id"))
