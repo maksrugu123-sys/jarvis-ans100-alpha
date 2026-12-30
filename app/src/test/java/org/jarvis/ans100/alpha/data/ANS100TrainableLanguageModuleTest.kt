@@ -87,4 +87,24 @@ class ANS100TrainableLanguageModuleTest {
         assertNull(result)
         assertEquals(before, storage.snapshot)
     }
+    @Test
+    fun corruptSnapshotCanBeExplicitlyDiscardedBeforeRetraining() {
+        val storage = MemoryStorage().apply { snapshot = "corrupt-snapshot" }
+        val module = ANS100TrainableLanguageModule(storage)
+        assertTrue(module.status().storageError != null)
+        try {
+            module.trainPairs(List(4) { "вопрос" to "ответ" }, epochs = 2)
+            throw AssertionError("training must remain blocked while checkpoint is corrupt")
+        } catch (_: IllegalStateException) {
+            // Expected until the user explicitly chooses recovery.
+        }
+
+        module.resetAfterStorageError()
+        assertNull(storage.snapshot)
+        assertNull(module.status().storageError)
+        assertTrue(!module.status().trained)
+        module.trainPairs(List(4) { "вопрос" to "ответ" }, epochs = 2)
+        assertTrue(module.status().trained)
+    }
+
 }
