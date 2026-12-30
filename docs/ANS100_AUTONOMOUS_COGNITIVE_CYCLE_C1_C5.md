@@ -1,4 +1,4 @@
-# ANS-100 autonomous cognitive cycle — C1–C5
+# ANS-100 autonomous cognitive cycle — C1–C7
 
 **Status:** C3 causal-candidate engine and integration authored on the experimental branch. Existing C1, C2, C4 and C5 components were audited and mapped into this cycle. New tests are authored, not run. No build, CI, APK or device benchmark was run.
 
@@ -40,7 +40,7 @@ New component: `ANS100CausalHypothesisEngine`.
 - Direct support, refutation and conflict are preserved separately.
 - Candidates are never written back into concept memory as facts.
 
-The workspace bridge includes these reports in the existing hypothesis comparison and Qwen handoff. Telemetry reports candidate counts by verification status. This is auditable graph-based hypothesis generation, not neural causal discovery.
+The workspace bridge includes these reports in the existing hypothesis comparison and ANS-owned local response path. Telemetry reports candidate counts by verification status. This is auditable graph-based hypothesis generation, not neural causal discovery.
 
 ## C4 — hypothesis generation and independent checking
 
@@ -112,3 +112,22 @@ This is an orchestration foundation, not evidence that all task domains are alre
 `ANS100AdaptiveLearningCycleTest` covers trusted routing, rejection of self-generated/implicit feedback, duplicate suppression, restored-ID deduplication, missing adapters and retry after a learner failure. `ANS100SequenceLanguageLearnerAdapterTest` covers routing a user correction into persisted decoder fine-tuning and rejection of unsupported benchmark updates. `ANS100NeuralAssociationLearnerAdapterTest` covers explicit positive/negative ratings, no-op updates, rejection of production benchmark labels, candidate validation and shared-cycle deduplication. `ANS100CrossTaskRepresentationBridgeTest` covers provenance, representation-space compatibility, quality, domain separation, duplicate suppression and vector validation.
 
 **Test state:** AUTHORED, NOT RUN. No Gradle build, JVM test suite, CI run, APK or device verification was performed for C6.
+
+
+## C7 — shared cross-domain representation space (new foundation)
+
+New component: `ANS100SharedRepresentation` and `ANS100SharedRepresentationEncoder`.
+
+- Defines the versioned feature space `ans100.lexical-hash.v1.64`, with 64 normalized dimensions.
+- Encodes normalized token unigrams, adjacent-token bigrams and character trigrams using deterministic signed feature hashing. Language text, neural association labels and decision summaries can therefore be represented in the same coordinate space.
+- Provides domain adapters for `ANS100TrainableLanguageModule`, `ANS100NeuralAssociationDecoder.Candidate` and `ANS100Decision`. Each representation retains its source domain, evidence reference and evidence provenance.
+- The representation ID is deterministic for the version, domain, evidence reference and normalized text. The vector itself is domain-independent for identical normalized text.
+- The `quality` field currently indicates successful bounded feature encoding, not semantic correctness, confidence or probability.
+- This is a shared lexical feature basis, not a trained semantic embedding. Hash collisions are possible, and similar meanings expressed with different words are not guaranteed to be close in this space.
+- The domain adapters expose representation creation, but the live turn pipeline does not yet automatically consume these vectors. The existing cross-task bridge can validate and propose a transfer; no target learner currently applies transferred vectors or updates its weights from them.
+
+### C7 tests authored
+
+`ANS100SharedRepresentationTest` covers common-space dimensions and deterministic feature values across task domains, accepted trusted transfer proposals, rejection of generated provenance, Unicode normalization and empty-input rejection.
+
+**Test state:** AUTHORED, NOT RUN. The new representation code and tests have not been compiled or executed. No measured improvement on held-out tasks is claimed.
