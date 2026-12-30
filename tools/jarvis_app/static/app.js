@@ -1199,7 +1199,7 @@ function renderConversation(state) {
   const messages = currentConversation?.messages || [];
   root.classList.toggle("empty", messages.length === 0);
   if (!messages.length) {
-    if (conversationMode === "fallback") {
+    if (conversationMode === "local_fallback") {
       root.textContent = "Локальный офлайн-режим активен. Попробуйте /help или /status. На ПК нейронная генерация последовательностей пока не подключена.";
     } else if (!conversationReady) {
       root.textContent = "Локальный диалоговый контур недоступен. Команды браузера можно отправлять отдельно.";
