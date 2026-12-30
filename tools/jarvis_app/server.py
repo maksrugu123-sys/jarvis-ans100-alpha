@@ -398,7 +398,6 @@ class LocalConsoleService:
             return {
                 "revision": self.workspace_revision,
                 "conversation": record,
-                "model_configured": False,
                 "runtime_available": runtime_ready,
                 "chat_available": True,
                 "chat_mode": chat_mode,
