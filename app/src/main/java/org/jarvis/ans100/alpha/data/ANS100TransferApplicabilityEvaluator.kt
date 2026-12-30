@@ -14,7 +14,7 @@ data class ANS100TransferOutcomeRecord(
  */
 class ANS100TransferApplicabilityEvaluator(
     initialOutcomes: Collection<ANS100TransferOutcomeRecord> = emptyList(),
-    private val onChanged: (List<OutcomeRecord>) -> Unit = {},
+    private val onChanged: (List<ANS100TransferOutcomeRecord>) -> Unit = {},
 ) {
     data class Assessment(
         val applicable: Boolean,
