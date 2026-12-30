@@ -1335,11 +1335,27 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (memoryCommand in setOf("/memory import confirm", "/память импорт подтвердить")) {
             runLocalMemoryCommand(clean) {
-                val restored = pendingLocalMemoryImport
+                val imported = pendingLocalMemoryImport
                     ?: throw IllegalStateException("Нет проверенной резервной копии. Сначала выполни /memory import.")
-                workspaceMemoryCache.restore(restored)
+                // Import is additive: preserve current device memory and append only
+                // records that are not already represented by ID or exact content/category.
+                val existing = workspaceMemoryCache.snapshot().records
+                val existingIds = existing.mapTo(mutableSetOf()) { it.id }
+                val existingContentKeys = existing.mapTo(mutableSetOf()) {
+                    it.category.trim().lowercase(Locale.ROOT) + "\u0000" + it.content.trim().lowercase(Locale.ROOT)
+                }
+                val additions = imported.filter { record ->
+                    val contentKey = record.category.trim().lowercase(Locale.ROOT) +
+                        "\u0000" + record.content.trim().lowercase(Locale.ROOT)
+                    record.id !in existingIds && contentKey !in existingContentKeys
+                }
+                val merged = existing + additions
+                require(merged.size <= 2_000) {
+                    "После объединения получилось ${merged.size} записей; лимит памяти устройства — 2 000. Удали часть записей и повтори импорт."
+                }
+                workspaceMemoryCache.restore(merged)
                 pendingLocalMemoryImport = null
-                "Восстановление завершено. Загружено записей: ${restored.size}; активных воспоминаний: ${restored.count { it.supersededById == null }}."
+                "Объединение завершено. Было на телефоне: ${existing.size}; добавлено из файла: ${additions.size}; пропущено повторов: ${imported.size - additions.size}; всего теперь: ${merged.size}. Текущая память сохранена."
             }
             return
         }
