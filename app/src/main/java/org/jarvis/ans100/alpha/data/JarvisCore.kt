@@ -729,6 +729,34 @@ class LocalConversationCoordinator(
     ): ANS100TrainableSequenceDecoder.TrainingReport? =
         sequenceLanguageModule?.applyFeedback(feedback)
 
+    /** Routes a user-entered correction through the shared, deduplicating learning cycle. */
+    @Synchronized
+    fun learnExplicitLanguageCorrection(
+        prompt: String,
+        correctedContinuation: String,
+    ): ANS100AdaptiveLearningCycle.CycleResult {
+        val cleanPrompt = prompt.trim()
+        val cleanCorrection = correctedContinuation.trim()
+        require(cleanPrompt.isNotEmpty() && cleanPrompt.length <= ANS100AdaptiveLearningCycle.MAX_TEXT_CHARS)
+        require(cleanCorrection.isNotEmpty() && cleanCorrection.length <= ANS100AdaptiveLearningCycle.MAX_TEXT_CHARS)
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest((cleanPrompt + "|" + cleanCorrection).toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val cycle = adaptiveLearningCycle
+            ?: throw IllegalStateException("adaptive learning cycle is not configured")
+        return cycle.observe(
+            ANS100AdaptiveLearningCycle.Experience(
+                id = "manual-$digest",
+                domain = ANS100AdaptiveLearningCycle.TaskDomain.LANGUAGE,
+                input = cleanPrompt,
+                expectedOutcome = cleanCorrection,
+                observedOutcome = "Не предоставлен: ручной обучающий пример.",
+                reward = 1.0,
+                source = ANS100AdaptiveLearningCycle.EvidenceSource.EXPLICIT_USER_CORRECTION,
+            ),
+        )
+    }
+
     /**
      * Applies an explicit correction to the latest complete user/assistant exchange.
      * The prompt is taken from persisted conversation history, never supplied by a
