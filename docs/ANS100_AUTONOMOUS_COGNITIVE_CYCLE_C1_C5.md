@@ -124,10 +124,27 @@ New component: `ANS100SharedRepresentation` and `ANS100SharedRepresentationEncod
 - The representation ID is deterministic for the version, domain, evidence reference and normalized text. The vector itself is domain-independent for identical normalized text.
 - The `quality` field currently indicates successful bounded feature encoding, not semantic correctness, confidence or probability.
 - This is a shared lexical feature basis, not a trained semantic embedding. Hash collisions are possible, and similar meanings expressed with different words are not guaranteed to be close in this space.
-- The domain adapters expose representation creation, but the live turn pipeline does not yet automatically consume these vectors. The existing cross-task bridge can validate and propose a transfer; no target learner currently applies transferred vectors or updates its weights from them.
+- The domain adapters expose representation creation. New target component `ANS100TransferredRepresentationIndex` accepts only bridge-approved candidates for its configured task domain, stores bounded vectors, suppresses duplicate IDs and retrieves nearest vectors by cosine similarity. This is actual target-side vector consumption/retrieval, but it is an in-memory index: it is not yet wired into the live Android turn pipeline, persisted across restarts, or used to update neural weights. A nearest lexical-feature match is not semantic confidence or a verified fact.
 
 ### C7 tests authored
 
-`ANS100SharedRepresentationTest` covers common-space dimensions and deterministic feature values across task domains, accepted trusted transfer proposals, rejection of generated provenance, Unicode normalization and empty-input rejection.
+`ANS100SharedRepresentationTest` covers common-space dimensions and deterministic feature values across task domains, accepted trusted transfer proposals, rejection of generated provenance, Unicode normalization and empty-input rejection. `ANS100TransferredRepresentationIndexTest` covers actual target-side acceptance, retrieval, similarity ordering, duplicate suppression, domain/space validation and bounded eviction.
 
 **Test state:** AUTHORED, NOT RUN. The new representation code and tests have not been compiled or executed. No measured improvement on held-out tasks is claimed.
+
+
+## C8 — target-side representation consumption (new, experimental)
+
+New component: `ANS100TransferredRepresentationIndex`.
+
+- A target-domain index accepts only `TransferCandidate` values produced by the existing provenance/space/quality gate.
+- It enforces its configured target domain, exact V1 feature-space ID, 64 dimensions, finite bounded values and a minimum quality of 0.75.
+- It stores a bounded set of immutable vectors, rejects duplicate representation IDs and evicts the oldest entry at capacity.
+- A target task can query nearest transferred vectors using cosine similarity. The score is a lexical-feature similarity only; it is not semantic confidence, truth or proof that transfer improves a task.
+- This establishes a concrete target-side consumer and retrieval API. It is currently an in-memory component and is not yet wired into the live Android conversation/decision path, persisted across app restarts, or used to change decoder/neuron weights. No autonomous cross-task transfer is claimed.
+
+### C8 tests authored
+
+`ANS100TransferredRepresentationIndexTest` verifies that an approved candidate is stored and retrieved by the target index, that duplicates and incompatible target/space values are rejected, that nearest-match ordering works, and that capacity eviction is bounded.
+
+**Test state:** AUTHORED, NOT RUN. No Gradle compile, JVM test suite, CI workflow or device run was performed for C7/C8.
