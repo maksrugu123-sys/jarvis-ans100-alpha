@@ -6,7 +6,10 @@ package org.jarvis.ans100.alpha.data
  * Lexical cosine is only a relevance feature. It is not truth, confidence in
  * the answer, or proof that applying an example will improve a task.
  */
-class ANS100TransferApplicabilityEvaluator {
+class ANS100TransferApplicabilityEvaluator(
+    initialOutcomes: Collection<OutcomeRecord> = emptyList(),
+    private val onChanged: (List<OutcomeRecord>) -> Unit = {},
+) {
     data class Assessment(
         val applicable: Boolean,
         val score: Double,
@@ -23,10 +26,7 @@ class ANS100TransferApplicabilityEvaluator {
     private data class Outcome(val reward: Double, val evidenceRef: String)
     private val outcomes = LinkedHashMap<String, MutableList<Outcome>>()
 
-    constructor(
-        initialOutcomes: Collection<OutcomeRecord> = emptyList(),
-        private val onChanged: (List<OutcomeRecord>) -> Unit = {},
-    ) {
+    init {
         initialOutcomes.takeLast(MAX_TRACKED_REPRESENTATIONS * MAX_OUTCOMES_PER_REPRESENTATION)
             .forEach { record ->
                 if (isValidRecord(record)) {
