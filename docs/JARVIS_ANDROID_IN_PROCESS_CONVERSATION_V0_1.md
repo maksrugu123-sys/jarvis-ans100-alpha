@@ -9,7 +9,7 @@ The Android chat response path is owned by JARVIS Core and uses the ANS-native t
 
 ## 2. Runtime boundary
 
-The Compose screen calls `JarvisViewModel`; the ViewModel calls the local conversation coordinator. Core validates the turn, loads bounded history, runs `LocalUnderstandingPipeline`, retrieves eligible approved memories, and passes the original prompt plus bounded context to `ANS100NeuralResponseGenerator`.
+The Compose screen calls `JarvisViewModel`; the ViewModel calls the local conversation coordinator. Core validates the turn, loads bounded history, runs `LocalUnderstandingPipeline`, retrieves eligible approved memories, and passes the original prompt plus bounded context to `ANS100NeuralResponseGenerator`. The learned decoder itself receives only the current prompt and bounded recent dialogue history; approved memories are used by deterministic evidence/fallback routes.
 
 Main components:
 
