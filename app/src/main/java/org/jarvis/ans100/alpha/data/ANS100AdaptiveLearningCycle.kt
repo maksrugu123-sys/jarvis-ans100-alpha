@@ -71,7 +71,7 @@ class ANS100AdaptiveLearningCycle(
         require(initialRememberedExperienceIds.all { ID_PATTERN.matches(it) }) {
             "persisted experience IDs contain invalid values"
         }
-        initialRememberedExperienceIds.takeLast(maxRememberedExperienceIds)
+        initialRememberedExperienceIds.toList().takeLast(maxRememberedExperienceIds)
             .forEach { rememberedIds += it }
     }
 
