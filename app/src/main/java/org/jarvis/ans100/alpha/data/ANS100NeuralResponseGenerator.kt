@@ -17,6 +17,18 @@ class ANS100NeuralResponseGenerator(
     private val sequenceLanguageModule: ANS100TrainableLanguageModule? = null,
     private val transferredDecisionIndex: ANS100TransferredRepresentationIndex? = null,
 ) : LocalResponseEngine {
+    private val transferApplicabilityEvaluator = ANS100TransferApplicabilityEvaluator()
+
+    /** Verified external outcomes may be recorded by a future trusted tool-ingestion path. */
+    fun recordVerifiedTransferOutcome(
+        representationId: String,
+        reward: Double,
+        source: ANS100AdaptiveLearningCycle.EvidenceSource,
+        evidenceRef: String,
+    ): Boolean = transferApplicabilityEvaluator.recordVerifiedOutcome(
+        representationId, reward, source, evidenceRef,
+    )
+
     data class GenerationTrace(
         val strategy: String,
         val source: String,
@@ -125,7 +137,7 @@ class ANS100NeuralResponseGenerator(
         }
         val transferredExamples = if (intent == "question" || intent == "explanation") {
             transferredMatches.mapNotNull { match ->
-                ANS100TransferApplicabilityEvaluator.assess(
+                transferApplicabilityEvaluator.assess(
                     candidate = match.candidate,
                     cosineSimilarity = match.cosineSimilarity,
                     targetDomain = ANS100AdaptiveLearningCycle.TaskDomain.DECISION,
