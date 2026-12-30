@@ -212,7 +212,7 @@ class LocalConversationRuntimeTest {
     fun coreStatusCommandReportsRealIntegrationBoundariesWithoutCallingLanguageEngine() {
         var engineCalled = false
         val engine = object : LocalResponseEngine {
-            override val backendLabel = "fake-language-engine"
+            override val backendLabel = "fake-response-engine"
             override fun respond(
                 prompt: String,
                 recentHistory: List<LocalConversationMessage>,
@@ -234,11 +234,11 @@ class LocalConversationRuntimeTest {
     }
 
     @Test
-    fun normalConversationIsStillGeneratedByInjectedLanguageComponent() {
+    fun normalConversationIsStillGeneratedByInjectedResponseEngine() {
         var observedPrompt: String? = null
         val engine = object : LocalResponseEngine {
-            override val backendLabel = "fake-language-engine"
-            override val externalModelConfigured = true
+            override val backendLabel = "fake-response-engine"
+            override val  = true
             override fun respond(
                 prompt: String,
                 recentHistory: List<LocalConversationMessage>,
@@ -253,16 +253,16 @@ class LocalConversationRuntimeTest {
 
         assertEquals("Объясни, как работает JARVIS Core", observedPrompt)
         assertEquals("language-generated reply", messages.last().text)
-        assertTrue(coordinator.status().externalModelConfigured)
+        assertTrue(coordinator.status().)
         assertTrue(!coordinator.status().ans100IntegratedIntoConversation)
     }
 
     @Test
-    fun androidCoreOwnsUnderstandingAndPassesItBeforeLanguageGeneration() {
+    fun androidCoreOwnsUnderstandingAndPassesItBeforeResponseGeneration() {
         var observedUnderstanding: LocalUnderstanding? = null
         val engine = object : LocalResponseEngine {
-            override val backendLabel = "fake-language-engine"
-            override val externalModelConfigured = true
+            override val backendLabel = "fake-response-engine"
+            override val  = true
 
             override fun respond(
                 prompt: String,
@@ -304,7 +304,7 @@ class LocalConversationRuntimeTest {
         )
         var seenUnderstanding: LocalUnderstanding? = null
         val engine = object : LocalResponseEngine {
-            override val backendLabel = "fake-language-engine"
+            override val backendLabel = "fake-response-engine"
             override fun respond(
                 prompt: String,
                 recentHistory: List<LocalConversationMessage>,
@@ -340,8 +340,8 @@ class LocalConversationRuntimeTest {
         val messages = coordinator.send("Найди ошибку в коде")
 
         assertTrue(messages.last().text.contains("не располагаю достаточными сведениями"))
-        assertTrue(messages.last().text.contains("Языковая модель для этого ответа не использовалась"))
-        assertTrue(!coordinator.status().externalModelConfigured)
+        assertTrue(messages.last().text.contains("Нейронный декодер пока не обучен"))
+        assertTrue(!coordinator.status().)
         assertTrue(coordinator.status().understandingIntegratedIntoConversation)
         assertEquals("action_request", coordinator.status().lastUnderstandingIntent)
     }
@@ -376,8 +376,8 @@ class LocalConversationRuntimeTest {
         var seenMemories: List<LocalWorkspaceMemory> = emptyList()
         var seenSignal: ConversationSignalContext? = null
         val engine = object : LocalResponseEngine {
-            override val backendLabel = "fake-language-engine"
-            override val externalModelConfigured = true
+            override val backendLabel = "fake-response-engine"
+            override val  = true
             override fun respond(
                 prompt: String,
                 recentHistory: List<LocalConversationMessage>,
@@ -448,7 +448,7 @@ class LocalConversationRuntimeTest {
         assertTrue(coordinator.status().longTermMemoryIntegrated)
         assertEquals(1, coordinator.status().longTermMemoryRecordCount)
         assertEquals(0, coordinator.status().memoriesRetrievedLastTurn)
-        assertTrue(!coordinator.status().externalModelConfigured)
+        assertTrue(!coordinator.status().)
     }
 
     @Test
