@@ -480,7 +480,7 @@ class JarvisCore:
                 "state": "bounded_heuristic_pre_generation_analysis",
                 "integrated_into_chat": True,
                 "semantic_model": False,
-                "language_generation_owner": "configured_language_engine",
+                "response_generation_owner": "configured_response_engine",
             },
             "reasoning_engine": {
                 "state": "structured_planning_available",
@@ -509,9 +509,9 @@ class JarvisCore:
         reasoning_request: Mapping[str, object] | None = None,
         external_context: Mapping[str, object] | None = None,
     ) -> tuple[str, dict[str, object]]:
-        engine = self._language_engine
+        engine = self._response_engine
         if engine is None:
-            raise RuntimeError("JARVIS Core has no configured language engine")
+            raise RuntimeError("JARVIS Core has no configured response engine")
         understanding_context = analyze_text(prompt, history)
         recalled = self.retrieve_memories(prompt, memories)
         natural_language_plan = understanding_context.get("reasoning_plan", {})
