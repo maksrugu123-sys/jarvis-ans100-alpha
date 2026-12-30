@@ -141,10 +141,18 @@ New component: `ANS100TransferredRepresentationIndex`.
 - It enforces its configured target domain, exact V1 feature-space ID, 64 dimensions, finite bounded values and a minimum quality of 0.75.
 - It stores a bounded set of immutable vectors, rejects duplicate representation IDs and evicts the oldest entry at capacity.
 - A target task can query nearest transferred vectors using cosine similarity. The score is a lexical-feature similarity only; it is not semantic confidence, truth or proof that transfer improves a task.
-- This establishes a concrete target-side consumer and retrieval API. It is currently an in-memory component and is not yet wired into the live Android conversation/decision path, persisted across app restarts, or used to change decoder/neuron weights. No autonomous cross-task transfer is claimed.
+- This establishes a concrete target-side consumer and retrieval API. The Android ViewModel shares one DECISION index between the correction coordinator and response generator. Only successfully applied explicit language corrections are encoded and offered through the provenance/space gate. On later question/explanation turns, the generator encodes the new prompt, retrieves up to two close examples and labels them as prior corrections rather than facts. The index is currently in-memory only, so it is cleared when the app process restarts; it does not change decoder/neuron weights. No autonomous cross-task transfer is claimed.
 
 ### C8 tests authored
 
-`ANS100TransferredRepresentationIndexTest` verifies that an approved candidate is stored and retrieved by the target index, that duplicates and incompatible target/space values are rejected, that nearest-match ordering works, and that capacity eviction is bounded.
+`ANS100TransferredRepresentationIndexTest` verifies that an approved candidate is stored and retrieved by the target index, that duplicates and incompatible target/space values are rejected, that nearest-match ordering works, and that capacity eviction is bounded. `ANS100CrossTaskLiveDialogueIntegrationTest` verifies the live correction-to-index-to-response path and confirms that unapplied corrections are not transferred.
 
 **Test state:** AUTHORED, NOT RUN. No Gradle compile, JVM test suite, CI workflow or device run was performed for C7/C8.
+
+
+### Live dialogue integration details
+
+- `LocalConversationCoordinator.learnExplicitLanguageCorrection` and `correctLatestAnswer` first submit explicit feedback to the LANGUAGE learner. Only a result with `learningApplied=true` is considered for transfer.
+- The accepted source payload contains a bounded pair of original prompt and corrected continuation. The bridge validates provenance and the shared feature-space ID before the DECISION index accepts it.
+- `ANS100NeuralResponseGenerator` queries that index on each normal prompt. For question/explanation replies, retrieved correction examples are shown as examples only; they are not promoted to approved workspace facts, training labels or action instructions.
+- The transfer index is session-memory only at this stage. App restart clears it; persistence is a separate follow-up task.
