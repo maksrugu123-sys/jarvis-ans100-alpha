@@ -171,7 +171,7 @@ class JarvisCoreTests(unittest.TestCase):
         core = JarvisCore(self.engine, dialog_neuron_service=dialog_neurons)
         answer, trace = core.respond("Привет, JARVIS!", [])
 
-        self.assertIn("языковым модулем", answer)
+        self.assertEqual(answer, "Сформированный локальным ответчиком ответ.")
         self.assertEqual(dialog_neurons.seen_text, "Привет, JARVIS!")
         self.assertEqual(self.engine.dialog_neuron_context["predicted_label"], "greeting")
         self.assertEqual(self.engine.dialog_neuron_context["neuron_count"], 10_000)
