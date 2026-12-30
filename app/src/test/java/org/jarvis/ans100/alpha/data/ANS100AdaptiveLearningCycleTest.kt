@@ -125,3 +125,34 @@ class ANS100AdaptiveLearningCycleTest {
         assertEquals(2, calls)
     }
 }
+
+    @Test
+    fun persistedExperienceIdsPreventRelearningAfterCycleRecreation() {
+        val persistedIds = mutableListOf("exp-1")
+        var calls = 0
+        val learner = object : ANS100AdaptiveLearningCycle.Learner {
+            override val domain = ANS100AdaptiveLearningCycle.TaskDomain.LANGUAGE
+            override fun learn(experience: ANS100AdaptiveLearningCycle.Experience):
+                ANS100AdaptiveLearningCycle.LearningResult {
+                calls++
+                return ANS100AdaptiveLearningCycle.LearningResult(true, "updated")
+            }
+        }
+        val firstCycle = ANS100AdaptiveLearningCycle(
+            learners = listOf(learner),
+            initialRememberedExperienceIds = persistedIds,
+            onExperienceRemembered = { persistedIds += it },
+        )
+
+        assertTrue(firstCycle.observe(experience()).duplicate)
+        assertTrue(firstCycle.observe(experience(id = "exp-2")).learningApplied)
+        assertTrue("exp-2" in persistedIds)
+
+        val restoredCycle = ANS100AdaptiveLearningCycle(
+            learners = listOf(learner),
+            initialRememberedExperienceIds = persistedIds,
+        )
+        assertTrue(restoredCycle.observe(experience(id = "exp-2")).duplicate)
+        assertEquals(1, calls)
+    }
+
