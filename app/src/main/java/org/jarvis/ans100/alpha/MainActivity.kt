@@ -522,6 +522,15 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                             onAdd = viewModel::addLocalMemory,
                             onDelete = viewModel::deleteLocalMemory,
                             onPeerSync = viewModel::syncApprovedMemories,
+                            onExport = viewModel::exportLocalMemorySnapshot,
+                            onImport = {
+                                localMemoryImportLauncher.launch(arrayOf(
+                                    "application/vnd.jarvis.workspace-memory+json",
+                                    "application/json",
+                                    "text/plain",
+                                    "*/*",
+                                ))
+                            },
                         )
                         LocalMemoryBackupsPanel(
                             state = ui.localMemory,
@@ -917,6 +926,8 @@ private fun LocalMemoryPanel(
     onAdd: (String, String) -> Unit,
     onDelete: (String) -> Unit,
     onPeerSync: (String, String) -> Unit,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
 ) {
     var peerHost by rememberSaveable { mutableStateOf("") }
     var peerFingerprint by rememberSaveable { mutableStateOf("") }
@@ -999,6 +1010,26 @@ private fun LocalMemoryPanel(
             ) {
                 Text(if (state.isBusy) "Сохраняем…" else "Сохранить на устройстве")
             }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onExport,
+                    modifier = Modifier.weight(1f),
+                    enabled = state.isLoaded && !state.isBusy && !peerSync.isBusy,
+                ) { Text("Выгрузить .jmem") }
+                OutlinedButton(
+                    onClick = onImport,
+                    modifier = Modifier.weight(1f),
+                    enabled = state.isLoaded && !state.isBusy && !peerSync.isBusy,
+                ) { Text("Загрузить файл") }
+            }
+            Text(
+                "Экспорт создаёт переносимую копию в Downloads/JARVIS. Импорт сначала проверяет файл и показывает подтверждение; текущая память не меняется до подтверждения.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             state.error?.let { message ->
                 Text(message, color = MaterialTheme.colorScheme.error)
             }
