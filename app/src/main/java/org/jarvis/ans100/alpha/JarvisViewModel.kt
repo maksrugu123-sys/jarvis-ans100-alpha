@@ -1173,6 +1173,31 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** Create a portable .jmem snapshot in the app's Downloads/JARVIS folder. */
+    fun exportLocalMemorySnapshot() {
+        val before = mutableState.value
+        if (!before.localMemory.isLoaded || before.localMemory.isBusy) return
+        mutableState.value = before.copy(
+            localMemory = before.localMemory.copy(isBusy = true, error = null),
+        )
+        conversationExecutor.execute {
+            val result = runCatching { phoneMemoryStorage.exportSnapshot() }
+            mainHandler.post {
+                val current = mutableState.value
+                mutableState.value = current.copy(
+                    localMemory = current.localMemory.copy(
+                        isBusy = false,
+                        error = result.fold(
+                            { "Экспорт памяти сохранён: $it" },
+                            { "Экспорт не выполнен: ${it.message ?: "ошибка записи файла"}" },
+                        ),
+                    ),
+                )
+                if (result.isSuccess) refreshLocalMemoryBackups()
+            }
+        }
+    }
+
     fun refreshLocalMemoryBackups() {
         val before = mutableState.value
         if (before.localMemory.isLoadingBackups) return
