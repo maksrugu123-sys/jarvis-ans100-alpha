@@ -244,12 +244,6 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
             passphrase?.fill('\u0000')
         }
     }
-    val modelLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri: Uri? ->
-        if (uri != null) viewModel.importConversationModel(uri)
-    }
-
     val localMemoryImportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
@@ -873,8 +867,6 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                                     }
                                 },
                                 conversation = ui.conversation,
-                                gpuEnabled = ui.conversation.gpuEnabled,
-                                onGpuChange = viewModel::setGpuEnabled,
                                 ansNeuronComputeMode = ansNeuronComputeMode,
                                 onAnsNeuronComputeModeChange = { mode ->
                                     ansNeuronComputeMode = mode
@@ -889,10 +881,6 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                                         ansNeuronRamBudgetMb = mb
                                     }
                                 },
-                                onSelectModel = { modelLauncher.launch(arrayOf("*/*")) },
-                                onDownloadModel = viewModel::downloadConversationModel,
-                                onCancelDownload = viewModel::cancelConversationModelDownload,
-                                onRemoveModel = viewModel::removeConversationModel,
                                 storageReady = ui.storageReady, notice = ui.notice, runtime = ui.runtime,
                                 onConnect = viewModel::connectRuntime, onRefresh = viewModel::refreshRuntime,
                                 onCreateSession = viewModel::createRuntimeSession, onCreateTask = viewModel::createRuntimeTask,
@@ -900,7 +888,6 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                                 onRunMemorySearch = viewModel::runRuntimeMemorySearch, onPreviewReasoning = viewModel::previewRuntimeReasoning,
                                 onSaveAccessToken = viewModel::saveRuntimeAccessToken, onForgetAccessToken = viewModel::forgetRuntimeAccessToken,
                                 onCheckExtension = viewModel::checkTermuxExtension, onOpenTermux = viewModel::openTermux,
-                                benchmarkViewModel = viewModel,
                             )
                         }
                     }
@@ -3903,19 +3890,12 @@ private fun SettingsPanel(
     onGlowChange: (Boolean) -> Unit,
     backgroundEnabled: Boolean,
     onBackgroundChange: (Boolean) -> Unit,
-    conversation: LocalConversationUiState,
-    gpuEnabled: Boolean,
-    onGpuChange: (Boolean) -> Unit,
     ansNeuronComputeMode: org.jarvis.ans100.alpha.data.AndroidNeuronComputeMode,
     onAnsNeuronComputeModeChange: (org.jarvis.ans100.alpha.data.AndroidNeuronComputeMode) -> Unit,
     ansNeuronRamBudgetMb: Int,
     ansNeuronRamBudgetMaxMb: Int,
     ansNeuronRamDeviceSummary: String,
     onAnsNeuronRamBudgetChange: (Int) -> Unit,
-    onSelectModel: () -> Unit,
-    onDownloadModel: () -> Unit,
-    onCancelDownload: () -> Unit,
-    onRemoveModel: () -> Unit,
     storageReady: Boolean,
     notice: String?,
     runtime: RuntimeBridgeUiState,
@@ -3931,10 +3911,9 @@ private fun SettingsPanel(
     onForgetAccessToken: () -> Unit,
     onCheckExtension: () -> Unit,
     onOpenTermux: () -> Unit,
-    benchmarkViewModel: JarvisViewModel,
 ) {
-    val categories = listOf("appearance" to "Внешний вид", "model" to "Языковая модель",
-        "speed" to "Скорость", "neural" to "ANS-100", "system" to "Система", "about" to "О приложении")
+    val categories = listOf("appearance" to "Внешний вид", "speed" to "Скорость",
+        "neural" to "ANS-100", "system" to "Система", "about" to "О приложении")
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -4041,52 +4020,6 @@ private fun SettingsPanel(
                             shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                             Text("Предпросмотр подсветки JARVIS", modifier = Modifier.padding(18.dp),
                                 color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-            "model" -> {
-                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        SectionHeading("Локальная языковая модель", "Qwen3 · LiteRT-LM · CPU / GPU")
-                        Text(conversation.modelStatus, style = MaterialTheme.typography.bodyMedium)
-                        Text(conversation.backendLabel, style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Использовать GPU", fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    "Экспериментально. При несовместимости JARVIS автоматически вернётся на CPU.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Checkbox(
-                                checked = gpuEnabled,
-                                onCheckedChange = onGpuChange,
-                                enabled = !conversation.isBusy,
-                            )
-                        }
-                        if (!conversation.modelInstalled) {
-                            Button(onClick = onDownloadModel, enabled = !conversation.isBusy, modifier = Modifier.fillMaxWidth()) {
-                                Text(if (conversation.modelDownloadStatus != null) "Продолжить загрузку" else "Скачать модель · около 331 МиБ")
-                            }
-                        }
-                        if (conversation.modelDownloadProgress != null) {
-                            LinearProgressIndicator(progress = (conversation.modelDownloadProgress ?: 0f).coerceIn(0f, 1f),
-                                modifier = Modifier.fillMaxWidth())
-                            Text(conversation.modelDownloadStatus ?: "Загрузка…", style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = onCancelDownload, enabled = conversation.isBusy) { Text("Остановить загрузку") }
-                        } else conversation.modelDownloadStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = onSelectModel, enabled = !conversation.isBusy) { Text("Импортировать файл") }
-                            if (conversation.modelInstalled) TextButton(onClick = onRemoveModel, enabled = !conversation.isBusy) {
-                                Text("Удалить модель")
-                            }
                         }
                     }
                 }
@@ -4273,48 +4206,13 @@ private fun SettingsPanel(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        SectionHeading("Скорость ответа", "измерения на этом устройстве")
-                        if (conversation.lastTurnDurationMs <= 0L) {
-                            Text("Пока нет измерений. Отправь сообщение в чат, чтобы JARVIS записал время загрузки модели и генерации.")
-                        } else {
-                            Text("Последняя инициализация движка: ${conversation.modelInitializationMs} мс")
-                            Text("Генерация последнего ответа: ${conversation.responseGenerationMs} мс")
-                            if (conversation.timeToFirstTextMs > 0L) {
-                                Text("До первого фрагмента текста: ${conversation.timeToFirstTextMs} мс")
-                            }
-                            if (conversation.contextTokenCount > 0) {
-                                Text("Токенов в KV-кэше после ответа: ${conversation.contextTokenCount}")
-                            }
-                            if (conversation.estimatedInputTokens > 0) {
-                                Text("Оценка входного контекста: примерно ${conversation.estimatedInputTokens} / 1 056 токенов")
-                            }
-                            if (conversation.omittedHistoryMessages > 0) {
-                                Text("Сокращено старых сообщений истории: ${conversation.omittedHistoryMessages}")
-                            }
-                            if (conversation.includedMemoryItems > 0 || conversation.omittedMemoryItems > 0) {
-                                Text("Заметки JPVR в контексте: ${conversation.includedMemoryItems} добавлено, ${conversation.omittedMemoryItems} пропущено")
-                            }
-                            Text("Весь ход диалога: ${conversation.lastTurnDurationMs} мс")
-                            Text("Оценка количества слов: ${conversation.responseTokenEstimate}")
-                            if (conversation.responseGenerationMs > 0L) {
-                                val estimatedWordsPerSecond = conversation.responseTokenEstimate * 1000.0 /
-                                    conversation.responseGenerationMs.toDouble()
-                                Text("Темп вывода: ${String.format(java.util.Locale.ROOT, "%.1f", estimatedWordsPerSecond)} слов/с · приблизительно")
+                        SectionHeading("Скорость ответа", "измерение полного хода")
+                        Text(
+                            if (conversation.lastTurnDurationMs > 0L) {
+                                "Последний ход диалога: ${conversation.lastTurnDurationMs} мс"
                             } else {
-                                Text("Последний ответ не требовал отдельной генерации языковой моделью или метрика не была получена.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        Text(
-                            "Время инициализации измеряется отдельно от генерации. Первый запуск может быть дольше; следующий ответ обычно использует уже подготовленный движок, пока Android не выгрузит приложение.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            "KV-токены — фактический размер контекста в кэше LiteRT-LM после ответа. Оценка входного контекста — только консервативная оценка по длине текста, не результат токенизатора и не гарантия точного размера. Время до первого фрагмента измеряется по первому текстовому чанку, а не по внутреннему первому токену.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                "Пока нет измерений. Отправь сообщение, чтобы измерить полный цикл локального нейронного ответа."
+                            },
                         )
                     }
                 }
@@ -4399,7 +4297,7 @@ private fun SettingsPanel(
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1C2B)),
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionHeading("Core и передача Qwen", "предварительный анализ и структурированное решение")
+                        SectionHeading("Core и нейронный ответ", "предварительный анализ и локальная генерация")
                         conversation.understandingIntent?.let {
                             Text(
                                 "Предварительное намерение Core: $it · план: ${conversation.reasoningPlanSteps} шагов" +
@@ -4416,12 +4314,9 @@ private fun SettingsPanel(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            "Основной чат использует ANS-100 Neural Response и не вызывает Qwen. Экспериментальная модель остаётся отдельным инструментом сравнения, а не генератором ответов JARVIS.",
-                            style = MaterialTheme.typography.bodySmall,
                         )
                     }
                 }
-                ANS100BenchmarkPanel(viewModel = benchmarkViewModel, modelInstalled = conversation.modelInstalled)
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(22.dp),
@@ -4457,8 +4352,8 @@ private fun SettingsPanel(
                 Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("JARVIS ANS-100 Alpha", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("Офлайн-чат с отдельной языковой моделью, локальным Core, ограниченным ANS-100 runtime и локальной памятью.")
-                        Text("ANS-100 и диалоговый классификатор остаются экспериментальными компонентами. Они не заменяют языковую модель и пока не являются полноценным самостоятельным общим интеллектом.",
+                        Text("Офлайн-чат с локальным ANS-100 нейронным декодером, Core и локальной памятью.")
+                        Text("ANS-100 и диалоговый декодер остаются экспериментальными компонентами. Качество генерации зависит от обучения на проверенных парах вопрос–ответ.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -4467,242 +4362,6 @@ private fun SettingsPanel(
     }
 }
 
-
-@Composable
-private fun ANS100BenchmarkPanel(viewModel: JarvisViewModel, modelInstalled: Boolean) {
-    val context = LocalContext.current
-    // Keep benchmark inputs, progress and export hand-off in the ViewModel so tab
-    // navigation does not discard the active experiment's UI state.
-    var developmentRows by viewModel.benchmarkDevelopmentRowsState
-    var heldOutRows by viewModel.benchmarkHeldOutRowsState
-    var status by viewModel.benchmarkStatusState
-    var busy by viewModel.benchmarkBusyState
-    var pendingFiles by viewModel.benchmarkPendingFilesState
-    var pendingEncodingFiles by viewModel.benchmarkPendingEncodingFilesState
-
-    val structuredEncodingExportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/x-ndjson"),
-    ) { uri: Uri? ->
-        val files = pendingEncodingFiles
-        if (uri != null && files != null) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { it.write(files.structuredAns100Jsonl) }
-                    ?: error("Не удалось сохранить структурированный ANS-100.")
-            }.onSuccess { status = "Оба набора ANS-100 прогнозов сохранены." }
-                .onFailure { status = "Ошибка сохранения structured ANS-100: ${it.message}" }
-        } else status = "Сохранение structured ANS-100 отменено."
-        pendingEncodingFiles = null
-        viewModel.markBenchmarkRunning(false)
-    }
-    val lexicalEncodingExportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/x-ndjson"),
-    ) { uri: Uri? ->
-        val files = pendingEncodingFiles
-        if (uri != null && files != null) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { it.write(files.lexicalAns100Jsonl) }
-                    ?: error("Не удалось сохранить лексический ANS-100.")
-            }.onSuccess {
-                status = "Лексический ANS-100 сохранён. Теперь сохрани structured."
-                structuredEncodingExportLauncher.launch("ans100_structured_predictions.jsonl")
-            }.onFailure {
-                status = "Ошибка сохранения лексического ANS-100: ${it.message}"
-                pendingEncodingFiles = null
-                viewModel.markBenchmarkRunning(false)
-            }
-        } else {
-            status = "Сохранение лексического ANS-100 отменено."
-            pendingEncodingFiles = null
-            viewModel.markBenchmarkRunning(false)
-        }
-    }
-
-    val ansExportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/x-ndjson"),
-    ) { uri: Uri? ->
-        val files = pendingFiles
-        if (uri != null && files != null) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { it.write(files.ans100Jsonl) }
-                    ?: error("Не удалось открыть файл ANS-100 для записи.")
-            }.onSuccess { status = "Оба файла прогнозов сохранены." }
-                .onFailure { status = "Ошибка сохранения ANS-100: ${it.message}" }
-        } else status = "Сохранение ANS-100 отменено."
-        pendingFiles = null
-        viewModel.markBenchmarkRunning(false)
-    }
-    val transformerExportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/x-ndjson"),
-    ) { uri: Uri? ->
-        val files = pendingFiles
-        if (uri != null && files != null) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { it.write(files.transformerJsonl) }
-                    ?: error("Не удалось открыть файл Transformer для записи.")
-            }.onSuccess {
-                status = "Transformer сохранён. Выбери имя файла ANS-100."
-                ansExportLauncher.launch("ans100_predictions.jsonl")
-            }.onFailure {
-                status = "Ошибка сохранения Transformer: ${it.message}"
-                pendingFiles = null
-                viewModel.markBenchmarkRunning(false)
-            }
-        } else {
-            status = "Сохранение Transformer отменено."
-            pendingFiles = null
-            viewModel.markBenchmarkRunning(false)
-        }
-    }
-    val developmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) runCatching {
-            ANS100BenchmarkJsonl.readDevelopmentRows(context.contentResolver, uri)
-        }.onSuccess {
-            viewModel.saveBenchmarkDevelopmentRows(it)
-            status = "Обучающих примеров загружено: ${it.size}."
-        }.onFailure { status = "Ошибка обучающего JSONL: ${it.message}" }
-    }
-    val heldOutPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) runCatching {
-            ANS100BenchmarkJsonl.readHeldOutRows(context.contentResolver, uri)
-        }.onSuccess {
-            viewModel.saveBenchmarkHeldOutRows(it)
-            status = "Проверочных примеров загружено: ${it.size}."
-        }.onFailure { status = "Ошибка проверочного JSONL: ${it.message}" }
-    }
-
-    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            SectionHeading("Сравнение Transformer и ANS-100", "одинаковые входы · обучение только на development")
-            Text(
-                "Загрузи JSONL обучения и проверочных входов, созданные Python-адаптером. Основной эксперимент сравнивает Qwen3-0.6B INT4 со структурированным ANS-100: сеть обучается только на development, затем обе системы получают одинаковые held-out задания без ответов. Отдельный эксперимент ниже сравнивает лексический и структурированный способы подачи данных в ANS-100.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            OutlinedButton(onClick = { developmentPicker.launch(arrayOf("application/json", "application/x-ndjson", "text/plain", "*/*")) }, enabled = !busy) {
-                Text("Выбрать development JSONL (${developmentRows.size})")
-            }
-            OutlinedButton(onClick = { heldOutPicker.launch(arrayOf("application/json", "application/x-ndjson", "text/plain", "*/*")) }, enabled = !busy) {
-                Text("Выбрать held-out JSONL (${heldOutRows.size})")
-            }
-            Button(
-                onClick = {
-                    viewModel.markBenchmarkRunning(true)
-                    status = "Сброс изолированной памяти ANS-100…"
-                    viewModel.resetAns100StructuredBenchmark { reset ->
-                        reset.onFailure {
-                            viewModel.markBenchmarkRunning(false)
-                            status = "Не удалось сбросить структурированный ANS-100: ${it.message}"
-                        }.onSuccess {
-                            status = "Обучение структурированного ANS-100: 0 / ${developmentRows.size}"
-                            viewModel.trainAns100StructuredDevelopmentBatch(
-                                developmentRows,
-                                onProgress = { done, total, result ->
-                                    status = "Обучение ANS-100: $done / $total" +
-                                        (result.exceptionOrNull()?.message?.let { " · ошибка: $it" } ?: "") +
-                                        if (done < total && done % 8 == 0) " · пауза для снижения нагрузки 10 сек" else ""
-                                },
-                                onComplete = { trained ->
-                                    val failure = trained.firstOrNull { it.isFailure }?.exceptionOrNull()
-                                    if (failure != null) {
-                                        viewModel.markBenchmarkRunning(false)
-                                        status = "Обучение прервано: ${failure.message}"
-                                    } else {
-                                        status = "Проверка Qwen и структурированного ANS-100: 0 / ${heldOutRows.size}"
-                                        viewModel.runStructuredPairedBenchmarkBatch(
-                                            heldOutRows,
-                                            onProgress = { done, total, result ->
-                                                status = "Проверка обеих моделей: $done / $total · ${result.taskId}"
-                                            },
-                                            onComplete = { results ->
-                                                runCatching { ANS100BenchmarkJsonl.encodeStructuredPredictions(results, heldOutRows) }
-                                                    .onSuccess {
-                                                        pendingFiles = it
-                                                        val safetyStopped = results.any { row ->
-                                                            row.transformer.exceptionOrNull()?.message?.startsWith("BENCHMARK_SAFETY_STOP:") == true ||
-                                                                row.ans100Structured.exceptionOrNull()?.message?.startsWith("BENCHMARK_SAFETY_STOP:") == true
-                                                        }
-                                                        status = if (safetyStopped) {
-                                                            "Тест остановлен защитой устройства. Сохраняю выполненные результаты и отметки пропущенных задач…"
-                                                        } else {
-                                                            "Эксперимент завершён. Сохраняю прогнозы…"
-                                                        }
-                                                        transformerExportLauncher.launch("transformer_predictions.jsonl")
-                                                    }
-                                                    .onFailure {
-                                                        viewModel.markBenchmarkRunning(false)
-                                                        status = "Не удалось подготовить JSONL: ${it.message}"
-                                                    }
-                                            },
-                                        )
-                                    }
-                                },
-                            )
-                        }
-                    }
-                },
-                enabled = !busy && modelInstalled && developmentRows.isNotEmpty() && heldOutRows.isNotEmpty() &&
-                    !JarvisBackgroundService.isStructuredTrainingActive(context),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (busy) "Эксперимент выполняется…" else "Начать честное сравнение") }
-            OutlinedButton(
-                onClick = {
-                    runCatching { JarvisBackgroundService.startStructuredTraining(context) }
-                        .onSuccess { started ->
-                            status = if (started) {
-                                "Фоновое обучение ANS-100 запущено. Прогресс и состояние доступны в постоянном уведомлении JARVIS."
-                            } else {
-                                "Не удалось запустить обучение: проверь development JSONL или дождись завершения текущего фонового запуска."
-                            }
-                        }
-                        .onFailure { status = "Ошибка запуска фонового обучения: ${it.message}" }
-                },
-                enabled = !busy && developmentRows.isNotEmpty() &&
-                    !JarvisBackgroundService.isStructuredTrainingActive(context),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Обучить ANS-100 в фоне") }
-            Button(
-                onClick = {
-                    viewModel.markBenchmarkRunning(true)
-                    status = "Подготовка двух независимых ANS-100 экспериментов…"
-                    viewModel.runCompleteAns100EncodingComparison(
-                        developmentRows,
-                        heldOutRows,
-                        onProgress = { status = it },
-                        onComplete = { result ->
-                            result.onSuccess { comparisons ->
-                                runCatching { ANS100BenchmarkJsonl.encodeEncodingComparisons(comparisons) }
-                                    .onSuccess {
-                                        pendingEncodingFiles = it
-                                        status = "Сравнение завершено. Сохраняю лексические прогнозы…"
-                                        lexicalEncodingExportLauncher.launch("ans100_lexical_predictions.jsonl")
-                                    }
-                                    .onFailure {
-                                        viewModel.markBenchmarkRunning(false)
-                                        status = "Не удалось подготовить результаты: ${it.message}"
-                                    }
-                            }.onFailure {
-                                viewModel.markBenchmarkRunning(false)
-                                status = "Сравнение ANS-100 прервано: ${it.message}"
-                            }
-                        },
-                    )
-                },
-                enabled = !busy && developmentRows.isNotEmpty() && heldOutRows.isNotEmpty() &&
-                    !JarvisBackgroundService.isStructuredTrainingActive(context),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Сравнить два механизма ANS-100") }
-            if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (!modelInstalled) {
-                Text("Сначала установи Qwen3-0.6B INT4 в разделе «Языковая модель».", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-            }
-            Text(
-                "Пиковая память измеряется по PSS всего Android-процесса с интервалом 20 мс во время каждого инференса. В JSONL сохраняются baseline, peak и прирост PSS; это не точное выделение памяти одной модели. При ошибке модели значения памяти не выдумываются.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
 
 @Composable
 private fun AnsSequenceTrainingPanel(
