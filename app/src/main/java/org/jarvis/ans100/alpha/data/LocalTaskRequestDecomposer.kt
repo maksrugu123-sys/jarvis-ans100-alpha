@@ -83,7 +83,7 @@ class LocalTaskRequestDecomposer(
             Regex("""(?iu)\b(проверь|проверить|протестируй|протестировать|verify|check|test)\b""").containsMatchIn(value) -> LocalTaskOperation.VERIFY
             Regex("""(?iu)\b(исправь|исправить|почини|починить|fix|repair)\b""").containsMatchIn(value) -> LocalTaskOperation.FIX
             Regex("""(?iu)\b(сравни|сравнить|compare)\b""").containsMatchIn(value) -> LocalTaskOperation.COMPARE
-            Regex("""(?iu)\b(объясни|объяснить|расскажи|explain)\b""").containsMatchIn(value) -> LocalTaskOperation.EXPLAIN
+            Regex("""(?iu)\b(объясни|объяснить|расскажи|почему|зачем|как|explain|why|how)\b""").containsMatchIn(value) -> LocalTaskOperation.EXPLAIN
             Regex("""(?iu)\b(создай|создать|напиши|написать|составь|составить|create|write)\b""").containsMatchIn(value) -> LocalTaskOperation.CREATE
             Regex("""(?iu)\b(найди|найти|поищи|поискать|find|search)\b""").containsMatchIn(value) -> LocalTaskOperation.SEARCH
             Regex("""(?iu)\b(спланируй|спланировать|plan)\b""").containsMatchIn(value) -> LocalTaskOperation.PLAN
