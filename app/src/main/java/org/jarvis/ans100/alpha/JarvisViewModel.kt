@@ -80,6 +80,8 @@ import org.jarvis.ans100.alpha.data.ANS100BenchmarkTraceAdapter
 import org.jarvis.ans100.alpha.data.ANS100CanonicalReadoutContract
 import org.jarvis.ans100.alpha.data.ANS100CanonicalReadoutDecoder
 import org.jarvis.ans100.alpha.data.ANS100BenchmarkTraceStore
+import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkVerifier
+import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkRunner
 import java.util.UUID
 import java.util.Locale
 import org.json.JSONArray
@@ -1179,6 +1181,46 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         { "Не удалось применить исправление: ${it.message ?: "неизвестная ошибка"}" },
                     ),
                 ))
+            }
+        }
+    }
+
+    /** Runs the fixed controlled catalogue through the production response engine, without appending test turns to chat. */
+    fun runControlledBenchmarkAsync() {
+        val current = mutableState.value.sequenceTraining
+        if (current.busy || mutableState.value.conversation.isBusy) return
+        mutableState.value = mutableState.value.copy(
+            sequenceTraining = current.copy(
+                busy = true,
+                message = "JARVIS самостоятельно решает контрольные задачи…",
+            ),
+        )
+        sequenceTrainingExecutor.execute {
+            val result = runCatching {
+                val cases = ANS100ControlledBenchmarkRunner.defaultCases()
+                val verifier = ANS100ControlledBenchmarkVerifier(cases)
+                ANS100ControlledBenchmarkRunner(
+                    cases = cases,
+                    verifier = verifier,
+                    generate = { taskId, prompt ->
+                        conversationCoordinator.generateIsolatedForTask(taskId, prompt)
+                    },
+                    recordVerifiedOutcome = { outcome, independentVerifier ->
+                        conversationCoordinator.recordVerifiedTaskOutcome(outcome, independentVerifier)
+                    },
+                ).runAll()
+            }
+            mainHandler.post {
+                val previous = mutableState.value.sequenceTraining
+                mutableState.value = mutableState.value.copy(
+                    sequenceTraining = previous.copy(
+                        busy = false,
+                        message = result.fold(
+                            { it.toDisplayText() },
+                            { "Контрольный запуск не завершён: ${it.message ?: it.javaClass.simpleName}" },
+                        ),
+                    ),
+                )
             }
         }
     }
