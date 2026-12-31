@@ -39,6 +39,48 @@ class LocalTaskOrchestratorTest {
         )
     }
 
+
+    @Test
+    fun subtaskMemoryRetrievalInheritsOnlyApprovedActiveDependencyContext() {
+        val decomposition = LocalTaskRequestDecomposer().decompose(
+            "Найди ошибки, исправь их и проверь результат",
+        )
+        val searchMemory = LocalWorkspaceMemory(
+            id = "search-memory", content = "Подтверждённая заметка об ошибках",
+            category = "project", updatedAt = "2026-01-01", userApproved = true,
+        )
+        val fixMemory = LocalWorkspaceMemory(
+            id = "fix-memory", content = "Подтверждённый способ исправления",
+            category = "project", updatedAt = "2026-01-02", userApproved = true,
+        )
+        val rejectedMemory = LocalWorkspaceMemory(
+            id = "unapproved", content = "Неодобренная запись",
+            category = "project", updatedAt = "2026-01-03", userApproved = false,
+        )
+        val supersededMemory = LocalWorkspaceMemory(
+            id = "old", content = "Устаревшая запись",
+            category = "project", updatedAt = "2026-01-04", userApproved = true,
+            supersededById = "new",
+        )
+
+        val context = LocalTaskMemoryContextBuilder().build(decomposition) { query ->
+            when {
+                query.startsWith("Найди") -> listOf(searchMemory, rejectedMemory, supersededMemory)
+                query.startsWith("исправь") -> listOf(fixMemory)
+                else -> emptyList()
+            }
+        }
+
+        assertEquals(3, context.steps.size)
+        assertEquals(listOf("search-memory"), context.steps[0].memories.map { it.id })
+        assertEquals(listOf("request_step_1"), context.steps[1].dependencyIds)
+        assertEquals(listOf("Найди ошибки"), context.steps[1].dependencyObjectives)
+        assertEquals(listOf("search-memory", "fix-memory"), context.steps[1].memories.map { it.id })
+        assertEquals(listOf("search-memory", "fix-memory"), context.steps[2].memories.map { it.id })
+        assertFalse(context.toModelContext().contains("Неодобренная запись"))
+        assertTrue(context.toModelContext().contains("Результат предыдущих шагов ещё не вычислен"))
+    }
+
     @Test
     fun decomposesExecutesAndVerifiesMultiStepGoal() {
         val problem = LocalReasoningProblem(
