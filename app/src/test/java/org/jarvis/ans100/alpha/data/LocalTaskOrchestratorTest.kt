@@ -259,6 +259,8 @@ class LocalTaskOrchestratorTest {
         assertEquals(LocalTaskStepExecutionStatus.COMPLETED_VERIFIED, result.status)
         assertEquals(listOf(LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT, LocalTaskExecutorKind.LEXICAL_ANALYZER), result.selectedExecutors)
         assertEquals(1, result.retryCount)
+        assertEquals(false, result.executorOutcomes[LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT])
+        assertEquals(true, result.executorOutcomes[LocalTaskExecutorKind.LEXICAL_ANALYZER])
         assertTrue(result.verificationNote.contains("резервным способом"))
     }
 
