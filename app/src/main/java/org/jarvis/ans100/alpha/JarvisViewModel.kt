@@ -84,6 +84,7 @@ import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkVerifier
 import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkRunner
 import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkCaseFactory
 import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkCurriculum
+import org.jarvis.ans100.alpha.data.ANS100WeaknessAdaptiveCurriculum
 import org.jarvis.ans100.alpha.data.ANS100StructuredBenchmarkInputAdapter
 import java.util.UUID
 import java.security.MessageDigest
@@ -1221,7 +1222,21 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     "Сначала подготовь и сохрани локальный ANS-декодер; обучающий пакет не будет пропущен."
                 }
                 val batchSeed = curriculum.nextSeed
-                val trainingCases = ANS100ControlledBenchmarkCaseFactory.createTrainingCases(seed = batchSeed)
+                val weakStats = ANS100ControlledBenchmarkCaseFactory.Family.entries.associateWith { family ->
+                    controlledCurriculumPreferences.getInt("weak_verified_${family.name}", 0)
+                }
+                val weakMatches = ANS100ControlledBenchmarkCaseFactory.Family.entries.associateWith { family ->
+                    controlledCurriculumPreferences.getInt("weak_exact_${family.name}", 0)
+                }
+                val weaknessSnapshot = ANS100WeaknessAdaptiveCurriculum.restore(weakStats, weakMatches)
+                val weaknessPlan = ANS100WeaknessAdaptiveCurriculum.plan(weaknessSnapshot)
+                val trainingCases = weaknessPlan.casesPerFamily.flatMap { (family, count) ->
+                    ANS100ControlledBenchmarkCaseFactory.createTrainingCases(
+                        seed = batchSeed,
+                        casesPerFamily = count,
+                        families = setOf(family),
+                    )
+                }
                 val evaluationCases = ANS100ControlledBenchmarkRunner.defaultCases()
                 val verifier = ANS100ControlledBenchmarkVerifier(trainingCases + evaluationCases)
                 val trainingInputAdapter = ANS100StructuredBenchmarkInputAdapter()
@@ -1288,19 +1303,29 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     independentlyVerified = trainingReport.independentlyVerified,
                 )
                 if (advanced != null) {
-                    check(
-                        controlledCurriculumPreferences.edit()
-                            .putInt("next_seed", advanced.nextSeed)
-                            .putInt("completed_batches", advanced.completedBatches)
-                            .commit(),
-                    ) { "Не удалось сохранить позицию обучающей выборки; этот пакет будет повторён." }
+                    val updatedWeakness = ANS100WeaknessAdaptiveCurriculum.recordVerified(
+                        weaknessSnapshot,
+                        trainingReport.familyResults,
+                    )
+                    val editor = controlledCurriculumPreferences.edit()
+                        .putInt("next_seed", advanced.nextSeed)
+                        .putInt("completed_batches", advanced.completedBatches)
+                    updatedWeakness.stats.forEach { (family, stats) ->
+                        editor.putInt("weak_verified_${family.name}", stats.verified)
+                            .putInt("weak_exact_${family.name}", stats.exactMatches)
+                    }
+                    check(editor.commit()) {
+                        "Не удалось сохранить позицию и статистику слабых навыков; этот пакет будет повторён."
+                    }
                 }
                 val evaluationReport = runner.runAll("$runId-post")
                 val delta = evaluationReport.passedCount - baselineReport.passedCount
+                val weakLabel = weaknessPlan.targetedFamily?.name ?: "пока нет измеренной слабой стороны"
                 val cursorMessage = if (advanced != null) {
-                    "следующий seed=${advanced.nextSeed}, завершено пакетов=${advanced.completedBatches}.\n"
+                    "следующий seed=${advanced.nextSeed}, завершено пакетов=${advanced.completedBatches}; " +
+                        "приоритет этого пакета: $weakLabel.\n"
                 } else {
-                    "пакет не завершён полностью — seed сохранён для повтора.\n"
+                    "пакет не завершён полностью — seed и статистика слабых сторон не изменены.\n"
                 }
                 "Обучающий пакет seed=$batchSeed; $cursorMessage" +
                     "До обучения: ${baselineReport.passedCount}/${baselineReport.totalCount} точных совпадений.\n" +
