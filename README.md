@@ -667,3 +667,10 @@ JARVIS can propose alternative routes using only registered local executors, com
 ## C17.12 — Persisted strategy preferences and live routing
 
 Verified strategy preferences can now be restored from Android app-private storage and used to order already-registered executor candidates. Failed persistence rolls back the in-memory promotion; ANALYZE still retains its combined evidence paths. The current milestone does not autonomously launch paired experiments from ordinary user tasks, and independent verification is still required before promotion. Tests are authored but not run; Android build and device verification remain outstanding. Details: [C17 Task Orchestration](docs/JARVIS_C17_TASK_ORCHESTRATION.md).
+
+
+## C17.13 — Oracle-gated paired strategy trial harness
+
+A bounded experiment harness now runs a registered baseline and candidate on the exact same held-out task IDs and inputs, then asks an independent oracle to score each output. A pair counts only when both outputs receive a non-null oracle verdict. Unscorable outputs, execution errors, duplicate task IDs, oversized batches, and candidates outside the registered executor allowlist cannot contribute to promotion. The resulting paired evidence is passed to the existing promotion/rollback evaluator.
+
+This is a reusable safe trial primitive, not yet an automatic production experiment loop: a caller must supply genuine executor implementations and a trustworthy independent oracle for that task family. The existing structured benchmark oracle does not validate arbitrary local executor outputs, so it is not misused as a generic verifier. Tests are authored but not run; Android build and device verification remain outstanding. Details: [C17 Task Orchestration](docs/JARVIS_C17_TASK_ORCHESTRATION.md).
