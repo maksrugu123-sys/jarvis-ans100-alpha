@@ -18,12 +18,33 @@ object ANS100ControlledBenchmarkCaseFactory {
         casesPerFamily: Int = DEFAULT_CASES_PER_FAMILY,
         families: Set<Family> = Family.entries.toSet(),
     ): List<ANS100ControlledBenchmarkVerifier.BenchmarkCase> {
-        require(seed in 0..9_999) { "seed must be between 0 and 9999" }
+        require(seed in 0..9_999) { "training seed must be between 0 and 9999" }
         require(casesPerFamily in 1..MAX_CASES_PER_FAMILY) {
             "casesPerFamily must be between 1 and $MAX_CASES_PER_FAMILY"
         }
 
         require(families.isNotEmpty()) { "At least one benchmark family is required." }
+        return createCases(seed, casesPerFamily, families, "train")
+    }
+
+    /** Independent validation split: separate namespace and seed range, never used for training. */
+    fun createValidationCases(
+        seed: Int,
+        casesPerFamily: Int = 8,
+        families: Set<Family> = Family.entries.toSet(),
+    ): List<ANS100ControlledBenchmarkVerifier.BenchmarkCase> {
+        require(seed in 10_000..19_999) { "validation seed must be between 10000 and 19999" }
+        require(casesPerFamily in 1..MAX_CASES_PER_FAMILY)
+        require(families.isNotEmpty())
+        return createCases(seed, casesPerFamily, families, "validation")
+    }
+
+    private fun createCases(
+        seed: Int,
+        casesPerFamily: Int,
+        families: Set<Family>,
+        split: String,
+    ): List<ANS100ControlledBenchmarkVerifier.BenchmarkCase> {
         val cases = ArrayList<ANS100ControlledBenchmarkVerifier.BenchmarkCase>(casesPerFamily * families.size)
         repeat(casesPerFamily) { index ->
             val subject = entity(seed, index * 2)
@@ -31,22 +52,22 @@ object ANS100ControlledBenchmarkCaseFactory {
             val idSuffix = "s$seed-$index"
 
             if (Family.POSITIVE in families) cases += benchmarkCase(
-                "train-$GENERATOR_VERSION-positive-$idSuffix",
+                "$split-$GENERATOR_VERSION-positive-$idSuffix",
                 listOf("- $subject is connected to $target."),
                 "What is the evidence status of 'connected' from $subject to $target? Answer exactly YES, NO, or UNKNOWN.",
             )
             if (Family.NEGATIVE in families) cases += benchmarkCase(
-                "train-$GENERATOR_VERSION-negative-$idSuffix",
+                "$split-$GENERATOR_VERSION-negative-$idSuffix",
                 listOf("- $subject is explicitly not connected to $target."),
                 "What is the evidence status of 'connected' from $subject to $target? Answer exactly YES, NO, or UNKNOWN.",
             )
             if (Family.UNKNOWN in families) cases += benchmarkCase(
-                "train-$GENERATOR_VERSION-unknown-$idSuffix",
+                "$split-$GENERATOR_VERSION-unknown-$idSuffix",
                 emptyList(),
                 "What is the evidence status of 'connected' from $subject to $target? Answer exactly YES, NO, or UNKNOWN.",
             )
             if (Family.CONFLICT in families) cases += benchmarkCase(
-                "train-$GENERATOR_VERSION-conflict-$idSuffix",
+                "$split-$GENERATOR_VERSION-conflict-$idSuffix",
                 listOf(
                     "- $subject is connected to $target.",
                     "- $subject is explicitly not connected to $target.",
