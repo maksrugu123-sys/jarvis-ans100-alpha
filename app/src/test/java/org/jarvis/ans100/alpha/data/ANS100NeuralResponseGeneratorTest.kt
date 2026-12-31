@@ -18,7 +18,7 @@ class ANS100NeuralResponseGeneratorTest {
             null,
         )
 
-        assertTrue(reply.startsWith("Попробую ответить по существу"))
+        assertFalse(reply.startsWith("Попробую ответить по существу"))
         assertTrue(reply.contains("предварительный разбор"))
         assertFalse(reply.contains("нет достаточных сведений"))
         assertEquals("explanation", generator.lastTrace.strategy)
@@ -34,7 +34,7 @@ class ANS100NeuralResponseGeneratorTest {
             LocalUnderstandingPipeline().analyze(prompt), null,
         )
 
-        assertTrue(reply.startsWith("Попробую ответить по существу"))
+        assertFalse(reply.startsWith("Попробую ответить по существу"))
         assertTrue(reply.contains("Вероятнее всего"))
         assertFalse(reply.contains("нет достаточных сведений"))
     }
@@ -386,7 +386,7 @@ class ANS100NeuralResponseGeneratorTest {
             neural,
         )
 
-        assertTrue(reply.startsWith("Попробую ответить по существу"))
+        assertFalse(reply.startsWith("Попробую ответить по существу"))
         assertFalse(generator.lastTrace.usedNeuralReadout)
     }
 
@@ -479,6 +479,41 @@ class ANS100NeuralResponseGeneratorTest {
         assertTrue(reply.isNotBlank())
         assertTrue(generator.lastTrace.strategy == "learned_sequence_generation")
         assertTrue(generator.lastTrace.source == "trained_ans100_recurrent_decoder")
+    }
+
+    @Test
+    fun trainedAnsDecoderIsUsedForExplanationPrompts() {
+        val storage = object : ANS100SequenceModelStorage {
+            var value: String? = null
+            override fun readSnapshot(): String? = value
+            override fun writeSnapshot(snapshot: String): Boolean {
+                value = snapshot
+                return true
+            }
+            override fun clearSnapshot(): Boolean {
+                value = null
+                return true
+            }
+        }
+        val module = ANS100TrainableLanguageModule(storage)
+        module.trainPairs(
+            List(12) {
+                "объясни квантовую физику" to
+                    "квантовая физика изучает материю и энергию."
+            },
+            epochs = 80,
+        )
+        val generator = ANS100NeuralResponseGenerator(module)
+        val prompt = "объясни квантовую физику"
+
+        val reply = generator.respond(
+            prompt, emptyList(), emptyList(), null,
+            LocalUnderstandingPipeline().analyze(prompt),
+        )
+
+        assertTrue(reply.isNotBlank())
+        assertEquals("learned_sequence_generation", generator.lastTrace.strategy)
+        assertEquals("trained_ans100_recurrent_decoder", generator.lastTrace.source)
     }
 
     @Test
