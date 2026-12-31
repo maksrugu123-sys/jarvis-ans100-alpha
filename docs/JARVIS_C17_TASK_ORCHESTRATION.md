@@ -23,3 +23,18 @@ The report also exposes the selected action IDs as the bounded knowledge/action 
 ## Tests and verification
 
 LocalTaskOrchestratorTest covers a four-step dependency chain, explicit prerequisite links, refusal when no plan exists, and search-budget exhaustion. Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or physical-device result is claimed.
+
+
+## C17.1 — Request-driven candidate decomposition
+
+`LocalTaskRequestDecomposer` now reads the original bounded user message (up to 2,000 characters) and extracts candidate objectives from explicit sequential markers, semicolons, and coordinated action verbs. It classifies common Russian/English verbs into a small operation taxonomy (search, explain, compare, create, fix, verify, plan, summarize, analyze, calculate, unknown), preserves source offsets, links sequential subtasks, and caps the plan at six items by default.
+
+The resulting decomposition is attached to `LocalTaskRunReport.requestDecomposition` and included in the analysis context before answer generation. It is explicitly labelled as lexical analysis and not as completed work.
+
+### Limits
+
+- This is not a semantic task planner or a general natural-language parser.
+- Only recognized verb forms and connectors are split reliably; other wording can remain a single `UNKNOWN` objective.
+- Dependency links currently follow the order expressed in the request; they are not inferred from domain knowledge.
+- These candidate steps are not executed by C17.1. The existing symbolic planner still runs its separate bounded Core workflow.
+- No real-world facts, tool permissions, or task success are inferred from the extracted text.
