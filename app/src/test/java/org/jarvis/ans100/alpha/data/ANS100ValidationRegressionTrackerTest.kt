@@ -9,8 +9,8 @@ class ANS100ValidationRegressionTrackerTest {
     @Test fun validationSplitUsesDistinctIdsAndInputsFromTraining() {
         val training = ANS100ControlledBenchmarkCaseFactory.createTrainingCases(seed = 41)
         val validation = ANS100ControlledBenchmarkCaseFactory.createValidationCases(seed = 10_041)
-        assertEquals(32, training.size)
-        assertEquals(32, validation.size)
+        assertEquals(40, training.size)
+        assertEquals(40, validation.size)
         assertTrue(training.map { it.caseId }.toSet().intersect(validation.map { it.caseId }.toSet()).isEmpty())
         assertTrue(training.map { it.structuredInput }.toSet().intersect(validation.map { it.structuredInput }.toSet()).isEmpty())
         assertTrue(validation.all { it.caseId.startsWith("validation-v2-") })
