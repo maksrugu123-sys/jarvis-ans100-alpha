@@ -123,3 +123,20 @@ A new `LocalTaskAdaptivePlanner` converts the bounded lexical decomposition into
 - Recovery currently reports the safe remaining work graph; it does not autonomously invent a new operation or execute an external repair.
 - All plan nodes originate from the user's decomposed request. The planner does not invent trusted facts or grant tools access.
 - Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
+
+
+## C17.7 — Bounded parallel execution and result reconciliation
+
+`LocalTaskParallelBatchRunner` now executes each dependency-ready plan layer on a fixed worker pool (default maximum: two concurrent subtasks; configurable hard range: one to four). Results are joined and published in deterministic input order before the next dependency layer starts. The executor records the observed peak concurrency and includes both the configured budget and observed value in the model context.
+
+Workspace-memory retrieval is prepared before worker dispatch so the shared memory callback is not accessed concurrently. Only local subtask execution is parallelized. A step whose prerequisite did not pass local verification is blocked rather than dispatched. Exceptions are converted into failed step results and cannot become verified dependency evidence. The following layer receives only verified results from the completed prior layer. Existing bounded executor selection, output limits, explicit polarity-conflict checks, and recovery planning remain in force.
+
+A dedicated runner test uses a synchronization barrier to prove that two independent jobs overlap on separate workers, verifies stable result ordering, checks the concurrency cap, and covers an empty batch. An orchestration integration test checks that independent SEARCH/ANALYZE work forms one batch and VERIFY waits until both results are joined.
+
+### Limits
+
+- This is real bounded thread-level concurrency for the registered local executors, not parallel natural-language reasoning by independent neural models.
+- Memory retrieval remains sequential; neural telemetry is reused from the parent request and is not recomputed per subtask.
+- The configured worker cap is a coarse task-count budget, not CPU-time, memory, thermal, or battery-aware scheduling.
+- Result reconciliation still detects only explicit opposite binary markers; it does not detect general semantic contradictions or establish external truth.
+- Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
