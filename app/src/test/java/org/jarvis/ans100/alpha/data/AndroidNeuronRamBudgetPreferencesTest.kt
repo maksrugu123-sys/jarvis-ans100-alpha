@@ -11,7 +11,7 @@ class AndroidNeuronRamBudgetPreferencesTest {
         assertEquals(2_048, AndroidNeuronRamBudgetPreferences.hotSetCapacityFor(4))
         assertEquals(2_560, AndroidNeuronRamBudgetPreferences.hotSetCapacityFor(5))
         assertEquals(10_240, AndroidNeuronRamBudgetPreferences.hotSetCapacityFor(20))
-        assertEquals(250_000, AndroidNeuronRamBudgetPreferences.hotSetCapacityFor(2_048))
+        assertEquals(1_048_576, AndroidNeuronRamBudgetPreferences.hotSetCapacityFor(2_048))
     }
 
     @Test(expected = IllegalArgumentException::class)
