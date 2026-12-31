@@ -56,9 +56,12 @@ class ANS100TrainableSequenceDecoderTest {
 
         val knownPieces = decoder.generate("котом", maxNewTokens = 4)
         val familiar = decoder.generate("котик", maxNewTokens = 4)
+        val unseenRussianAndLatin = decoder.generate("экспериментировать qwerty 2027", maxNewTokens = 4)
 
         assertEquals(0, knownPieces.unknownPromptTokenCount)
         assertEquals(0, familiar.unknownPromptTokenCount)
+        assertEquals(0, unseenRussianAndLatin.unknownPromptTokenCount)
+        assertFalse(decoder.requiresOpenVocabularyUpgrade)
     }
 
     @Test
