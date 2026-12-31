@@ -324,7 +324,9 @@ data class LocalTaskMemoryContext(
             if (step.dependencyIds.isNotEmpty()) {
                 appendLine("   Зависимости: ${step.dependencyIds.joinToString(", ")}")
                 appendLine("   Предыдущие цели: ${step.dependencyObjectives.joinToString(" → ").take(240)}")
-                appendLine("   Результат предыдущих шагов ещё не вычислен; не выдумывай его.")
+                if (step.dependencyIds.any { it !in resultsById }) {
+                    appendLine("   Результат одной или нескольких зависимостей отсутствует; не выдумывай его.")
+                }
             }
             if (step.memories.isEmpty()) {
                 appendLine("   Подходящих подтверждённых записей памяти не найдено.")
@@ -383,7 +385,7 @@ class LocalTaskMemoryContextBuilder(
     }
 
     /**
-     * Executes only small local operations with deterministic, checkable outputs.
+     * Dispatches only to explicitly registered bounded local capabilities.
      * Unsupported operations remain explicit; they are never marked complete.
      */
     private fun executeSubtask(
@@ -446,7 +448,7 @@ class LocalTaskMemoryContextBuilder(
                 )
             }
             LocalTaskExecutorKind.LOCAL_CALCULATOR -> {
-                val expression = Regex("""[0-9().+*/\\-]{1,96}""")
+                val expression = Regex("""[-0-9().+*/]{1,96}""")
                     .findAll(subtask.objective)
                     .map { it.value.trim() }
                     .firstOrNull { candidate -> candidate.any { it in "+-*/" } }
