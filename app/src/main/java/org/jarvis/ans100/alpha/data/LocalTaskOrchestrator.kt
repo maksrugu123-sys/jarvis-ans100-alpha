@@ -328,7 +328,7 @@ data class LocalTaskMemoryContext(
         if (executorHealth.isNotEmpty()) {
             appendLine("Статистика исполнителей (локальные успехи/время, не оценка истинности):")
             executorHealth.forEach { health ->
-                appendLine("   ${health.executor}: успехи=${health.successes}/${health.attempts}; ошибок=${health.failures}; среднее время=${health.averageDurationMs}мс")
+                appendLine("   ${health.operation}/${health.executor}: успехи=${health.successes}/${health.attempts}; ошибок=${health.failures}; последние=${health.recentSuccessRate}; тренд=${health.trend}; среднее время=${health.averageDurationMs}мс")
             }
         }
         recoveryPlan?.let { plan ->
@@ -456,10 +456,11 @@ class LocalTaskMemoryContextBuilder(
                     val elapsedMs = (System.nanoTime() - startedAt).coerceAtLeast(0L) / 1_000_000L
                     result.selectedExecutors.distinct().forEach { executor ->
                         performanceTracker.record(
-                        executor,
-                        result.executorOutcomes[executor] ?: result.verified,
-                        elapsedMs,
-                    )
+                            operation = result.operation,
+                            executor = executor,
+                            succeeded = result.executorOutcomes[executor] ?: result.verified,
+                            durationMs = elapsedMs,
+                        )
                     }
                     result to elapsedMs
                 }
@@ -513,7 +514,7 @@ class LocalTaskMemoryContextBuilder(
         val candidates = if (subtask.operation == LocalTaskOperation.ANALYZE) {
             availableCandidates
         } else {
-            performanceTracker.rank(availableCandidates)
+            performanceTracker.rank(subtask.operation, availableCandidates)
         }
         val attempts = mutableListOf<LocalTaskStepExecutionResult>()
 
