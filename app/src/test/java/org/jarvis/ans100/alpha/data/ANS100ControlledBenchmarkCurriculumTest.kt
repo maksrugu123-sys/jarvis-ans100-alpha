@@ -5,23 +5,23 @@ import org.junit.Test
 
 class ANS100ControlledBenchmarkCurriculumTest {
     @Test fun firstDynamicSeedStartsAfterPreviouslyUsedDefaultSeed() {
-        assertEquals(38, ANS100ControlledBenchmarkCurriculum.Snapshot().nextSeed)
+        assertEquals(37, ANS100ControlledBenchmarkCurriculum.Snapshot().nextSeed)
     }
 
     @Test fun completeVerifiedBatchAdvancesExactlyOnce() {
         val next = ANS100ControlledBenchmarkCurriculum.complete(
-            ANS100ControlledBenchmarkCurriculum.Snapshot(), 38, 32, 32,
+            ANS100ControlledBenchmarkCurriculum.Snapshot(), 37, 32, 32,
         )
         assertNotNull(next)
-        assertEquals(39, next?.nextSeed)
+        assertEquals(38, next?.nextSeed)
         assertEquals(1, next?.completedBatches)
     }
 
     @Test fun partialOrMismatchedBatchDoesNotAdvance() {
         val current = ANS100ControlledBenchmarkCurriculum.Snapshot()
-        assertNull(ANS100ControlledBenchmarkCurriculum.complete(current, 38, 32, 31))
-        assertNull(ANS100ControlledBenchmarkCurriculum.complete(current, 39, 32, 32))
-        assertEquals(38, current.nextSeed)
+        assertNull(ANS100ControlledBenchmarkCurriculum.complete(current, 37, 32, 31))
+        assertNull(ANS100ControlledBenchmarkCurriculum.complete(current, 38, 32, 32))
+        assertEquals(37, current.nextSeed)
     }
 
     @Test fun finalSeedTransitionsToExhaustedState() {
