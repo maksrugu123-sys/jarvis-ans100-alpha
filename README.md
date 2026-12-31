@@ -627,3 +627,8 @@ Android Core now records per-step outputs and passes only locally verified prere
 ## C17.4 — Capability-based executor routing
 
 A bounded router now selects approved-memory search, available neural-signal context (or lexical fallback), a local arithmetic calculator, local summarization, and dependency verification. Each step records its selected executor. Unsupported actions remain blocked; no shell, browser, repository, or device action is invoked from natural-language text. Neural telemetry is reused from the parent request rather than rerunning the network per subtask. Tests are authored but not run; build and device behavior remain unverified. Details: [C17 Task Orchestration](docs/JARVIS_C17_TASK_ORCHESTRATION.md).
+
+ 
+## C17.5 — Multi-executor composition and recovery
+
+ANALYZE can combine the existing neural telemetry context with lexical analysis. If the neural pass reports budget exhaustion, the task runner retries with the lexical executor. Results record executor identities, retry count, and a conflict flag; explicit opposing binary labels are blocked from verified dependency handoff. This is a narrow first recovery mechanism, not general semantic contradiction detection. Tests are authored but not run; build/device verification remains outstanding. Details: [C17 Task Orchestration](docs/JARVIS_C17_TASK_ORCHESTRATION.md).
