@@ -8,7 +8,7 @@ package org.jarvis.ans100.alpha.data
  * no user-provided text can redefine the benchmark oracle.
  */
 object ANS100ControlledBenchmarkCaseFactory {
-    const val GENERATOR_VERSION = "v2"
+    const val GENERATOR_VERSION = "v3"
     const val DEFAULT_SEED = 37
     const val DEFAULT_CASES_PER_FAMILY = 8
     const val MAX_CASES_PER_FAMILY = 16
