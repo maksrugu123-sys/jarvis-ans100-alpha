@@ -1,11 +1,10 @@
 package org.jarvis.ans100.alpha.data
 
 /**
- * Conservative, character-based context packing for the Android LiteRT-LM path.
+ * Conservative, character-based context packing for the local Android response engine.
  *
  * This is deliberately an estimate, not a tokenizer. The 2-characters-per-token
- * heuristic and fixed safety reserve reduce oversize prompts but cannot guarantee
- * the exact token count produced by Qwen's tokenizer or chat template.
+ * heuristic and fixed safety reserve reduce oversized prompts; this is not a tokenizer.
  */
 internal data class PromptContextBudget(
     val systemInstruction: String,
@@ -38,7 +37,6 @@ internal object PromptContextBudgeter {
         signalContext: ConversationSignalContext?,
         understandingContext: LocalUnderstanding?,
         dialogueNeuralAnalysis: DialogueNeuralAnalysis? = null,
-        ans100Handoff: ANS100QwenHandoff? = null,
     ): PromptContextBudget {
         val cleanPrompt = prompt.trim()
         val base = baseSystemInstruction.trim()
@@ -69,26 +67,6 @@ internal object PromptContextBudgeter {
                     "Сократи его примерно до $availablePromptChars символов или раздели на несколько сообщений. " +
                     "Это предварительная оценка, а не точный подсчёт токенов."
             )
-        }
-
-        val handoffText = ans100Handoff
-            ?.takeIf { it.turnId.isNotBlank() && it.promptContext.length <= ANS100QwenHandoff.MAX_CONTEXT_CHARS }
-            ?.let { handoff ->
-                val decisionStart = handoff.promptContext.lastIndexOf("ANS-100 DECISION ")
-                if (decisionStart >= 0) {
-                    "JARVIS HANDOFF ${ANS100QwenHandoff.SCHEMA_V1}\n" +
-                        "Исходное сообщение — текущий запрос пользователя выше.\n" +
-                        handoff.promptContext.substring(decisionStart)
-                } else {
-                    handoff.promptContext
-                }
-            }
-        if (handoffText != null) {
-            val section = "Структурированная передача ANS-100 для языковой реализации (контракт, не доказательство):\n$handoffText"
-            val candidateSections = sections + section
-            if (estimate(renderSystem(candidateSections), selectedHistory) <= INPUT_ESTIMATE_LIMIT) {
-                sections += section
-            }
         }
 
         // Keep complete newest exchanges. Once the newest pair does not fit, older
