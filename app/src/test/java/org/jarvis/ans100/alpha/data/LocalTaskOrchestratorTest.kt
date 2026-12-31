@@ -5,6 +5,21 @@ import org.junit.Test
 
 class LocalTaskOrchestratorTest {
     @Test
+    fun coreWorkflowIsOrchestratedBeforeResponseGeneration() {
+        val parsed = LocalUnderstandingPipeline().analyze(
+            "Почему нейрон использует адаптивный порог?",
+            emptyList(),
+        )
+
+        val report = LocalTaskOrchestrator().runFor(parsed)
+
+        assertEquals(LocalTaskRunStatus.SOLVED, report.taskStatus)
+        assertTrue(report.verificationPassed)
+        assertTrue(report.selectedKnowledgeActionIds.contains("preserve_constraints"))
+        assertTrue(report.selectedKnowledgeActionIds.contains("prepare_response"))
+    }
+
+    @Test
     fun decomposesExecutesAndVerifiesMultiStepGoal() {
         val problem = LocalReasoningProblem(
             initialFacts = setOf("request_received", "source_available"),
