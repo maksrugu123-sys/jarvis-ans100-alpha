@@ -299,6 +299,7 @@ data class LocalTaskStepExecutionResult(
     val selectedExecutors: List<LocalTaskExecutorKind> = listOf(selectedExecutor),
     val retryCount: Int = 0,
     val conflictDetected: Boolean = false,
+    val executorOutcomes: Map<LocalTaskExecutorKind, Boolean> = emptyMap(),
 ) {
     val verified: Boolean get() = status == LocalTaskStepExecutionStatus.COMPLETED_VERIFIED && !conflictDetected
 }
@@ -454,7 +455,11 @@ class LocalTaskMemoryContextBuilder(
                     }
                     val elapsedMs = (System.nanoTime() - startedAt).coerceAtLeast(0L) / 1_000_000L
                     result.selectedExecutors.distinct().forEach { executor ->
-                        performanceTracker.record(executor, result.verified, elapsedMs)
+                        performanceTracker.record(
+                        executor,
+                        result.executorOutcomes[executor] ?: result.verified,
+                        elapsedMs,
+                    )
                     }
                     result to elapsedMs
                 }
@@ -630,6 +635,7 @@ class LocalTaskMemoryContextBuilder(
             return last.copy(
                 selectedExecutors = attempts.map { it.selectedExecutor }.ifEmpty { listOf(last.selectedExecutor) },
                 retryCount = (attempts.size - 1).coerceAtLeast(0),
+                executorOutcomes = attempts.associate { it.selectedExecutor to it.verified },
             )
         }
 
@@ -650,6 +656,7 @@ class LocalTaskMemoryContextBuilder(
             selectedExecutors = attempts.map { it.selectedExecutor }.distinct(),
             retryCount = (attempts.size - successful.size).coerceAtLeast(0),
             conflictDetected = conflict,
+            executorOutcomes = attempts.associate { it.selectedExecutor to it.verified },
         )
     }
 }
