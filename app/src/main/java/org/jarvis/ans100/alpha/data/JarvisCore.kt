@@ -504,6 +504,44 @@ class JarvisCore(
 
     fun history(): List<LocalConversationMessage> = repository.load()
 
+    /**
+     * Runs the real response engine with an empty conversation context and does not
+     * append the benchmark exchange to the user's chat history or semantic memory.
+     */
+    @Synchronized
+    fun generateIsolatedForTask(taskId: String, prompt: String): TaskScopedGeneration {
+        require(taskId.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")))
+        val clean = prompt.trim()
+        require(clean.isNotEmpty() && clean.length <= LocalConversationRepository.MAX_MESSAGE_CHARS)
+        require(clean.none { it == '\u0000' })
+        val parsed = LocalUnderstandingPipeline().analyze(
+            clean,
+            emptyList(),
+            LocalSemanticDialogueMemory(),
+        )
+        val understanding = parsed.copy(reasoningResult = LocalReasoningEngine().planFor(parsed))
+        lastUnderstanding = understanding
+        lastSignalContext = null
+        lastDialogueNeuralAnalysis = null
+        lastRetrievedMemoryCount = 0
+        val answer = responseEngine.respond(
+            clean,
+            emptyList(),
+            emptyList(),
+            null,
+            understanding,
+            null,
+        )
+        if (answer.isBlank() || answer.length > LocalConversationRepository.MAX_MESSAGE_CHARS ||
+            answer.any { it == '\u0000' }
+        ) {
+            throw LocalConversationException("Компонент ответа вернул некорректный результат контрольной задачи.")
+        }
+        val used = responseEngine.lastUsedTransferRepresentationIds()
+            .distinct().take(ANS100TransferApplicabilityEvaluator.MAX_ATTRIBUTED_REPRESENTATIONS)
+        return TaskScopedGeneration(taskId, clean, answer, used, attributionBound = false)
+    }
+
     @Synchronized
     fun sendForTask(
         taskId: String,
@@ -727,6 +765,16 @@ class LocalConversationCoordinator(
         signalContext: ConversationSignalContext? = null,
         dialogueNeuralAnalysis: DialogueNeuralAnalysis? = null,
     ): List<LocalConversationMessage> = core.send(prompt, signalContext, dialogueNeuralAnalysis)
+    /** Runs an isolated benchmark prompt through the same response engine without changing chat history. */
+    @Synchronized
+    fun generateIsolatedForTask(taskId: String, prompt: String): TaskScopedGeneration {
+        val captured = core.generateIsolatedForTask(taskId, prompt)
+        val bound = if (captured.usedTransferRepresentationIds.isEmpty()) false else {
+            transferOutcomeAttribution?.bindResponse(taskId, captured.usedTransferRepresentationIds) == true
+        }
+        return captured.copy(attributionBound = bound)
+    }
+
     /** Generates one task-scoped reply and binds only the examples present in its exact trace. */
     @Synchronized
     fun sendForTask(
