@@ -89,6 +89,28 @@ Question: What is the evidence status of 'connected' from atlas to boreal? Answe
         assertEquals(1, heldOutReport.passedCount)
     }
 
+    @Test fun trainingReportCountsOnlyIndependentlyVerifiedFamilyOutcomes() {
+        val positive = case()
+        val negative = positive.copy(caseId = "train-v2-negative-s4-0",
+            structuredInput = positive.structuredInput.replace("is connected to", "is explicitly not connected to"))
+        val verifier = ANS100ControlledBenchmarkVerifier(listOf(positive, negative))
+        var index = 0
+        val runner = ANS100ControlledBenchmarkRunner(
+            cases = listOf(positive),
+            verifier = verifier,
+            generate = { taskId, prompt ->
+                index++
+                TaskScopedGeneration(taskId, prompt, if (index == 1) "YES" else "NO", emptyList(), false)
+            },
+            recordVerifiedOutcome = { _, _ -> false },
+            trainingCases = listOf(positive, negative),
+        )
+        val report = runner.runTrainingBatch("family-report")
+        assertEquals(2, report.independentlyVerified)
+        assertEquals(1, report.familyResults.getValue("POSITIVE").exactMatches)
+        assertEquals(1, report.familyResults.getValue("NEGATIVE").exactMatches)
+    }
+
     @Test fun invalidTaskCorrelationCannotEnterLanguageTraining() {
         val training = case()
         val verifier = ANS100ControlledBenchmarkVerifier(listOf(training))
