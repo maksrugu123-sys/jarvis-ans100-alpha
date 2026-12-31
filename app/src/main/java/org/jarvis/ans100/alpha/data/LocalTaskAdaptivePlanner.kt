@@ -30,6 +30,22 @@ class LocalTaskAdaptivePlanner(
     fun createPlan(decomposition: LocalTaskDecomposition): LocalTaskExecutionPlan {
         val steps = decomposition.subtasks.take(maxSteps)
         val ids = steps.map { it.id }.toSet()
+        val declaredGraph = steps.associate { it.id to it.dependencyIds }
+        val declaredOrder = topologicalOrder(steps, declaredGraph)
+        if (declaredOrder.size != steps.size || steps.any { step ->
+                step.dependencyIds.any { it !in ids || it == step.id }
+            }
+        ) {
+            val invalidGraph = steps.associate { it.id to it.dependencyIds }
+            return LocalTaskExecutionPlan(
+                revision = 1,
+                orderedSubtasks = emptyList(),
+                dependencyGraph = invalidGraph,
+                parallelGroups = emptyList(),
+                blockedSubtaskIds = steps.map { it.id },
+                explanation = "План отклонён: исходные зависимости содержат цикл, самоссылку или неизвестный шаг.",
+            )
+        }
         val graph = LinkedHashMap<String, List<String>>()
         val prior = mutableListOf<LocalRequestSubtask>()
 
@@ -44,7 +60,7 @@ class LocalTaskAdaptivePlanner(
         val ordered = topologicalOrder(steps, graph)
         val blocked = if (ordered.size == steps.size) emptyList()
             else steps.map { it.id } - ordered.map { it.id }.toSet()
-        val groups = buildParallelGroups(steps, graph, ordered)
+        val groups = buildParallelGroups(steps, graph)
         return LocalTaskExecutionPlan(
             revision = 1,
             orderedSubtasks = ordered,
@@ -113,7 +129,6 @@ class LocalTaskAdaptivePlanner(
     private fun buildParallelGroups(
         original: List<LocalRequestSubtask>,
         graph: Map<String, List<String>>,
-        ordered: List<LocalRequestSubtask>,
     ): List<List<String>> {
         if (ordered.isEmpty()) return emptyList()
         val completed = mutableSetOf<String>()
