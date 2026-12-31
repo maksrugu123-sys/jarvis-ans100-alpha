@@ -117,10 +117,14 @@ Question: What is the evidence status of 'connected' from atlas to boreal? Answe
 
     @Test fun invalidTaskCorrelationCannotEnterLanguageTraining() {
         val training = case()
-        val verifier = ANS100ControlledBenchmarkVerifier(listOf(training))
+        val evaluation = training.copy(
+            caseId = "held-out-correlation",
+            structuredInput = training.structuredInput.replace("atlas", "orion").replace("boreal", "pavo"),
+        )
+        val verifier = ANS100ControlledBenchmarkVerifier(listOf(training, evaluation))
         var learnCalls = 0
         val runner = ANS100ControlledBenchmarkRunner(
-            cases = listOf(training),
+            cases = listOf(evaluation),
             verifier = verifier,
             generate = { _, prompt ->
                 TaskScopedGeneration("wrong-task-id", prompt, "YES", emptyList(), false)
