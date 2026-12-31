@@ -184,7 +184,7 @@ class ANS100ControlledBenchmarkRunner(
                     reward = reward,
                     observedAnswer = canonical ?: generated.answer,
                 )
-                val feedback = recordTransferFeedback &&
+                val feedback = canonical != null && recordTransferFeedback &&
                     generated.attributionBound &&
                     generated.usedTransferRepresentationIds.isNotEmpty() &&
                     recordVerifiedOutcome(rawOutcome, verifier)
