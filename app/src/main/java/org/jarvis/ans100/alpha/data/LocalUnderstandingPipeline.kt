@@ -104,6 +104,7 @@ data class LocalUnderstanding(
     val reasoningResult: LocalReasoningResult? = null,
     val taskRunReport: LocalTaskRunReport? = null,
     val sourceText: String = "",
+    val taskMemoryContext: LocalTaskMemoryContext? = null,
 ) {
     fun toModelContext(): String = buildString {
         append("JARVIS CORE — ПРЕДВАРИТЕЛЬНЫЙ АНАЛИЗ (эвристический, не абсолютная истина):\n")
@@ -149,6 +150,7 @@ data class LocalUnderstanding(
         if (reasoningPlan.requiresClarification) {
             append("Требуется уточнение: ").append(reasoningPlan.clarificationQuestion).append('\n')
         }
+        taskMemoryContext?.let { context -> appendLine(); appendLine(context.toModelContext()) }
         reasoningResult?.let { result -> appendLine(); appendLine(result.toModelContext()) }
         taskRunReport?.let { report ->
             report.requestDecomposition?.let { decomposition ->
