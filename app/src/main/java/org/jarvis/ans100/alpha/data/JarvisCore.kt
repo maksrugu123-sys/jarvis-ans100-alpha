@@ -519,7 +519,11 @@ class JarvisCore(
             emptyList(),
             LocalSemanticDialogueMemory(),
         )
-        val understanding = parsed.copy(reasoningResult = LocalReasoningEngine().planFor(parsed))
+        val reasoningEngine = LocalReasoningEngine()
+        val understanding = parsed.copy(
+            reasoningResult = reasoningEngine.planFor(parsed),
+            taskRunReport = LocalTaskOrchestrator(reasoningEngine).runFor(parsed),
+        )
         lastUnderstanding = understanding
         lastSignalContext = null
         lastDialogueNeuralAnalysis = null
@@ -605,8 +609,10 @@ class JarvisCore(
             else -> {
                 // JARVIS Core analyses every normal message before any response engine is called.
                 val parsedUnderstanding = LocalUnderstandingPipeline().analyze(clean, context, persistedSemanticMemory)
+                val reasoningEngine = LocalReasoningEngine()
                 val understanding = parsedUnderstanding.copy(
-                    reasoningResult = LocalReasoningEngine().planFor(parsedUnderstanding),
+                    reasoningResult = reasoningEngine.planFor(parsedUnderstanding),
+                    taskRunReport = LocalTaskOrchestrator(reasoningEngine).runFor(parsedUnderstanding),
                 )
                 lastUnderstanding = understanding
                 lastSignalContext = signalContext
@@ -657,8 +663,10 @@ class JarvisCore(
         val context = repository.load().takeLast(MAX_CONTEXT_MESSAGES)
         val persistedSemanticMemory = semanticMemoryStorage?.read() ?: LocalSemanticDialogueMemory()
         val parsedUnderstanding = LocalUnderstandingPipeline().analyze(cleanPrompt, context, persistedSemanticMemory)
+        val reasoningEngine = LocalReasoningEngine()
         lastUnderstanding = parsedUnderstanding.copy(
-            reasoningResult = LocalReasoningEngine().planFor(parsedUnderstanding),
+            reasoningResult = reasoningEngine.planFor(parsedUnderstanding),
+            taskRunReport = LocalTaskOrchestrator(reasoningEngine).runFor(parsedUnderstanding),
         )
         lastSignalContext = signalContext
         lastDialogueNeuralAnalysis = null
