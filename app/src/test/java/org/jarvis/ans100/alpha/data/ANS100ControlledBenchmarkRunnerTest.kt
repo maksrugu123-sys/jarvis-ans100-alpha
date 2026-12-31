@@ -90,7 +90,7 @@ Question: What is the evidence status of 'connected' from atlas to boreal? Answe
     }
 
     @Test fun trainingReportCountsOnlyIndependentlyVerifiedFamilyOutcomes() {
-        val positive = case()
+        val positive = case().copy(caseId = "train-v2-positive-s4-0")
         val negative = positive.copy(caseId = "train-v2-negative-s4-0",
             structuredInput = positive.structuredInput.replace("is connected to", "is explicitly not connected to"))
         val verifier = ANS100ControlledBenchmarkVerifier(listOf(positive, negative))
