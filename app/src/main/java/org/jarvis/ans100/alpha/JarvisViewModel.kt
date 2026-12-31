@@ -83,6 +83,7 @@ import org.jarvis.ans100.alpha.data.ANS100BenchmarkTraceStore
 import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkVerifier
 import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkRunner
 import java.util.UUID
+import java.security.MessageDigest
 import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
@@ -1197,10 +1198,12 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         )
         sequenceTrainingExecutor.execute {
             val result = runCatching {
-                val cases = ANS100ControlledBenchmarkRunner.defaultCases()
-                val verifier = ANS100ControlledBenchmarkVerifier(cases)
-                ANS100ControlledBenchmarkRunner(
-                    cases = cases,
+                val trainingCases = ANS100ControlledBenchmarkRunner.defaultTrainingCases()
+                val evaluationCases = ANS100ControlledBenchmarkRunner.defaultCases()
+                val verifier = ANS100ControlledBenchmarkVerifier(trainingCases + evaluationCases)
+                val runId = UUID.randomUUID().toString()
+                val runner = ANS100ControlledBenchmarkRunner(
+                    cases = evaluationCases,
                     verifier = verifier,
                     generate = { taskId, prompt ->
                         conversationCoordinator.generateIsolatedForTask(taskId, prompt)
@@ -1208,7 +1211,34 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     recordVerifiedOutcome = { outcome, independentVerifier ->
                         conversationCoordinator.recordVerifiedTaskOutcome(outcome, independentVerifier)
                     },
-                ).runAll()
+                    trainingCases = trainingCases,
+                    learnVerifiedOutcome = { taskId, prompt, expected, observed, reward, evidenceRef ->
+                        val status = sequenceLanguageModule.status()
+                        if (!status.trained || status.storageError != null) {
+                            false
+                        } else {
+                            val digest = MessageDigest.getInstance("SHA-256")
+                                .digest(evidenceRef.toByteArray(Charsets.UTF_8))
+                                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                            val cycleResult = adaptiveLearningCycle.observe(
+                                ANS100AdaptiveLearningCycle.Experience(
+                                    id = "benchmark-learn-$digest",
+                                    domain = ANS100AdaptiveLearningCycle.TaskDomain.LANGUAGE,
+                                    input = prompt,
+                                    expectedOutcome = expected,
+                                    observedOutcome = observed.take(ANS100AdaptiveLearningCycle.MAX_TEXT_CHARS),
+                                    reward = reward,
+                                    source = ANS100AdaptiveLearningCycle.EvidenceSource.VERIFIED_EXTERNAL_OUTCOME,
+                                ),
+                            )
+                            cycleResult.learningApplied
+                        }
+                    },
+                )
+                val trainingReport = runner.runTrainingBatch(runId)
+                val evaluationReport = runner.runAll(runId)
+                trainingReport.toDisplayText() + "\\nОтложенная проверка (не использовалась для обучения):\\n" +
+                    evaluationReport.toDisplayText()
             }
             mainHandler.post {
                 val previous = mutableState.value.sequenceTraining
