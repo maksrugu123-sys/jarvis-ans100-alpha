@@ -85,6 +85,9 @@ import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkRunner
 import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkCaseFactory
 import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkCurriculum
 import org.jarvis.ans100.alpha.data.ANS100WeaknessAdaptiveCurriculum
+import org.jarvis.ans100.alpha.data.LocalTaskOperation
+import org.jarvis.ans100.alpha.data.LocalTaskExecutorKind
+import org.jarvis.ans100.alpha.data.LocalTaskStrategyLearning
 import org.jarvis.ans100.alpha.data.ANS100StructuredBenchmarkInputAdapter
 import java.util.UUID
 import java.security.MessageDigest
@@ -424,6 +427,36 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         "jarvis_controlled_curriculum_v1",
         Application.MODE_PRIVATE,
     )
+    // Only oracle-approved executor preferences are persisted; task text and outputs are not.
+    private val taskStrategyPreferences = appContext.getSharedPreferences(
+        "jarvis_task_strategy_v1",
+        Application.MODE_PRIVATE,
+    )
+
+    init {
+        val restored = runCatching {
+            val raw = taskStrategyPreferences.getString("promoted", "[]") ?: "[]"
+            val json = JSONArray(raw)
+            buildMap {
+                for (index in 0 until json.length().coerceAtMost(32)) {
+                    val item = json.getJSONObject(index)
+                    val operation = LocalTaskOperation.valueOf(item.getString("operation"))
+                    val executor = LocalTaskExecutorKind.valueOf(item.getString("executor"))
+                    if (executor != LocalTaskExecutorKind.UNSUPPORTED) put(operation, executor)
+                }
+            }
+        }.getOrElse { emptyMap() }
+        LocalTaskStrategyLearning.configureExperiment(restored) { promoted ->
+            val json = JSONArray().apply {
+                promoted.entries.sortedBy { it.key.name }.forEach { (operation, executor) ->
+                    put(JSONObject().put("operation", operation.name).put("executor", executor.name))
+                }
+            }
+            check(taskStrategyPreferences.edit().putString("promoted", json.toString()).commit()) {
+                "Не удалось сохранить подтверждённые предпочтения стратегий."
+            }
+        }
+    }
     private val transferApplicabilityEvaluator = ANS100TransferApplicabilityEvaluator(
         initialOutcomes = restoreTransferOutcomeRecords(),
         onChanged = { records ->
