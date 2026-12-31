@@ -140,3 +140,18 @@ A dedicated runner test uses a synchronization barrier to prove that two indepen
 - The configured worker cap is a coarse task-count budget, not CPU-time, memory, thermal, or battery-aware scheduling.
 - Result reconciliation still detects only explicit opposite binary markers; it does not detect general semantic contradictions or establish external truth.
 - Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
+
+
+## C17.8 — Executor quality telemetry and adaptive resource budget
+
+LocalTaskExecutorPerformanceTracker records a bounded process-local profile per registered executor: attempt count, locally verified completion count, failure count, and exponentially smoothed execution latency. The router can rank available fallback candidates using a weighted heuristic (80% observed local success rate, 20% latency score). ANALYZE deliberately keeps all available evidence paths and combines them rather than selecting only the fastest one.
+
+LocalTaskAdaptiveResourcePolicy starts with a conservative two-worker budget (or the configured maximum when lower), contracts immediately to one worker after a failed dependency-ready batch, then expands gradually after repeated fully successful batches. The configured maximum remains one to four. The context reports current budget and per-executor measurements. The tracker stores no task text, prompts, memory contents, or generated answers, and is recreated for each local context build.
+
+### Limits
+
+- Executor "success" means only that the registered local operation passed its existing local status checks. It is not a measure of factual accuracy or semantic answer quality.
+- The score is a routing heuristic, not a calibrated probability. With the current narrow executor catalogue most operations have only one candidate; historical ranking mainly prepares the fallback mechanism for future alternatives.
+- Performance history and adaptive budget are process-local and per task-context build; they are not persisted across app restarts or learned as neural weights.
+- Resource allocation is based on task outcomes and latency only; it does not inspect CPU load, RAM, battery, thermal state, or Android lifecycle pressure.
+- Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
