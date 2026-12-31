@@ -617,3 +617,8 @@ The PC console also reports the source-defined desktop ANS-100 V4 topology (10,0
 ## C17.2 — Dependency-aware task memory
 
 Android Core now retrieves approved active workspace memories separately for each request-derived subtask. Dependent steps inherit the selected memory context of their prerequisites, and their own matching memories are added before response generation. Unapproved and superseded records are excluded. This is bounded lexical retrieval, not semantic fact verification; dependency handoff carries context, not generated step results. Tests are authored but not run; Android build and device behavior remain unverified. Details: [C17 Task Orchestration](docs/JARVIS_C17_TASK_ORCHESTRATION.md).
+
+
+## C17.3 — Bounded subtask execution
+
+Android Core now records per-step outputs and passes only locally verified prerequisite results to dependent steps. The bounded dispatcher currently supports approved-memory SEARCH, lexical ANALYZE, context SUMMARIZE, and dependency-status VERIFY. Unsupported operations remain explicit and block dependent verification; no arbitrary shell, browser, repository, or device actions are executed. Local verification does not establish external truth. Tests are authored but not run; Android build and device behavior remain unverified. Details: [C17 Task Orchestration](docs/JARVIS_C17_TASK_ORCHESTRATION.md).
