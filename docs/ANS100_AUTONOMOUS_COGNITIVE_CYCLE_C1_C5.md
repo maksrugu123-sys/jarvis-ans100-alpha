@@ -243,7 +243,7 @@ The runner first measures a held-out baseline with transfer-feedback writes disa
 - Android stores only the next seed and completed-batch count in a dedicated app-private SharedPreferences namespace. This checkpoint is separate from user memory, transferred examples, adaptive experience IDs and model weights.
 - A batch advances only when every generated case was independently verified by the registered structured oracle. If generation or verification fails for any case, the cursor remains on the same seed; already-applied experiences are still protected by the adaptive cycle's persisted deduplication IDs, so a retry does not intentionally train them twice.
 - The checkpoint is written synchronously with `commit()`. If persistence fails, the run reports an error and the seed is not reported as advanced. When seed 9999 completes, the curriculum enters an explicit exhausted state instead of wrapping around and reusing old IDs.
-- The six held-out evaluation cases remain fixed and separate from every generated training batch. This is a finite curriculum of up to 9,962 additional batches, not unbounded learning; a future generator version is required after exhaustion.
+- The six held-out evaluation cases remain fixed and separate from every generated training batch. This is a finite curriculum of up to 9,963 generated batches, not unbounded learning; a future generator version is required after exhaustion.
 - Tests authored for successful advancement, retry on partial verification, wrong-seed rejection, exhaustion and malformed checkpoint recovery.
 
 **Test state:** AUTHORED, NOT RUN. No Gradle compile, JVM tests, Android build or device run has been performed for C13.
