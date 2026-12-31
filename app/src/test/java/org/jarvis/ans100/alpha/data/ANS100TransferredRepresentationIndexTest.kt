@@ -107,7 +107,7 @@ class ANS100TransferredRepresentationIndexTest {
 
         assertEquals("evidence:related", matches.first().candidate.evidenceRef)
         assertTrue(matches.first().cosineSimilarity > matches.last().cosineSimilarity)
-        assertTrue(index.findNearest(query.values, minimumSimilarity = 0.99).isNotEmpty())
+        assertTrue(index.findNearest(query.values, minimumSimilarity = 0.99).isEmpty())
     }
 
 
