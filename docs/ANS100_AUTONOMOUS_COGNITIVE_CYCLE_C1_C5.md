@@ -239,7 +239,7 @@ The runner first measures a held-out baseline with transfer-feedback writes disa
 
 ## C13 — persisted curriculum cursor for new training batches
 
-- Added `ANS100ControlledBenchmarkCurriculum`, a bounded deterministic cursor over seeds 38..9999. Seed 37 was the initial generated batch from C12, so the first persisted batch begins at 38 rather than replaying that catalogue.
+- Added `ANS100ControlledBenchmarkCurriculum`, a bounded deterministic cursor over seeds 38..9999. The cursor begins at seed 37. If that first C12 batch was already trained before this checkpoint existed, the adaptive cycle's persisted experience IDs deduplicate it; otherwise it is still available for its first training pass.
 - Android stores only the next seed and completed-batch count in a dedicated app-private SharedPreferences namespace. This checkpoint is separate from user memory, transferred examples, adaptive experience IDs and model weights.
 - A batch advances only when every generated case was independently verified by the registered structured oracle. If generation or verification fails for any case, the cursor remains on the same seed; already-applied experiences are still protected by the adaptive cycle's persisted deduplication IDs, so a retry does not intentionally train them twice.
 - The checkpoint is written synchronously with `commit()`. If persistence fails, the run reports an error and the seed is not reported as advanced. When seed 9999 completes, the curriculum enters an explicit exhausted state instead of wrapping around and reusing old IDs.
