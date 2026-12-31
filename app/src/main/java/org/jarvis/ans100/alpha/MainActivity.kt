@@ -385,19 +385,6 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                                     unselectedIconColor = Color(0xFF7595AE),
                                     unselectedTextColor = Color(0xFF7595AE),
                                 ),
-                                selected = selectedTab == 4,
-                                onClick = { selectedTab = 4 },
-                                icon = { Text("⌂") },
-                                label = { Text("Обзор") },
-                            )
-                            NavigationBarItem(
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = Color(0xFF62CFFF),
-                                    selectedTextColor = Color(0xFFBDEBFF),
-                                    indicatorColor = Color(0xFF12344D),
-                                    unselectedIconColor = Color(0xFF7595AE),
-                                    unselectedTextColor = Color(0xFF7595AE),
-                                ),
                                 selected = selectedTab == 0,
                                 onClick = { selectedTab = 0 },
                                 icon = { Text("◉") },
@@ -411,49 +398,10 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                                     unselectedIconColor = Color(0xFF7595AE),
                                     unselectedTextColor = Color(0xFF7595AE),
                                 ),
-                                selected = selectedTab == 1,
-                                onClick = { selectedTab = 1 },
-                                icon = { Text("▤") },
-                                label = { Text("Память") },
-                            )
-                            NavigationBarItem(
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = Color(0xFF62CFFF),
-                                    selectedTextColor = Color(0xFFBDEBFF),
-                                    indicatorColor = Color(0xFF12344D),
-                                    unselectedIconColor = Color(0xFF7595AE),
-                                    unselectedTextColor = Color(0xFF7595AE),
-                                ),
-                                selected = selectedTab == 2,
-                                onClick = { selectedTab = 2 },
-                                icon = { Text("☷") },
-                                label = { Text("Задачи") },
-                            )
-                            NavigationBarItem(
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = Color(0xFF62CFFF),
-                                    selectedTextColor = Color(0xFFBDEBFF),
-                                    indicatorColor = Color(0xFF12344D),
-                                    unselectedIconColor = Color(0xFF7595AE),
-                                    unselectedTextColor = Color(0xFF7595AE),
-                                ),
-                                selected = selectedTab == 5,
-                                onClick = { selectedTab = 5 },
-                                icon = { Text("◇") },
-                                label = { Text("Гипотезы") },
-                            )
-                            NavigationBarItem(
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = Color(0xFF62CFFF),
-                                    selectedTextColor = Color(0xFFBDEBFF),
-                                    indicatorColor = Color(0xFF12344D),
-                                    unselectedIconColor = Color(0xFF7595AE),
-                                    unselectedTextColor = Color(0xFF7595AE),
-                                ),
-                                selected = selectedTab == 6,
-                                onClick = { selectedTab = 6 },
-                                icon = { Text("🧠") },
-                                label = { Text("Обучение") },
+                                selected = selectedTab == 4,
+                                onClick = { selectedTab = 4 },
+                                icon = { Text("☰") },
+                                label = { Text("Меню") },
                             )
                         }
                     }
