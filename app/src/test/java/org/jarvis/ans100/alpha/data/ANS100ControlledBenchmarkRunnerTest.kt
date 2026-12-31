@@ -14,6 +14,32 @@ Facts:
 Question: What is the evidence status of 'connected' from atlas to boreal? Answer exactly YES, NO, or UNKNOWN.""",
     )
 
+    @Test fun defaultCatalogueMatchesTheIndependentOracleGrammar() {
+        val cases = ANS100ControlledBenchmarkRunner.defaultCases()
+        val verifier = ANS100ControlledBenchmarkVerifier(cases)
+        assertEquals(6, cases.size)
+        assertEquals("YES", verifier.expectedAnswerFor("direct-positive"))
+        assertEquals("NO", verifier.expectedAnswerFor("direct-negative"))
+        assertEquals("UNKNOWN", verifier.expectedAnswerFor("unknown-relation"))
+        assertEquals("CONFLICT", verifier.expectedAnswerFor("conflicting-evidence"))
+        assertEquals("YES", verifier.expectedAnswerFor("two-hop-path"))
+        assertEquals("NO", verifier.expectedAnswerFor("missing-path"))
+    }
+
+    @Test fun rejectsRunnerPromptThatDiffersFromRegisteredOracleInput() {
+        val registered = case()
+        val verifier = ANS100ControlledBenchmarkVerifier(listOf(registered))
+        val altered = registered.copy(structuredInput = registered.structuredInput + "\\n- unrelated is connected to extra.")
+        assertThrows(IllegalArgumentException::class.java) {
+            ANS100ControlledBenchmarkRunner(
+                cases = listOf(altered),
+                verifier = verifier,
+                generate = { taskId, prompt -> TaskScopedGeneration(taskId, prompt, "YES", emptyList(), false) },
+                recordVerifiedOutcome = { _, _ -> false },
+            )
+        }
+    }
+
     @Test fun runsActualGenerationCallbackAndDoesNotRecordWhenNoTransferWasUsed() {
         val item = case()
         val verifier = ANS100ControlledBenchmarkVerifier(listOf(item))
