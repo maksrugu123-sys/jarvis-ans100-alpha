@@ -310,6 +310,14 @@ data class TaskScopedResponse(
     val attributionBound: Boolean,
 )
 
+data class TaskScopedGeneration(
+    val taskId: String,
+    val prompt: String,
+    val answer: String,
+    val usedTransferRepresentationIds: List<String>,
+    val attributionBound: Boolean,
+)
+
 interface LocalResponseEngine {
     val backendLabel: String
     /** Exact transferred examples admitted to the most recently generated response. */
