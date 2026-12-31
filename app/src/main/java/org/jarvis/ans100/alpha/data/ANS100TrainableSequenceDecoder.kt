@@ -433,8 +433,11 @@ class ANS100TrainableSequenceDecoder(
         require(promptTokens.isNotEmpty() && continuationTokens.isNotEmpty())
         require(promptTokens.size + continuationTokens.size <= MAX_TOKENS_PER_EXAMPLE)
         require((promptTokens + continuationTokens).all { it.length <= MAX_TOKEN_CHARS })
-        require((promptTokens + continuationTokens).all { it in tokenToId && it != UNK_TOKEN }) {
-            "fine-tuning text contains pieces outside the trained vocabulary"
+        // Prompt pieces may be unknown, exactly as during inference: they map to
+        // UNK_ID and still provide bounded recurrent context. Targets must remain
+        // representable so the model never learns an un-emittable correction.
+        require(continuationTokens.all { it in tokenToId && it != UNK_TOKEN }) {
+            "fine-tuning continuation contains pieces outside the trained vocabulary"
         }
         require(continuationTokens.any { it in tokenToId && it !in RESERVED_TOKENS }) {
             "fine-tuning continuation must contain a token from the trained vocabulary"
