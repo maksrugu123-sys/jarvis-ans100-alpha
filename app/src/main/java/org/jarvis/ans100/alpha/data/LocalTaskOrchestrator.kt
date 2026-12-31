@@ -306,6 +306,8 @@ data class LocalTaskStepExecutionResult(
 data class LocalTaskMemoryContext(
     val steps: List<LocalTaskStepMemoryContext>,
     val executionResults: List<LocalTaskStepExecutionResult> = emptyList(),
+    val executionPlan: LocalTaskExecutionPlan? = null,
+    val recoveryPlan: LocalTaskExecutionPlan? = null,
     val scope: String = "bounded_local_subtask_execution_with_verified_handoffs",
 ) {
     fun allMemories(): List<LocalWorkspaceMemory> =
@@ -313,6 +315,13 @@ data class LocalTaskMemoryContext(
 
     fun toModelContext(): String = buildString {
         appendLine("КОНТЕКСТ ПАМЯТИ ПО ПОДЗАДАЧАМ (подтверждённые записи; не независимая проверка фактов):")
+        executionPlan?.let { plan ->
+            appendLine("ПЛАН выполнения: revision=${plan.revision}; допустим=${plan.isValid}; группы=${plan.parallelGroups}; объяснение=${plan.explanation}")
+            if (plan.blockedSubtaskIds.isNotEmpty()) appendLine("Заблокированные шаги: ${plan.blockedSubtaskIds}")
+        }
+        recoveryPlan?.let { plan ->
+            appendLine("ПЛАН восстановления: revision=${plan.revision}; доступные шаги=${plan.orderedSubtasks.map { it.id }}; заблокированные=${plan.blockedSubtaskIds}; ${plan.explanation}")
+        }
         val resultsById = executionResults.associateBy { it.subtaskId }
         steps.forEachIndexed { index, step ->
             appendLine("${index + 1}. ${step.subtaskId}: ${step.objective}")
@@ -359,9 +368,12 @@ class LocalTaskMemoryContextBuilder(
         retrieve: (String) -> List<LocalWorkspaceMemory>,
         neuralSignalSummary: String? = null,
     ): LocalTaskMemoryContext {
+        val planner = LocalTaskAdaptivePlanner()
+        val plan = planner.createPlan(decomposition)
         val completedContexts = LinkedHashMap<String, LocalTaskStepMemoryContext>()
         val completedResults = LinkedHashMap<String, LocalTaskStepExecutionResult>()
-        decomposition.subtasks.forEach { subtask ->
+        val plannedSteps = if (plan.isValid) plan.orderedSubtasks else emptyList()
+        plannedSteps.forEach { subtask ->
             val dependencies = subtask.dependencyIds.mapNotNull(completedContexts::get)
             val dependencyResults = subtask.dependencyIds.mapNotNull(completedResults::get)
             val inherited = dependencies.flatMap { it.memories }
@@ -381,9 +393,18 @@ class LocalTaskMemoryContextBuilder(
             val result = executeSubtask(subtask, context, dependencyResults, neuralSignalSummary)
             completedResults[subtask.id] = result
         }
+        val failedIds = completedResults.values.filterNot { it.verified }.map { it.subtaskId }.toSet()
+        val completedIds = completedResults.values.filter { it.verified }.map { it.subtaskId }.toSet()
+        val recoveryPlan = if (failedIds.isNotEmpty()) {
+            planner.replanAfterFailure(plan, failedIds, completedIds)
+        } else {
+            null
+        }
         return LocalTaskMemoryContext(
             steps = completedContexts.values.toList(),
             executionResults = completedResults.values.toList(),
+            executionPlan = plan,
+            recoveryPlan = recoveryPlan,
         )
     }
 
