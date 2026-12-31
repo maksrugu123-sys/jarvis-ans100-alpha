@@ -1397,7 +1397,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     sequenceTraining = previous.copy(
                         busy = false,
                         message = result.fold(
-                            { it.toDisplayText() },
+                            { it },
                             { "Контрольный запуск не завершён: ${it.message ?: it.javaClass.simpleName}" },
                         ),
                     ),
