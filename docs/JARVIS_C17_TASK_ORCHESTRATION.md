@@ -72,3 +72,24 @@ A step result records its status, bounded output, evidence memory IDs, dependenc
 - VERIFY checks dependency result presence/status, not arbitrary real-world correctness.
 - The system does not execute shell, browser, repository, or device actions from extracted natural language.
 - Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
+
+
+## C17.4 — Capability-based executor routing
+
+A deterministic LocalTaskExecutorRouter selects an explicitly available executor for each decomposed step and records that choice in the step result:
+
+- SEARCH → approved workspace-memory retrieval.
+- ANALYZE → telemetry context from the current request's already-completed neural pass when available; otherwise a bounded lexical analyzer. The neural path reuses parent-request telemetry and does not rerun the network for each subtask.
+- CALCULATE → a bounded local arithmetic parser supporting parentheses and basic arithmetic; it has no eval, scripting, reflection, or process execution.
+- SUMMARIZE → combines verified prerequisite outputs with approved active memory.
+- VERIFY → checks dependency result presence and local verification status.
+- Other operations → UNSUPPORTED until a dedicated safe executor is registered.
+
+The selected executor is included in each result. The arithmetic parser rejects malformed expressions, division by zero, non-finite results, and values outside its numeric bound. No external tools, shell commands, browser actions, repository edits, or device mutations are triggered by natural-language task text.
+
+### Limits
+
+- Neural telemetry describes the original user request, not a fresh independent neural inference for every subtask.
+- The lexical fallback is token extraction, not semantic reasoning.
+- Local calculation is a deliberately small arithmetic capability, not a general code interpreter.
+- Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
