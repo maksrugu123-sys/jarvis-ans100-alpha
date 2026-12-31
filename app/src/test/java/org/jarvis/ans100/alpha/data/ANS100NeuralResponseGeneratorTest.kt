@@ -198,7 +198,7 @@ class ANS100NeuralResponseGeneratorTest {
             ): ANS100AdaptiveLearningCycle.LearningResult {
                 val report = module.trainPairs(listOf(experience.input to experience.expectedOutcome), epochs = 20)
                 return ANS100AdaptiveLearningCycle.LearningResult(
-                    applied = report.updatedParameters > 0,
+                    applied = report.trainingTokenCount > 0,
                     detail = "explicit correction trained the local decoder",
                 )
             }
