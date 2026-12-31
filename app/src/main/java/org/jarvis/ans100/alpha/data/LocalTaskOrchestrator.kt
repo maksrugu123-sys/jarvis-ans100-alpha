@@ -438,7 +438,8 @@ class LocalTaskMemoryContextBuilder(
                 }
                 LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT -> {
                     val output = neuralSignalSummary.orEmpty()
-                    if (output.isBlank()) result(
+                    val budgetExhausted = Regex("""(?i)budgetExhausted\s*=\s*true""").containsMatchIn(output)
+                    if (output.isBlank() || budgetExhausted) result(
                         LocalTaskStepExecutionStatus.NO_RESULT, "",
                         "Нейронная телеметрия недоступна; требуется резервный исполнитель.",
                     ) else result(
@@ -509,12 +510,12 @@ class LocalTaskMemoryContextBuilder(
             }
         }
 
-        candidates.forEach { executor ->
+        for (executor in candidates) {
             val attempt = run(executor)
             attempts += attempt
-            // Retry with the next registered executor only when the previous one
-            // produced no usable result. Never retry a successful step pointlessly.
-            if (attempt.verified && subtask.operation != LocalTaskOperation.ANALYZE) return@forEach
+            // ANALYZE deliberately combines both available evidence paths.
+            // Other operations stop at the first successful registered executor.
+            if (attempt.verified && subtask.operation != LocalTaskOperation.ANALYZE) break
         }
         val successful = attempts.filter { it.verified }
         if (successful.isEmpty()) {
