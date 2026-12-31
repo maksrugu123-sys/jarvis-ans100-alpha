@@ -657,3 +657,8 @@ Executor outcome history now survives across task turns within the running Andro
 ## C17.10 — Operation-aware strategy evaluation
 
 JARVIS now measures executor performance separately for each operation, compares a bounded recent outcome window with earlier outcomes, detects improving/degrading/stable trends, and falls back to the long-run heuristic score when recent results degrade. Fallback attempts are credited individually, preventing a successful backup from hiding a failed primary executor. This is local execution-strategy evaluation, not factual-quality learning or neural-weight rollback. History remains process-local. Tests are authored but not run; Android build and device verification remain outstanding. Details: [C17 Task Orchestration](docs/JARVIS_C17_TASK_ORCHESTRATION.md).
+
+
+## C17.11 — Bounded strategy experiments
+
+JARVIS can propose alternative routes using only registered local executors, compare a candidate with the baseline on the same independently verified held-out tasks, promote only after a minimum evidence count and improvement margin, and roll back a promoted preference after regression. This is an evaluation primitive, not autonomous invention of algorithms; promotion is process-local and not yet wired into live routing. Tests are authored but not run; Android build and device verification remain outstanding. Details: [C17 Task Orchestration](docs/JARVIS_C17_TASK_ORCHESTRATION.md).
