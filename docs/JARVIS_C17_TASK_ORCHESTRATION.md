@@ -215,3 +215,18 @@ The task executor router now applies a promoted preference only when that execut
 - The independent verifier remains mandatory. Existing controlled benchmark oracles verify the supported structured benchmark labels, but they do not independently score arbitrary SEARCH, SUMMARIZE, or other executor outputs.
 - The executor catalogue still has few genuine alternatives. Promotion affects only operations with multiple registered candidates and a completed trusted experiment.
 - Persisted preferences are not model weights or proof of general intelligence; they are small routing hints. Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
+
+
+## C17.13 — Oracle-gated paired strategy trial harness
+
+LocalTaskStrategyExperimentHarness adds a bounded execution boundary around the C17.11/C17.12 experiment evaluator. For each held-out case it passes the same task ID and input to the baseline and candidate, then asks a separate oracle to score both outputs. Only pairs with two non-null oracle verdicts are submitted as independently verified trials. A valid oracle verdict can be either true or false: a false verdict is evidence that the executor failed the case, not missing evidence.
+
+The harness rejects duplicate task IDs, blank inputs, oversized batches, and candidates that are not present in the supplied registered-executor allowlist. Execution or oracle exceptions and unscorable outputs are excluded from the paired evidence count. The existing evaluator still enforces the minimum evidence count and improvement margin before promotion, and the persisted router preference remains limited to already-registered executors.
+
+### Limits
+
+- This is a reusable paired-trial harness, not a fully autonomous experiment loop. A caller must still supply real baseline/candidate executor implementations, a held-out task set, and an independent oracle.
+- The oracle callback is a trusted integration boundary; the harness cannot prove that a supplied callback is genuinely independent or correct.
+- The current structured benchmark verifier checks only its finite registered answer catalogue. It is not used to score arbitrary SEARCH, SUMMARIZE, ANALYZE, or other local executor outputs.
+- No new executor capability or algorithm is generated. The harness does not run automatically during ordinary user conversations.
+- Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
