@@ -83,7 +83,7 @@ class LocalTaskAdaptiveResourcePolicy(
     private val maxConcurrentTasks: Int = 2,
 ) {
     private val healthyBatches = AtomicInteger(0)
-    private val currentBudget = AtomicInteger(1)
+    private val currentBudget = AtomicInteger(minOf(2, maxConcurrentTasks))
 
     init {
         require(maxConcurrentTasks in 1..4)
