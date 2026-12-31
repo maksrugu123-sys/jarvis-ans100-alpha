@@ -52,3 +52,23 @@ The resulting context is attached to `LocalUnderstanding` and passed to the resp
 - Dependency inheritance carries context and memory records, not generated outputs. No previous-step result exists yet, so the prompt explicitly says not to invent one.
 - C17.2 does not execute arbitrary extracted search/fix/verify operations or call external tools.
 - Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
+
+
+## C17.3 — Bounded subtask execution and verified result handoff
+
+LocalTaskMemoryContextBuilder now runs a small operation dispatcher in decomposed order and records a result for each candidate step. Supported local operations are deliberately narrow:
+
+- SEARCH: retrieve matching user-approved active workspace memories and verify their eligibility.
+- ANALYZE: extract bounded lexical terms from the step's own objective.
+- SUMMARIZE: combine verified dependency outputs with approved memory context.
+- VERIFY: check that every declared prerequisite has a result and that each prerequisite passed its local check.
+
+A step result records its status, bounded output, evidence memory IDs, dependency result IDs, and a verification note. Only locally verified results are handed to dependent steps. Unsupported operations such as arbitrary FIX, CREATE, EXPLAIN, COMPARE, and CALCULATE remain explicitly UNSUPPORTED; a dependent verification step fails closed instead of treating them as completed. Results and checks are included in the response-generation context.
+
+### Limits
+
+- COMPLETED_VERIFIED means the narrow local operation passed its stated structural/eligibility check. It does not prove that retrieved memory is true or that an external project/file/device was changed.
+- ANALYZE is lexical token extraction, not semantic analysis. SUMMARIZE combines available text; it is not a fact-checking summarizer.
+- VERIFY checks dependency result presence/status, not arbitrary real-world correctness.
+- The system does not execute shell, browser, repository, or device actions from extracted natural language.
+- Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
