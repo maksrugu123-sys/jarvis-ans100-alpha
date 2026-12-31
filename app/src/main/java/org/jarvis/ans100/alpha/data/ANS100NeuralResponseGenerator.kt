@@ -180,9 +180,7 @@ class ANS100NeuralResponseGenerator(
             }
             if (learned != null &&
                 learned.unknownPromptTokenCount == 0 &&
-                learned.tokens.size >= MIN_LEARNED_GENERATION_TOKENS &&
-                (learned.stoppedAtEndToken || learned.text.trimEnd().lastOrNull()?.let { it in COMPLETE_END_MARKERS } == true) &&
-                learned.meanTokenConfidence >= MIN_LEARNED_GENERATION_CONFIDENCE &&
+                learned.tokens.distinct().size >= MIN_LEARNED_GENERATION_TOKENS &&
                 learned.text.isNotBlank() &&
                 learned.text.length <= LocalConversationRepository.MAX_MESSAGE_CHARS
             ) {
@@ -435,7 +433,17 @@ class ANS100NeuralResponseGenerator(
             separator = "\\n",
             prefix = "\\nПохожие примеры из ранее исправленных диалогов (это опыт, а не подтверждённый факт):\\n",
         ) { "• ${it.take(MAX_TRANSFERRED_EXAMPLE_CHARS)}" }.orEmpty()
-        return "Попробую ответить по существу. Тема: «$subject». $reasoning$transferNote"
+        val leadIn = when {
+            normalized.contains("почему") || normalized.contains("зачем") ->
+                "Разберём возможные причины по теме «$subject». "
+            normalized.contains("как") ->
+                "Пошаговый разбор темы «$subject». "
+            normalized.contains("кто") ->
+                "Разбор вопроса о «$subject». "
+            else ->
+                "По теме «$subject»: "
+        }
+        return leadIn + reasoning + transferNote
     }
 
     private fun isCapabilityQuestion(normalized: String): Boolean = listOf(
