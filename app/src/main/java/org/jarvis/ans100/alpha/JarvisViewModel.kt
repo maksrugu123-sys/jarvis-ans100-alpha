@@ -1239,11 +1239,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 val trainingReport = runner.runTrainingBatch(runId)
                 val evaluationReport = runner.runAll("$runId-post")
                 val delta = evaluationReport.passedCount - baselineReport.passedCount
-                "До обучения: ${baselineReport.passedCount}/${baselineReport.totalCount} точных совпадений.\\n" +
+                "До обучения: ${baselineReport.passedCount}/${baselineReport.totalCount} точных совпадений.\n" +
                     trainingReport.toDisplayText() +
-                    "\\nПосле обучения на отложенных задачах:\\n" +
+                    "\nПосле обучения на отложенных задачах:\n" +
                     evaluationReport.toDisplayText() +
-                    "\\nИзменение точных совпадений: ${if (delta > 0) "+" else ""}$delta."
+                    "\nИзменение точных совпадений: ${if (delta > 0) "+" else ""}$delta."
             }
             mainHandler.post {
                 val previous = mutableState.value.sequenceTraining
