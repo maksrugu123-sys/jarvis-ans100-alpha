@@ -209,3 +209,19 @@ New component: `ANS100ControlledBenchmarkRunner`.
 - Added runner tests cover oracle/catalogue alignment, exact-output enforcement, failure isolation and the requirement for a bound transferred-example trace before feedback is recorded.
 
 **Test state:** AUTHORED, NOT RUN. No Gradle compile, JVM tests, Android build or device run has been performed for C10.
+
+
+## C11 — verified benchmark supervision with a held-out split
+
+The controlled runner now separates two fixed catalogues:
+
+- **Training split:** four registered cases with separate case IDs and evidence digests.
+- **Held-out evaluation split:** the original six cases; these are not passed to the language learner during this run.
+
+For each training case, JARVIS first generates an answer through the isolated production response engine. The independent structured verifier then checks the observed answer and derives the reward. Only a verifier-accepted outcome is allowed to call the adaptive learning cycle with the oracle's expected label and `VERIFIED_EXTERNAL_OUTCOME` provenance. The language adapter fine-tunes the persisted ANS sequence decoder; it never learns from its own output without oracle validation. Stable evidence-derived experience IDs prevent the same fixed case from being applied repeatedly after app restarts.
+
+After the training split, the runner executes the separate held-out catalogue and reports its exact-match score. The held-out answers are not used as language training labels. Transfer reliability feedback remains separately gated by exact task/trace attribution.
+
+**Important limits:** the training split is small and fixed, so repeated runs are not evidence of broad generalization. The held-out split is also a narrow structured grammar, not natural-language understanding. The ANS sequence decoder is updated, but this does not guarantee that every response path uses its output or that overall JARVIS accuracy improves. A real before/after improvement claim requires running the app, recording a baseline on a larger unseen set, training, and rerunning the same held-out protocol without leakage.
+
+**Test state:** new C11 tests are AUTHORED, NOT RUN. No Gradle compile, JVM tests, Android build or device run has been performed.
