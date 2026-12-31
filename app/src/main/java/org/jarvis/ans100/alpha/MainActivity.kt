@@ -4119,7 +4119,16 @@ private fun SettingsPanel(
                                 FilterChip(
                                     selected = ansNeuronRamBudgetMb == mb,
                                     onClick = { onAnsNeuronRamBudgetChange(mb) },
-                                    label = { Text(if (mb >= 1_024) "${mb / 1_024} ГБ" else "${mb} МБ") },
+                                    label = {
+                                        Text(
+                                            when (mb) {
+                                                1_024 -> "1 ГБ"
+                                                1_536 -> "1,5 ГБ"
+                                                2_048 -> "2 ГБ"
+                                                else -> "${mb} МБ"
+                                            },
+                                        )
+                                    },
                                 )
                             }
                         }
