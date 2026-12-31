@@ -1237,12 +1237,16 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         families = setOf(family),
                     )
                 }
-                val evaluationCases = ANS100ControlledBenchmarkRunner.defaultCases()
-                val verifier = ANS100ControlledBenchmarkVerifier(trainingCases + evaluationCases)
+                // Separate namespace and seed range prevent overlap with generated training inputs.
+                val validationCases = ANS100ControlledBenchmarkCaseFactory.createValidationCases(
+                    seed = 10_000 + batchSeed,
+                    casesPerFamily = 8,
+                )
+                val verifier = ANS100ControlledBenchmarkVerifier(trainingCases + validationCases)
                 val trainingInputAdapter = ANS100StructuredBenchmarkInputAdapter()
                 val runId = UUID.randomUUID().toString().replace("-", "").take(12)
                 val runner = ANS100ControlledBenchmarkRunner(
-                    cases = evaluationCases,
+                    cases = validationCases,
                     verifier = verifier,
                     generate = { taskId, prompt ->
                         conversationCoordinator.generateIsolatedForTask(taskId, prompt)
@@ -1296,17 +1300,24 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 )
                 val baselineReport = runner.runAll("$runId-pre", recordTransferFeedback = false)
                 val trainingReport = runner.runTrainingBatch(runId)
-                val advanced = ANS100ControlledBenchmarkCurriculum.complete(
+                val evaluationReport = runner.runAll("$runId-post", recordTransferFeedback = false)
+                val validationComplete =
+                    ANS100ValidationRegressionTracker.isComplete(8, baselineReport.familyResults) &&
+                    ANS100ValidationRegressionTracker.isComplete(8, evaluationReport.familyResults)
+                val advanced = if (validationComplete) ANS100ControlledBenchmarkCurriculum.complete(
                     curriculum,
                     seed = batchSeed,
                     attempted = trainingReport.attempted,
                     independentlyVerified = trainingReport.independentlyVerified,
+                ) else null
+                val assessment = ANS100ValidationRegressionTracker.assess(
+                    baselineReport.familyResults, evaluationReport.familyResults,
                 )
+                val regressions = assessment.values.filter { it.regressed }.map { it.family.name }
+                val updatedWeakness = if (advanced != null) ANS100WeaknessAdaptiveCurriculum.recordVerified(
+                    weaknessSnapshot, evaluationReport.familyResults,
+                ) else weaknessSnapshot
                 if (advanced != null) {
-                    val updatedWeakness = ANS100WeaknessAdaptiveCurriculum.recordVerified(
-                        weaknessSnapshot,
-                        trainingReport.familyResults,
-                    )
                     val editor = controlledCurriculumPreferences.edit()
                         .putInt("next_seed", advanced.nextSeed)
                         .putInt("completed_batches", advanced.completedBatches)
@@ -1318,21 +1329,27 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         "Не удалось сохранить позицию и статистику слабых навыков; этот пакет будет повторён."
                     }
                 }
-                val evaluationReport = runner.runAll("$runId-post")
                 val delta = evaluationReport.passedCount - baselineReport.passedCount
                 val weakLabel = weaknessPlan.targetedFamily?.name ?: "пока нет измеренной слабой стороны"
                 val cursorMessage = if (advanced != null) {
                     "следующий seed=${advanced.nextSeed}, завершено пакетов=${advanced.completedBatches}; " +
                         "приоритет этого пакета: $weakLabel.\n"
                 } else {
-                    "пакет не завершён полностью — seed и статистика слабых сторон не изменены.\n"
+                    "пакет не завершён или проверка неполна — seed и статистика слабых сторон не изменены.\n"
+                }
+                val assessmentText = assessment.values.joinToString("; ") { item ->
+                    val change = item.delta?.let { "${if (it > 0) "+" else ""}${"%.0f".format(java.util.Locale.ROOT, it * 100)} п.п." }
+                        ?: "недостаточно данных"
+                    "${item.family.name}: $change" + if (item.regressed) " — регресс" else if (item.improved) " — рост" else ""
                 }
                 "Обучающий пакет seed=$batchSeed; $cursorMessage" +
-                    "До обучения: ${baselineReport.passedCount}/${baselineReport.totalCount} точных совпадений.\n" +
+                    "До обучения (новая отложенная выборка): ${baselineReport.passedCount}/${baselineReport.totalCount}.\n" +
                     trainingReport.toDisplayText() +
-                    "\nПосле обучения на отложенных задачах:\n" +
+                    "\nПосле обучения (та же отложенная выборка):\n" +
                     evaluationReport.toDisplayText() +
-                    "\nИзменение точных совпадений: ${if (delta > 0) "+" else ""}$delta."
+                    "\nИзменение точных совпадений: ${if (delta > 0) "+" else ""}$delta." +
+                    "\nПо семействам: $assessmentText." +
+                    if (regressions.isEmpty()) "" else "\nОбнаружен регресс: ${regressions.joinToString()}; базовая квота повторного обучения сохранена."
 
             }
             mainHandler.post {
