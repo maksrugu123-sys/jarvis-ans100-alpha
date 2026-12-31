@@ -617,15 +617,28 @@ class JarvisCore(
                 val taskMemoryContext = if (responseEngine.supportsWorkspaceMemory) {
                     understanding.taskRunReport?.requestDecomposition?.let { decomposition ->
                         val neuralSignalSummary = dialogueNeuralAnalysis?.let { analysis ->
-                            buildString {
-                                append("Нейронный анализ исходного запроса: ")
-                                append("нейронов=").append(analysis.networkNeuronCount)
-                                append(", активных признаков=").append(analysis.activeFeatureCount)
-                                append(", обработанных событий=").append(analysis.processedEvents)
-                                append(", сохранено=").append(analysis.statePersisted)
-                                analysis.classifierLabel?.let { append(", метка=").append(it) }
-                                analysis.classifierConfidenceMargin?.let { append(", запас классификатора=").append(it) }
-                                append(". Это телеметрия всего запроса, а не отдельный повторный запуск для подшага.")
+                            val hybridTelemetry = analysis.hybridTelemetrySummary?.takeIf { it.isNotBlank() }
+                            val hasSignal = hybridTelemetry != null ||
+                                analysis.networkNeuronCount > 0 ||
+                                analysis.activeFeatureCount > 0 ||
+                                analysis.processedEvents > 0 ||
+                                analysis.classifierLabel != null
+                            if (!hasSignal) {
+                                null
+                            } else {
+                                buildString {
+                                    append("Нейронный анализ исходного запроса: ")
+                                    hybridTelemetry?.let { append(it.take(900)) }
+                                    if (hybridTelemetry == null) {
+                                        append("нейронов=").append(analysis.networkNeuronCount)
+                                        append(", активных признаков=").append(analysis.activeFeatureCount)
+                                        append(", обработанных событий=").append(analysis.processedEvents)
+                                        append(", сохранено=").append(analysis.statePersisted)
+                                        analysis.classifierLabel?.let { append(", метка=").append(it) }
+                                        analysis.classifierConfidenceMargin?.let { append(", запас классификатора=").append(it) }
+                                    }
+                                    append(". Это телеметрия всего запроса, а не отдельный повторный запуск для подшага.")
+                                }
                             }
                         }
                         LocalTaskMemoryContextBuilder().build(
