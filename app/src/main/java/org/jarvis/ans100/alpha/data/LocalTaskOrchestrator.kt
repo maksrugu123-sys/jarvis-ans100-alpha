@@ -384,6 +384,11 @@ class LocalTaskMemoryContextBuilder(
     fun build(
         decomposition: LocalTaskDecomposition,
         retrieve: (String) -> List<LocalWorkspaceMemory>,
+    ): LocalTaskMemoryContext = build(decomposition, retrieve, null)
+
+    fun build(
+        decomposition: LocalTaskDecomposition,
+        retrieve: (String) -> List<LocalWorkspaceMemory>,
         neuralSignalSummary: String? = null,
     ): LocalTaskMemoryContext {
         val planner = LocalTaskAdaptivePlanner()
