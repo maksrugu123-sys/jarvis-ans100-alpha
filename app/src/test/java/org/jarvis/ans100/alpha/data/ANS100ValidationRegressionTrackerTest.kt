@@ -1,11 +1,10 @@
 package org.jarvis.ans100.alpha.data
 
+import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkCaseFactory.Family
 import org.junit.Assert.*
 import org.junit.Test
 
 class ANS100ValidationRegressionTrackerTest {
-    private val Family = ANS100ControlledBenchmarkCaseFactory.Family
-
     @Test fun validationSplitUsesDistinctIdsAndInputsFromTraining() {
         val training = ANS100ControlledBenchmarkCaseFactory.createTrainingCases(seed = 41)
         val validation = ANS100ControlledBenchmarkCaseFactory.createValidationCases(seed = 10_041)
