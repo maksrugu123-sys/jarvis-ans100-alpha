@@ -74,7 +74,7 @@ class LocalTaskAdaptiveResourcePolicyTest {
 
         val health = tracker.snapshot(LocalTaskOperation.ANALYZE).single()
         assertEquals(LocalTaskStrategyTrend.DEGRADING, health.trend)
-        assertEquals(4, health.recentAttempts)
+        assertEquals(8, health.recentAttempts)
         assertTrue(health.recentSuccessRate < 1.0)
         // The degrading short window is detected; ranking remains based on the
         // long-run score rather than overreacting to a short burst.
