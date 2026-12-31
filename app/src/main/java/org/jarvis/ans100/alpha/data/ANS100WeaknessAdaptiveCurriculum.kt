@@ -43,10 +43,17 @@ object ANS100WeaknessAdaptiveCurriculum {
     fun plan(snapshot: Snapshot): Plan {
         val eligible = ANS100ControlledBenchmarkCaseFactory.Family.entries
             .filter { (snapshot.stats[it]?.verified ?: 0) >= MIN_VERIFIED_BEFORE_TARGETING }
-        val weakest = eligible.minWithOrNull(
-            compareBy<ANS100ControlledBenchmarkCaseFactory.Family> { snapshot.stats[it]?.accuracy ?: 0.0 }
-                .thenBy { it.ordinal },
-        )
+        val weakest = eligible
+            .takeIf { it.size >= 2 }
+            ?.minWithOrNull(
+                compareBy<ANS100ControlledBenchmarkCaseFactory.Family> { snapshot.stats[it]?.accuracy ?: 0.0 }
+                    .thenBy { it.ordinal },
+            )
+            ?.takeIf { weakest ->
+                val weakestAccuracy = snapshot.stats[weakest]?.accuracy ?: 0.0
+                val strongestAccuracy = eligible.maxOf { snapshot.stats[it]?.accuracy ?: 0.0 }
+                weakestAccuracy < strongestAccuracy
+            }
         val quotas = ANS100ControlledBenchmarkCaseFactory.Family.entries.associateWith { family ->
             BASE_CASES_PER_FAMILY + if (family == weakest) EXTRA_CASES_FOR_WEAK_FAMILY else 0
         }
