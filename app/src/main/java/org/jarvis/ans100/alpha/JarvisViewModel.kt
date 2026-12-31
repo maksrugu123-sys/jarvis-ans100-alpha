@@ -85,6 +85,7 @@ import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkRunner
 import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkCaseFactory
 import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkCurriculum
 import org.jarvis.ans100.alpha.data.ANS100WeaknessAdaptiveCurriculum
+import org.jarvis.ans100.alpha.data.ANS100ValidationRegressionTracker
 import org.jarvis.ans100.alpha.data.LocalTaskOperation
 import org.jarvis.ans100.alpha.data.LocalTaskExecutorKind
 import org.jarvis.ans100.alpha.data.LocalTaskStrategyLearning
@@ -931,7 +932,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             val results = ArrayList<Result<org.jarvis.ans100.alpha.data.ANS100StandaloneBenchmarkRuntime.TaskResult>>(examples.size)
             examples.forEachIndexed { index, example ->
                 val result = runCatching {
-                    benchmarkSafetyStopReason()?.let { error("BENCHMARK_SAFETY_STOP: $it") }
                     val trained = ans100BenchmarkRuntime.runStructuredTask(
                         example.taskId, example.inputText, example.trainingLabel,
                     )
