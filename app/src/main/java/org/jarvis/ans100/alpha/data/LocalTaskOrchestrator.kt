@@ -370,8 +370,9 @@ data class LocalTaskMemoryContext(
 class LocalTaskMemoryContextBuilder(
     private val maxMemoriesPerStep: Int = 2,
     private val maxConcurrentTasks: Int = 2,
+    private val performanceTracker: LocalTaskExecutorPerformanceTracker =
+        LocalTaskStrategyLearning.performanceTracker,
 ) {
-    private val performanceTracker = LocalTaskExecutorPerformanceTracker()
     private val resourcePolicy = LocalTaskAdaptiveResourcePolicy(maxConcurrentTasks)
 
     init {
