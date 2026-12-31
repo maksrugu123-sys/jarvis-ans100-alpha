@@ -4,7 +4,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ANS100ControlledBenchmarkCurriculumTest {
-    @Test fun firstDynamicSeedStartsAfterPreviouslyUsedDefaultSeed() {
+    @Test fun firstDynamicSeedRechecksDefaultSeedSafely() {
         assertEquals(37, ANS100ControlledBenchmarkCurriculum.Snapshot().nextSeed)
     }
 
