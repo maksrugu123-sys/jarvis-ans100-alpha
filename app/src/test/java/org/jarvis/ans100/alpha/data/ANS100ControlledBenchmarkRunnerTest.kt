@@ -264,4 +264,25 @@ Question: What is the evidence status of 'connected' from atlas to boreal? Answe
         assertEquals(1, report.passedCount)
         assertTrue(report.results.first().error!!.contains("simulated"))
     }
+
+    @Test fun validationReportGroupsOnlyStrictlyParsedGeneratedFamilies() {
+        val validation = ANS100ControlledBenchmarkCaseFactory.createValidationCases(
+            seed = 10_037,
+            casesPerFamily = 1,
+        )
+        val verifier = ANS100ControlledBenchmarkVerifier(validation)
+        val runner = ANS100ControlledBenchmarkRunner(
+            cases = validation,
+            verifier = verifier,
+            generate = { taskId, prompt ->
+                val expected = verifier.expectedAnswerFor(validation.first { it.structuredInput == prompt }.caseId)!!
+                TaskScopedGeneration(taskId, prompt, expected, emptyList(), false)
+            },
+            recordVerifiedOutcome = { _, _ -> false },
+        )
+        val report = runner.runAll("validation-families")
+        assertEquals(4, report.passedCount)
+        assertEquals(4, report.familyResults.size)
+        assertTrue(report.familyResults.values.all { it.verified == 1 && it.exactMatches == 1 })
+    }
 }
