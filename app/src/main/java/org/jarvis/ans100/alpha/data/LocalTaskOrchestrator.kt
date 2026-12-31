@@ -310,6 +310,8 @@ data class LocalTaskMemoryContext(
     val recoveryPlan: LocalTaskExecutionPlan? = null,
     val maxObservedParallelism: Int = 1,
     val maxConcurrentTasks: Int = 2,
+    val currentConcurrencyBudget: Int = 1,
+    val executorHealth: List<LocalTaskExecutorHealth> = emptyList(),
     val scope: String = "bounded_local_subtask_execution_with_verified_handoffs",
 ) {
     fun allMemories(): List<LocalWorkspaceMemory> =
@@ -321,7 +323,13 @@ data class LocalTaskMemoryContext(
             appendLine("ПЛАН выполнения: revision=${plan.revision}; допустим=${plan.isValid}; группы=${plan.parallelGroups}; объяснение=${plan.explanation}")
             if (plan.blockedSubtaskIds.isNotEmpty()) appendLine("Заблокированные шаги: ${plan.blockedSubtaskIds}")
         }
-        appendLine("ПАРАЛЛЕЛЬНОЕ выполнение: одновременно до ${maxConcurrentTasks} задач; фактически зафиксированный максимум=${maxObservedParallelism}.")
+        appendLine("АДАПТИВНЫЙ бюджет: текущий лимит=${currentConcurrencyBudget}; максимум конфигурации=${maxConcurrentTasks}; фактический пик=${maxObservedParallelism}.")
+        if (executorHealth.isNotEmpty()) {
+            appendLine("Статистика исполнителей (локальные успехи/время, не оценка истинности):")
+            executorHealth.forEach { health ->
+                appendLine("   ${health.executor}: успехи=${health.successes}/${health.attempts}; ошибок=${health.failures}; среднее время=${health.averageDurationMs}мс")
+            }
+        }
         recoveryPlan?.let { plan ->
             appendLine("ПЛАН восстановления: revision=${plan.revision}; доступные шаги=${plan.orderedSubtasks.map { it.id }}; заблокированные=${plan.blockedSubtaskIds}; ${plan.explanation}")
         }
@@ -363,7 +371,8 @@ class LocalTaskMemoryContextBuilder(
     private val maxMemoriesPerStep: Int = 2,
     private val maxConcurrentTasks: Int = 2,
 ) {
-    private val parallelRunner = LocalTaskParallelBatchRunner(maxConcurrentTasks)
+    private val performanceTracker = LocalTaskExecutorPerformanceTracker()
+    private val resourcePolicy = LocalTaskAdaptiveResourcePolicy(maxConcurrentTasks)
 
     init {
         require(maxMemoriesPerStep in 1..4)
@@ -406,12 +415,14 @@ class LocalTaskMemoryContextBuilder(
                     completedContexts[subtask.id] = context
                     Triple(subtask, context, dependencyResults)
                 }
-                val batch = parallelRunner.execute(prepared) { item ->
+                val concurrencyBudget = resourcePolicy.currentConcurrencyBudget()
+                val batch = LocalTaskParallelBatchRunner(concurrencyBudget).execute(prepared) { item ->
+                    val startedAt = System.nanoTime()
                     val (subtask, context, dependencyResults) = item
                     val failedDependency = subtask.dependencyIds.firstOrNull { id ->
                         completedResults[id]?.verified != true
                     }
-                    if (failedDependency != null) {
+                    val result = if (failedDependency != null) {
                         LocalTaskStepExecutionResult(
                             subtaskId = subtask.id,
                             operation = subtask.operation,
@@ -440,12 +451,18 @@ class LocalTaskMemoryContextBuilder(
                             )
                         }
                     }
+                    val elapsedMs = (System.nanoTime() - startedAt).coerceAtLeast(0L) / 1_000_000L
+                    result.selectedExecutors.distinct().forEach { executor ->
+                        performanceTracker.record(executor, result.verified, elapsedMs)
+                    }
+                    result to elapsedMs
                 }
                 maxObservedParallelism = maxOf(maxObservedParallelism, batch.maxObservedParallelism)
                 // invokeAll preserves input order; publish results only after the batch joins.
-                prepared.zip(batch.results).forEach { (item, result) ->
-                    completedResults[item.first.id] = result
+                prepared.zip(batch.results).forEach { (item, timedResult) ->
+                    completedResults[item.first.id] = timedResult.first
                 }
+                resourcePolicy.recordBatch(batch.results.all { it.first.verified })
             }
         }
         val failedIds = completedResults.values.filterNot { it.verified }.map { it.subtaskId }.toSet()
@@ -462,6 +479,8 @@ class LocalTaskMemoryContextBuilder(
             recoveryPlan = recoveryPlan,
             maxObservedParallelism = maxObservedParallelism,
             maxConcurrentTasks = maxConcurrentTasks,
+            currentConcurrencyBudget = resourcePolicy.currentConcurrencyBudget(),
+            executorHealth = performanceTracker.snapshot(),
         )
     }
 
