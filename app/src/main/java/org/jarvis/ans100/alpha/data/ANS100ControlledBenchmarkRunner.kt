@@ -65,12 +65,15 @@ class ANS100ControlledBenchmarkRunner(
         }
     }
 
+    data class FamilyResult(val verified: Int, val exactMatches: Int)
+
     data class TrainingReport(
         val attempted: Int,
         val independentlyVerified: Int,
         val languageUpdatesApplied: Int,
         val transferFeedbackRecorded: Int,
         val errors: List<String>,
+        val familyResults: Map<String, FamilyResult> = emptyMap(),
     ) {
         fun toDisplayText(): String =
             "Обучающий этап: $independentlyVerified/$attempted эталонных проверок подтверждено; " +
@@ -109,6 +112,7 @@ class ANS100ControlledBenchmarkRunner(
         var learned = 0
         var transferFeedback = 0
         val errors = ArrayList<String>()
+        val familyResults = LinkedHashMap<String, FamilyResult>()
         trustedTrainingCases.forEach { item ->
             val taskId = "benchmark-train-$runId-${item.caseId}"
             try {
@@ -130,6 +134,12 @@ class ANS100ControlledBenchmarkRunner(
                     return@forEach
                 }
                 verified++
+                val family = ANS100ControlledBenchmarkCaseFactory.familyFor(item.caseId)
+                if (family != null) {
+                    val key = family.name
+                    val previous = familyResults[key] ?: FamilyResult(0, 0)
+                    familyResults[key] = FamilyResult(previous.verified + 1, previous.exactMatches + if (reward > 0.0) 1 else 0)
+                }
                 if (learnVerifiedOutcome(taskId, item.structuredInput, expected, observed, reward, ref)) learned++
                 if (generated.attributionBound && generated.usedTransferRepresentationIds.isNotEmpty() &&
                     recordVerifiedOutcome(raw, verifier)
@@ -138,7 +148,7 @@ class ANS100ControlledBenchmarkRunner(
                 errors += "${item.caseId}: ${(error.message ?: error.javaClass.simpleName).take(120)}"
             }
         }
-        return TrainingReport(trustedTrainingCases.size, verified, learned, transferFeedback, errors)
+        return TrainingReport(trustedTrainingCases.size, verified, learned, transferFeedback, errors, familyResults)
     }
 
     fun runAll(
