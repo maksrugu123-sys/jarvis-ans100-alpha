@@ -78,7 +78,7 @@ class LocalTaskStrategyExperimentTest {
         val trials = listOf(
             LocalTaskStrategyTrial("a", false, true, true),
             LocalTaskStrategyTrial("b", false, false, true),
-            LocalTaskStrategyTrial("c", true, true, true),
+            LocalTaskStrategyTrial("c", true, false, true),
             LocalTaskStrategyTrial("d", true, true, true),
         )
         assertEquals(
