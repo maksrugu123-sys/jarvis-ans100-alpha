@@ -218,7 +218,7 @@ Question: What is the evidence status of 'connected' from fjord to glade? Answer
 Facts:
 - No evidence.
 
-Question: What is the evidence status of 'harbor' from harbor to indigo? Answer exactly YES, NO, or UNKNOWN.""",
+Question: What is the evidence status of 'connected' from harbor to indigo? Answer exactly YES, NO, or UNKNOWN.""",
             ),
             ANS100ControlledBenchmarkVerifier.BenchmarkCase(
                 "train-conflict-1",
