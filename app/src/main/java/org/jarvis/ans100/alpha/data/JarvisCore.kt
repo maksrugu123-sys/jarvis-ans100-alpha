@@ -614,17 +614,27 @@ class JarvisCore(
                     reasoningResult = reasoningEngine.planFor(parsedUnderstanding),
                     taskRunReport = LocalTaskOrchestrator(reasoningEngine).runFor(parsedUnderstanding),
                 )
-                lastUnderstanding = understanding
+                val taskMemoryContext = if (responseEngine.supportsWorkspaceMemory) {
+                    understanding.taskRunReport?.requestDecomposition?.let { decomposition ->
+                        LocalTaskMemoryContextBuilder().build(decomposition, ::retrieveMemories)
+                    }
+                } else {
+                    null
+                }
+                val enrichedUnderstanding = understanding.copy(taskMemoryContext = taskMemoryContext)
+                lastUnderstanding = enrichedUnderstanding
                 lastSignalContext = signalContext
                 lastDialogueNeuralAnalysis = dialogueNeuralAnalysis
                 val memories = if (responseEngine.supportsWorkspaceMemory) {
-                    retrieveMemories(clean)
+                    (retrieveMemories(clean) + taskMemoryContext?.allMemories().orEmpty())
+                        .distinctBy { it.id }
+                        .take(MAX_RETRIEVED_MEMORIES)
                 } else {
                     emptyList()
                 }
                 lastRetrievedMemoryCount = memories.size
                 responseEngine.respond(
-                    clean, context, memories, signalContext, understanding, dialogueNeuralAnalysis,
+                    clean, context, memories, signalContext, enrichedUnderstanding, dialogueNeuralAnalysis,
                 )
             }
         }
