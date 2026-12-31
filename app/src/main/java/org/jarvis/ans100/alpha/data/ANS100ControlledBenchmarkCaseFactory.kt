@@ -1,0 +1,74 @@
+package org.jarvis.ans100.alpha.data
+
+/**
+ * Deterministic, bounded expansion of synthetic training cases.
+ *
+ * The factory is deliberately separate from the held-out evaluation catalogue.
+ * A seed and generator version fully determine the generated IDs and inputs;
+ * no user-provided text can redefine the benchmark oracle.
+ */
+object ANS100ControlledBenchmarkCaseFactory {
+    const val GENERATOR_VERSION = "v2"
+    const val DEFAULT_SEED = 37
+    const val DEFAULT_CASES_PER_FAMILY = 8
+    const val MAX_CASES_PER_FAMILY = 16
+
+    fun createTrainingCases(
+        seed: Int = DEFAULT_SEED,
+        casesPerFamily: Int = DEFAULT_CASES_PER_FAMILY,
+    ): List<ANS100ControlledBenchmarkVerifier.BenchmarkCase> {
+        require(seed in 0..9_999) { "seed must be between 0 and 9999" }
+        require(casesPerFamily in 1..MAX_CASES_PER_FAMILY) {
+            "casesPerFamily must be between 1 and $MAX_CASES_PER_FAMILY"
+        }
+
+        val cases = ArrayList<ANS100ControlledBenchmarkVerifier.BenchmarkCase>(casesPerFamily * 4)
+        repeat(casesPerFamily) { index ->
+            val subject = entity(seed, index * 2)
+            val target = entity(seed, index * 2 + 1)
+            val idSuffix = "s$seed-$index"
+
+            cases += benchmarkCase(
+                "train-$GENERATOR_VERSION-positive-$idSuffix",
+                listOf("- $subject is connected to $target."),
+                "What is the evidence status of 'connected' from $subject to $target? Answer exactly YES, NO, or UNKNOWN.",
+            )
+            cases += benchmarkCase(
+                "train-$GENERATOR_VERSION-negative-$idSuffix",
+                listOf("- $subject is explicitly not connected to $target."),
+                "What is the evidence status of 'connected' from $subject to $target? Answer exactly YES, NO, or UNKNOWN.",
+            )
+            cases += benchmarkCase(
+                "train-$GENERATOR_VERSION-unknown-$idSuffix",
+                emptyList(),
+                "What is the evidence status of 'connected' from $subject to $target? Answer exactly YES, NO, or UNKNOWN.",
+            )
+            cases += benchmarkCase(
+                "train-$GENERATOR_VERSION-conflict-$idSuffix",
+                listOf(
+                    "- $subject is connected to $target.",
+                    "- $subject is explicitly not connected to $target.",
+                ),
+                "Classify the evidence about the claim that $subject connects to $target. Answer exactly YES, NO, CONFLICT, or UNKNOWN.",
+            )
+        }
+        return cases
+    }
+
+    private fun entity(seed: Int, index: Int): String = "node${seed}_${index}"
+
+    private fun benchmarkCase(
+        caseId: String,
+        facts: List<String>,
+        question: String,
+    ): ANS100ControlledBenchmarkVerifier.BenchmarkCase {
+        val factSection = if (facts.isEmpty()) "- No evidence." else facts.joinToString("\n")
+        val input = """Use only the supplied facts. Do not assume unstated relations.
+
+Facts:
+$factSection
+
+Question: $question"""
+        return ANS100ControlledBenchmarkVerifier.BenchmarkCase(caseId, input)
+    }
+}
