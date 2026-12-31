@@ -40,7 +40,14 @@ class LocalTaskStrategyExperiment(
     private val minimumVerifiedTrials: Int = 4,
     private val minimumImprovement: Double = 0.10,
 ) {
-    private val promoted = HashMap<LocalTaskOperation, LocalTaskExecutorKind>()
+    initialPromoted: Map<LocalTaskOperation, LocalTaskExecutorKind> = emptyMap(),
+    private val onPromotedChanged: (Map<LocalTaskOperation, LocalTaskExecutorKind>) -> Unit = {},
+) {
+    private val promoted = HashMap<LocalTaskOperation, LocalTaskExecutorKind>().apply {
+        putAll(initialPromoted.filter { (operation, executor) ->
+            propose(operation, listOf(executor)).isNotEmpty()
+        })
+    }
 
     init {
         require(minimumVerifiedTrials in 2..64)
@@ -62,12 +69,18 @@ class LocalTaskStrategyExperiment(
                 )
             }
 
+    @Synchronized
     fun preferredExecutor(operation: LocalTaskOperation): LocalTaskExecutorKind? = promoted[operation]
 
+    @Synchronized
+    fun snapshotPromoted(): Map<LocalTaskOperation, LocalTaskExecutorKind> = promoted.toMap()
+
+    @Synchronized
     fun evaluate(
         candidate: LocalTaskStrategyCandidate,
         trials: List<LocalTaskStrategyTrial>,
     ): LocalTaskStrategyExperimentReport {
+        require(candidate.executor != LocalTaskExecutorKind.UNSUPPORTED)
         val paired = trials.asSequence()
             .filter { it.independentlyVerified && it.taskId.isNotBlank() }
             .distinctBy { it.taskId }
@@ -82,11 +95,25 @@ class LocalTaskStrategyExperiment(
         val previous = promoted[candidate.operation]
         val decision = when {
             improvement >= minimumImprovement -> {
+                val before = promoted.toMap()
                 promoted[candidate.operation] = candidate.executor
+                runCatching { onPromotedChanged(promoted.toMap()) }
+                    .onFailure {
+                        promoted.clear()
+                        promoted.putAll(before)
+                        throw it
+                    }
                 LocalTaskStrategyDecision.PROMOTED
             }
             previous == candidate.executor && improvement < 0.0 -> {
+                val before = promoted.toMap()
                 promoted.remove(candidate.operation)
+                runCatching { onPromotedChanged(promoted.toMap()) }
+                    .onFailure {
+                        promoted.clear()
+                        promoted.putAll(before)
+                        throw it
+                    }
                 LocalTaskStrategyDecision.ROLLED_BACK
             }
             else -> LocalTaskStrategyDecision.KEPT_BASELINE
