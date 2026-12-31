@@ -201,3 +201,17 @@ The experiment evaluator compares baseline and candidate outcomes on the same he
 - Promotion state is process-local and currently not connected to the normal executor router or persisted across restarts. It is not yet a live self-improving strategy loop.
 - Results compare executor success on controlled task trials, not broad semantic quality or real-world correctness.
 - Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
+
+
+## C17.12 — Persisted strategy preferences and live routing
+
+The strategy experiment registry now accepts a persistence callback and restores previously promoted operation/executor preferences. Android stores only the bounded operation-to-registered-executor mapping in a dedicated SharedPreferences record; prompts, memory text, generated answers, and benchmark payloads are not stored there. A failed preference write rolls back the in-memory promotion rather than publishing an unpersisted choice.
+
+The task executor router now applies a promoted preference only when that executor is already present in the operation's registered candidate list. Other candidates remain available as fallbacks. ANALYZE continues running its available evidence paths; preference ordering does not suppress the lexical/neural combination.
+
+### Limits
+
+- C17.12 connects persistence and routing, but does not yet autonomously launch paired candidate experiments from ordinary user tasks.
+- The independent verifier remains mandatory. Existing controlled benchmark oracles verify the supported structured benchmark labels, but they do not independently score arbitrary SEARCH, SUMMARIZE, or other executor outputs.
+- The executor catalogue still has few genuine alternatives. Promotion affects only operations with multiple registered candidates and a completed trusted experiment.
+- Persisted preferences are not model weights or proof of general intelligence; they are small routing hints. Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
