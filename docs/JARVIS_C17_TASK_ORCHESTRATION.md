@@ -93,3 +93,18 @@ The selected executor is included in each result. The arithmetic parser rejects 
 - The lexical fallback is token extraction, not semantic reasoning.
 - Local calculation is a deliberately small arithmetic capability, not a general code interpreter.
 - Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
+
+ 
+## C17.5 — Multi-executor composition, retry, and conflict flags
+
+The task runner can now select more than one bounded executor for analysis. When neural telemetry is available, ANALYZE runs both the parent-request neural telemetry adapter and the lexical analyzer, then combines their outputs while preserving the executor identities. If the neural telemetry reports an exhausted processing budget, the lexical analyzer is used as a fallback and the failed attempt is counted.
+
+Each task result now records the selected executor list, retry count, and a conflict flag. A small reconciler flags only explicit opposite binary markers (ДА/НЕТ, YES/NO, TRUE/FALSE, подтверждено/опровергнуто) across independent outputs. It does not claim to detect arbitrary semantic contradictions. Conflicted results are not passed as verified dependencies.
+
+### Limits
+
+- The neural adapter reuses telemetry from the original user request; it does not rerun the neural network per subtask.
+- Neural telemetry and lexical token extraction are different evidence types, not two independent answers to the underlying factual question.
+- Retry is currently implemented for exhausted neural-analysis telemetry, with lexical analysis as the alternate method.
+- Conflict detection is intentionally narrow and catches only explicit binary polarity markers.
+- Tests are authored, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
