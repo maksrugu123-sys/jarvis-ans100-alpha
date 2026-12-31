@@ -169,3 +169,20 @@ The strategy ranker also tracks consecutive local failures. Repeated failures te
 - A recorded success means only that the local executor passed its existing structural/status check; it does not establish factual correctness or user satisfaction.
 - The current executor catalogue remains narrow and most operations still have only one candidate, so strategy selection changes only where alternatives are actually available.
 - Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
+
+
+## C17.10 — Operation-aware strategy evaluation and rollback
+
+Executor history is now partitioned by the task operation as well as executor identity. A successful ANALYZE attempt therefore does not inflate the SEARCH strategy score. Each operation/executor pair keeps a bounded recent outcome window and an earlier comparison window, alongside lifetime aggregate counts and smoothed latency.
+
+The ranker compares recent success with the earlier window. When enough observations exist and recent outcomes are degrading, it temporarily falls back to the long-run score rather than promoting or demoting a strategy based on a short noisy streak. Otherwise, sufficiently populated recent results contribute to ranking. Repeated consecutive failures still apply an additional temporary penalty. Individual fallback attempts are attributed separately, so a failed primary executor is not credited with the backup executor's success.
+
+The strategy report now includes operation, recent success rate, and trend (INSUFFICIENT_DATA, IMPROVING, DEGRADING, STABLE).
+
+### Limits
+
+- This compares local executor completion outcomes, not factual correctness, semantic answer quality, or user satisfaction.
+- Current task execution offers few genuine alternative executors; the ranking affects only operations where multiple alternatives are registered. ANALYZE continues combining its available evidence paths.
+- Rollback means reverting to the long-run heuristic score when recent results degrade. It does not roll back neural weights, model parameters, or application data.
+- History remains process-local and is lost when the Android process restarts.
+- Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
