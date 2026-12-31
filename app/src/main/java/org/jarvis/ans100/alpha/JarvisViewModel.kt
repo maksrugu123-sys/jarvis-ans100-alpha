@@ -1280,6 +1280,12 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                                         .append(fact.objectValue).append(' ')
                                 }
                                 append("ask ")
+                                    .append(
+                                        when (structured.query.relation) {
+                                            "directed_path_at_most_two" -> "path_two_hop"
+                                            else -> "connected"
+                                        },
+                                    ).append(' ')
                                     .append(structured.query.subject).append(' ')
                                     .append(structured.query.objectValue)
                             }
