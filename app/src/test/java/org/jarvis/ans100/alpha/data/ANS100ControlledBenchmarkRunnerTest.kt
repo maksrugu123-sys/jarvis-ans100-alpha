@@ -141,6 +141,29 @@ Question: What is the evidence status of 'connected' from atlas to boreal? Answe
         assertFalse(report.results.single().feedbackRecorded)
     }
 
+    @Test fun baselineEvaluationCanDisableTransferFeedbackWrites() {
+        val item = case()
+        val verifier = ANS100ControlledBenchmarkVerifier(listOf(item))
+        var recordCalls = 0
+        val runner = ANS100ControlledBenchmarkRunner(
+            cases = listOf(item),
+            verifier = verifier,
+            generate = { taskId, prompt ->
+                TaskScopedGeneration(taskId, prompt, "YES", listOf("representation-1"), true)
+            },
+            recordVerifiedOutcome = { _, _ ->
+                recordCalls++
+                true
+            },
+        )
+
+        val report = runner.runAll("baseline-run", recordTransferFeedback = false)
+
+        assertEquals(1, report.passedCount)
+        assertEquals(0, recordCalls)
+        assertFalse(report.results.single().feedbackRecorded)
+    }
+
     @Test fun recordsOnlyVerifierAcceptedFeedbackForBoundTransferredExamples() {
         val item = case()
         val verifier = ANS100ControlledBenchmarkVerifier(listOf(item))
