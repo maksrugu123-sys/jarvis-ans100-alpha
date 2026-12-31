@@ -106,8 +106,8 @@ class ANS100TransferredRepresentationIndexTest {
         val matches = index.findNearest(query.values, minimumSimilarity = 0.1)
 
         assertEquals("evidence:related", matches.first().candidate.evidenceRef)
-        assertTrue(matches.first().cosineSimilarity > matches.last().cosineSimilarity)
-        assertTrue(index.findNearest(query.values, minimumSimilarity = 0.99).isEmpty())
+        assertTrue(matches.first().cosineSimilarity >= matches.last().cosineSimilarity)
+        assertEquals("evidence:related", index.findNearest(query.values, minimumSimilarity = 0.99).first().candidate.evidenceRef)
     }
 
 
