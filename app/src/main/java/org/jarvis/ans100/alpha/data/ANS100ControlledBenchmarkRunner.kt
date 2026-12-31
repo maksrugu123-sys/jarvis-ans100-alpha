@@ -1,5 +1,6 @@
 package org.jarvis.ans100.alpha.data
 
+import java.security.MessageDigest
 import java.util.UUID
 
 /**
@@ -60,9 +61,18 @@ class ANS100ControlledBenchmarkRunner(
     init {
         require(benchmarkCases.isNotEmpty() && benchmarkCases.size <= ANS100ControlledBenchmarkVerifier.MAX_CASES)
         require(benchmarkCases.map { it.caseId }.distinct().size == benchmarkCases.size)
-        require(benchmarkCases.all { verifier.evidenceRefFor(it.caseId) != null }) {
-            "Every runner case must be registered in the independent verifier."
+        require(benchmarkCases.all { item ->
+            verifier.evidenceRefFor(item.caseId) == evidenceRef(item.caseId, item.structuredInput)
+        }) {
+            "Every runner input must exactly match the case registered in the independent verifier."
         }
+    }
+
+    private fun evidenceRef(caseId: String, input: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(input.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        return "benchmark:$caseId:$digest"
     }
 
     fun runAll(runId: String = UUID.randomUUID().toString()): Report {
