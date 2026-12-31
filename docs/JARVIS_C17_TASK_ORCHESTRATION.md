@@ -155,3 +155,17 @@ LocalTaskAdaptiveResourcePolicy starts with a conservative two-worker budget (or
 - Performance history and adaptive budget are process-local and per task-context build; they are not persisted across app restarts or learned as neural weights.
 - Resource allocation is based on task outcomes and latency only; it does not inspect CPU load, RAM, battery, thermal state, or Android lifecycle pressure.
 - Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
+
+
+## C17.9 — Cross-turn executor strategy memory and failure recovery
+
+The executor outcome tracker is now shared by task-context builders for the lifetime of the Android process, so later turns can reuse aggregate experience instead of starting with an empty profile on every message. It stores only bounded counters and smoothed latency per known executor; prompts, task text, memory contents, and generated outputs are never retained.
+
+The strategy ranker also tracks consecutive local failures. Repeated failures temporarily demote that executor when alternatives exist; a subsequent locally successful run clears the failure streak while preserving the aggregate history. ANALYZE continues to combine all available evidence paths and is not reduced to a single fastest strategy.
+
+### Limits
+
+- This is process-lifetime heuristic strategy adaptation, not persistent learning across app restarts and not neural-weight training.
+- A recorded success means only that the local executor passed its existing structural/status check; it does not establish factual correctness or user satisfaction.
+- The current executor catalogue remains narrow and most operations still have only one candidate, so strategy selection changes only where alternatives are actually available.
+- Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
