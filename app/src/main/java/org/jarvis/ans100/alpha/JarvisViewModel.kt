@@ -1201,7 +1201,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 val trainingCases = ANS100ControlledBenchmarkRunner.defaultTrainingCases()
                 val evaluationCases = ANS100ControlledBenchmarkRunner.defaultCases()
                 val verifier = ANS100ControlledBenchmarkVerifier(trainingCases + evaluationCases)
-                val runId = UUID.randomUUID().toString()
+                val runId = UUID.randomUUID().toString().replace("-", "").take(12)
                 val runner = ANS100ControlledBenchmarkRunner(
                     cases = evaluationCases,
                     verifier = verifier,
@@ -1235,10 +1235,15 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         }
                     },
                 )
+                val baselineReport = runner.runAll("$runId-pre", recordTransferFeedback = false)
                 val trainingReport = runner.runTrainingBatch(runId)
-                val evaluationReport = runner.runAll(runId)
-                trainingReport.toDisplayText() + "\nОтложенная проверка (не использовалась для обучения):\n" +
-                    evaluationReport.toDisplayText()
+                val evaluationReport = runner.runAll("$runId-post")
+                val delta = evaluationReport.passedCount - baselineReport.passedCount
+                "До обучения: ${baselineReport.passedCount}/${baselineReport.totalCount} точных совпадений.\\n" +
+                    trainingReport.toDisplayText() +
+                    "\\nПосле обучения на отложенных задачах:\\n" +
+                    evaluationReport.toDisplayText() +
+                    "\\nИзменение точных совпадений: ${if (delta > 0) "+" else ""}$delta."
             }
             mainHandler.post {
                 val previous = mutableState.value.sequenceTraining
