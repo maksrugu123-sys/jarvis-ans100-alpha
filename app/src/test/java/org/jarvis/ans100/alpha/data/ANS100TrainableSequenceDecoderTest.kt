@@ -77,11 +77,11 @@ class ANS100TrainableSequenceDecoderTest {
             epochs = 5,
         )
 
-        val report = decoder.fineTuneContinuation("кот qqq", "да", epochs = 2)
+        val report = decoder.fineTuneContinuation("кот 漢字", "да", epochs = 2)
 
         assertEquals(1, report.exampleCount)
         assertThrows(IllegalArgumentException::class.java) {
-            decoder.fineTuneContinuation("кот", "zebra", epochs = 2)
+            decoder.fineTuneContinuation("кот", "漢字", epochs = 2)
         }
     }
 
