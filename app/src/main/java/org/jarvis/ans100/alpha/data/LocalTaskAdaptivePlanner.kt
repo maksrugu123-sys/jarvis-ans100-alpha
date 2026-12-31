@@ -86,7 +86,7 @@ class LocalTaskAdaptivePlanner(
     ): List<String> {
         if (prior.isEmpty()) return emptyList()
         val referencesPrior = Regex(
-            """(?iu)\\b(его|её|их|этот|эту|эти|такой|результат|результаты|данные|предыдущий|предыдущие|it|them|this|that|those|result|results|above)\\b"""
+            """(?iu)\b(его|её|их|этот|эту|эти|такой|результат|результаты|данные|предыдущий|предыдущие|it|them|this|that|those|result|results|above)\b"""
         ).containsMatchIn(step.objective)
         if (referencesPrior) return prior.map { it.id }
 
