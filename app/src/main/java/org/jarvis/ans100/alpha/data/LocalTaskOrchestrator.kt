@@ -295,6 +295,7 @@ data class LocalTaskStepExecutionResult(
     val dependencyResultIds: List<String>,
     val evidenceMemoryIds: List<String>,
     val verificationNote: String,
+    val selectedExecutor: LocalTaskExecutorKind = LocalTaskExecutorKind.UNSUPPORTED,
 ) {
     val verified: Boolean get() = status == LocalTaskStepExecutionStatus.COMPLETED_VERIFIED
 }
@@ -351,6 +352,7 @@ class LocalTaskMemoryContextBuilder(
     fun build(
         decomposition: LocalTaskDecomposition,
         retrieve: (String) -> List<LocalWorkspaceMemory>,
+        neuralSignalSummary: String? = null,
     ): LocalTaskMemoryContext {
         val completedContexts = LinkedHashMap<String, LocalTaskStepMemoryContext>()
         val completedResults = LinkedHashMap<String, LocalTaskStepExecutionResult>()
@@ -371,7 +373,7 @@ class LocalTaskMemoryContextBuilder(
                 memories = memories,
             )
             completedContexts[subtask.id] = context
-            val result = executeSubtask(subtask, context, dependencyResults)
+            val result = executeSubtask(subtask, context, dependencyResults, neuralSignalSummary)
             completedResults[subtask.id] = result
         }
         return LocalTaskMemoryContext(
@@ -388,9 +390,14 @@ class LocalTaskMemoryContextBuilder(
         subtask: LocalRequestSubtask,
         context: LocalTaskStepMemoryContext,
         dependencies: List<LocalTaskStepExecutionResult>,
+        neuralSignalSummary: String?,
     ): LocalTaskStepExecutionResult {
         val verifiedDependencies = dependencies.filter { it.verified }
         val dependencyIds = verifiedDependencies.map { it.subtaskId }
+        val executor = LocalTaskExecutorRouter().select(
+            subtask.operation,
+            neuralSignalAvailable = !neuralSignalSummary.isNullOrBlank(),
+        )
         fun result(
             status: LocalTaskStepExecutionStatus,
             output: String,
@@ -404,14 +411,14 @@ class LocalTaskMemoryContextBuilder(
             dependencyResultIds = dependencyIds,
             evidenceMemoryIds = evidenceIds,
             verificationNote = note,
+            selectedExecutor = executor,
         )
 
-        return when (subtask.operation) {
-            LocalTaskOperation.SEARCH -> {
+        return when (executor) {
+            LocalTaskExecutorKind.APPROVED_MEMORY -> {
                 val matches = context.memories
                 if (matches.isEmpty()) result(
-                    LocalTaskStepExecutionStatus.NO_RESULT,
-                    "",
+                    LocalTaskStepExecutionStatus.NO_RESULT, "",
                     "Поиск по локальной одобренной памяти выполнен; совпадений нет.",
                 ) else result(
                     LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
@@ -420,7 +427,12 @@ class LocalTaskMemoryContextBuilder(
                     matches.map { it.id },
                 )
             }
-            LocalTaskOperation.ANALYZE -> {
+            LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT -> result(
+                LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+                neuralSignalSummary.orEmpty(),
+                "Использованы телеметрические сигналы нейронного анализа исходного запроса; отдельный повторный запуск сети для подшага не выполнялся.",
+            )
+            LocalTaskExecutorKind.LEXICAL_ANALYZER -> {
                 val terms = Regex("[\\p{L}\\p{N}]{3,}")
                     .findAll(subtask.objective.lowercase(Locale.ROOT))
                     .map { it.value }.distinct().take(12).toList()
@@ -433,10 +445,24 @@ class LocalTaskMemoryContextBuilder(
                     "Проверено: токены получены непосредственно из текста подзадачи.",
                 )
             }
-            LocalTaskOperation.SUMMARIZE -> {
-                val source = verifiedDependencies.flatMap { dependency ->
-                    listOf(dependency.output)
-                }.filter(String::isNotBlank) + context.memories.map { it.content }
+            LocalTaskExecutorKind.LOCAL_CALCULATOR -> {
+                val expression = Regex("""[0-9().+*/\\-]{1,96}""")
+                    .findAll(subtask.objective)
+                    .map { it.value.trim() }
+                    .firstOrNull { candidate -> candidate.any { it in "+-*/" } }
+                val value = expression?.let { LocalBoundedCalculator(it).evaluate() }
+                if (value == null) result(
+                    LocalTaskStepExecutionStatus.NO_RESULT, "",
+                    "Не удалось безопасно разобрать арифметическое выражение; внешние вычислители не запускались.",
+                ) else result(
+                    LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+                    "${expression} = ${value}",
+                    "Проверено: выражение вычислено локальным ограниченным парсером без eval и внешних процессов.",
+                )
+            }
+            LocalTaskExecutorKind.LOCAL_SUMMARIZER -> {
+                val source = verifiedDependencies.map { it.output }.filter(String::isNotBlank) +
+                    context.memories.map { it.content }
                 if (source.isEmpty()) result(
                     LocalTaskStepExecutionStatus.NO_RESULT, "",
                     "Нет подтверждённых результатов зависимостей или подходящих записей памяти.",
@@ -447,7 +473,7 @@ class LocalTaskMemoryContextBuilder(
                     context.memories.map { it.id },
                 )
             }
-            LocalTaskOperation.VERIFY -> {
+            LocalTaskExecutorKind.DEPENDENCY_VERIFIER -> {
                 val allDependenciesPresent = subtask.dependencyIds.isNotEmpty() &&
                     dependencies.size == subtask.dependencyIds.size
                 val allDependenciesVerified = allDependenciesPresent && dependencies.all { it.verified }
@@ -457,16 +483,108 @@ class LocalTaskMemoryContextBuilder(
                     "Проверены наличие, порядок и статус результатов зависимостей; внешняя истинность не устанавливается.",
                     dependencies.flatMap { it.evidenceMemoryIds }.distinct(),
                 ) else result(
-                    LocalTaskStepExecutionStatus.VERIFICATION_FAILED,
-                    "",
+                    LocalTaskStepExecutionStatus.VERIFICATION_FAILED, "",
                     "Проверка отклонена: отсутствует результат зависимости или он не прошёл локальную проверку.",
                 )
             }
-            else -> result(
-                LocalTaskStepExecutionStatus.UNSUPPORTED,
-                "",
-                "Операция пока не поддерживается локальным исполнителем; выполнение не заявляется.",
+            LocalTaskExecutorKind.UNSUPPORTED -> result(
+                LocalTaskStepExecutionStatus.UNSUPPORTED, "",
+                "Для этой операции нет разрешённого локального исполнителя; выполнение не заявляется.",
             )
         }
+    }
+}
+
+enum class LocalTaskExecutorKind {
+    APPROVED_MEMORY,
+    NEURAL_SIGNAL_CONTEXT,
+    LEXICAL_ANALYZER,
+    LOCAL_CALCULATOR,
+    LOCAL_SUMMARIZER,
+    DEPENDENCY_VERIFIER,
+    UNSUPPORTED,
+}
+
+/** Deterministic capability router. It selects only executors actually available. */
+class LocalTaskExecutorRouter {
+    fun select(operation: LocalTaskOperation, neuralSignalAvailable: Boolean): LocalTaskExecutorKind =
+        when (operation) {
+            LocalTaskOperation.SEARCH -> LocalTaskExecutorKind.APPROVED_MEMORY
+            LocalTaskOperation.ANALYZE -> if (neuralSignalAvailable) {
+                LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT
+            } else {
+                LocalTaskExecutorKind.LEXICAL_ANALYZER
+            }
+            LocalTaskOperation.CALCULATE -> LocalTaskExecutorKind.LOCAL_CALCULATOR
+            LocalTaskOperation.SUMMARIZE -> LocalTaskExecutorKind.LOCAL_SUMMARIZER
+            LocalTaskOperation.VERIFY -> LocalTaskExecutorKind.DEPENDENCY_VERIFIER
+            else -> LocalTaskExecutorKind.UNSUPPORTED
+        }
+}
+
+/** Small arithmetic parser; no eval, scripting, reflection, or external process execution. */
+private class LocalBoundedCalculator(expression: String) {
+    private val source = expression.filterNot(Char::isWhitespace)
+    private var position = 0
+
+    fun evaluate(): Double? = runCatching {
+        require(source.length in 1..96)
+        require(source.any { it in "+-*/" })
+        val value = parseExpression()
+        require(position == source.length)
+        require(value.isFinite() && kotlin.math.abs(value) <= 1.0e12)
+        value
+    }.getOrNull()
+
+    private fun parseExpression(): Double {
+        var value = parseTerm()
+        while (position < source.length && (source[position] == '+' || source[position] == '-')) {
+            val op = source[position++]
+            val right = parseTerm()
+            value = if (op == '+') value + right else value - right
+        }
+        return value
+    }
+
+    private fun parseTerm(): Double {
+        var value = parseFactor()
+        while (position < source.length && (source[position] == '*' || source[position] == '/')) {
+            val op = source[position++]
+            val right = parseFactor()
+            require(op != '/' || right != 0.0)
+            value = if (op == '*') value * right else value / right
+        }
+        return value
+    }
+
+    private fun parseFactor(): Double {
+        require(position < source.length)
+        if (source[position] == '+' || source[position] == '-') {
+            val negative = source[position++] == '-'
+            val value = parseFactor()
+            return if (negative) -value else value
+        }
+        if (source[position] == '(') {
+            position++
+            val value = parseExpression()
+            require(position < source.length && source[position] == ')')
+            position++
+            return value
+        }
+        val start = position
+        var decimalSeen = false
+        while (position < source.length) {
+            val ch = source[position]
+            if (ch.isDigit()) {
+                position++
+            } else if (ch == '.' && !decimalSeen) {
+                decimalSeen = true
+                position++
+            } else {
+                break
+            }
+        }
+        require(position > start)
+        return source.substring(start, position).toDouble()
     }
 }
