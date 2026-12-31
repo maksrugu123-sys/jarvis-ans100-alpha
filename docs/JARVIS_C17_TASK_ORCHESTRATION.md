@@ -186,3 +186,18 @@ The strategy report now includes operation, recent success rate, and trend (INSU
 - Rollback means reverting to the long-run heuristic score when recent results degrade. It does not roll back neural weights, model parameters, or application data.
 - History remains process-local and is lost when the Android process restarts.
 - Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
+
+
+## C17.11 — Bounded strategy proposals and held-out experiments
+
+JARVIS can now create metadata-only proposals for alternative strategies using the existing registered executor catalogue. A proposal names one operation and one already-registered executor; it does not generate executable code, create a new capability, or invoke an external tool.
+
+The experiment evaluator compares baseline and candidate outcomes on the same held-out task IDs. Only distinct trials marked as independently verified count. A candidate is promoted for the current process only when it has at least the configured minimum number of verified paired trials and exceeds the baseline by the configured improvement margin. If a previously promoted candidate later underperforms the baseline, the preference is removed and routing falls back to the baseline. Insufficient or neutral evidence never promotes a candidate.
+
+### Limits
+
+- This is an experiment/evaluation primitive, not autonomous invention of new algorithms. Candidate executors must already exist in the fixed allowlist.
+- The independent-verification flag is a trust boundary: production callers must set it only after an independent oracle has checked the exact paired task. This component does not itself supply that oracle.
+- Promotion state is process-local and currently not connected to the normal executor router or persisted across restarts. It is not yet a live self-improving strategy loop.
+- Results compare executor success on controlled task trials, not broad semantic quality or real-world correctness.
+- Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
