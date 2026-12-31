@@ -10,6 +10,10 @@ class LocalTaskStrategyExperimentHarness(
 ) {
     data class HeldOutCase(val taskId: String, val input: String)
 
+    init {
+        require(maxCases in 1..64)
+    }
+
     data class TrialRunReport(
         val experimentReport: LocalTaskStrategyExperimentReport,
         val attemptedPairs: Int,
