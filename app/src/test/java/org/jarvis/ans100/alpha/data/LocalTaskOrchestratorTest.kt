@@ -131,6 +131,50 @@ class LocalTaskOrchestratorTest {
         assertFalse(context.executionResults[1].verified)
     }
 
+
+    @Test
+    fun routesSubtasksToAvailableExecutors() {
+        val router = LocalTaskExecutorRouter()
+        assertEquals(LocalTaskExecutorKind.APPROVED_MEMORY,
+            router.select(LocalTaskOperation.SEARCH, neuralSignalAvailable = false))
+        assertEquals(LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT,
+            router.select(LocalTaskOperation.ANALYZE, neuralSignalAvailable = true))
+        assertEquals(LocalTaskExecutorKind.LEXICAL_ANALYZER,
+            router.select(LocalTaskOperation.ANALYZE, neuralSignalAvailable = false))
+        assertEquals(LocalTaskExecutorKind.LOCAL_CALCULATOR,
+            router.select(LocalTaskOperation.CALCULATE, neuralSignalAvailable = false))
+        assertEquals(LocalTaskExecutorKind.DEPENDENCY_VERIFIER,
+            router.select(LocalTaskOperation.VERIFY, neuralSignalAvailable = false))
+        assertEquals(LocalTaskExecutorKind.UNSUPPORTED,
+            router.select(LocalTaskOperation.FIX, neuralSignalAvailable = true))
+    }
+
+    @Test
+    fun calculatorExecutesBoundedArithmeticWithoutExternalTools() {
+        val decomposition = LocalTaskRequestDecomposer().decompose("Вычисли 2 + 3 * 4")
+        val context = LocalTaskMemoryContextBuilder().build(decomposition) { emptyList() }
+        val result = context.executionResults.single()
+
+        assertEquals(LocalTaskExecutorKind.LOCAL_CALCULATOR, result.selectedExecutor)
+        assertEquals(LocalTaskStepExecutionStatus.COMPLETED_VERIFIED, result.status)
+        assertTrue(result.output.contains("14.0"))
+    }
+
+    @Test
+    fun neuralExecutorUsesOnlyAvailableParentRequestTelemetry() {
+        val decomposition = LocalTaskRequestDecomposer().decompose("Проанализируй текст")
+        val context = LocalTaskMemoryContextBuilder().build(
+            decomposition,
+            retrieve = { emptyList() },
+            neuralSignalSummary = "Нейронный анализ исходного запроса: активных признаков=4",
+        )
+        val result = context.executionResults.single()
+
+        assertEquals(LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT, result.selectedExecutor)
+        assertTrue(result.output.contains("активных признаков=4"))
+        assertTrue(result.verificationNote.contains("отдельный повторный запуск сети"))
+    }
+
     @Test
     fun decomposesExecutesAndVerifiesMultiStepGoal() {
         val problem = LocalReasoningProblem(
