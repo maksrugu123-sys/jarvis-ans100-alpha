@@ -1228,12 +1228,18 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                                 if (structured.facts.isEmpty()) append("none ")
                                 structured.facts.forEach { fact ->
                                     append(fact.subject).append(' ')
-                                        .append(fact.relation).append(' ')
+                                        .append(
+                                            when (fact.relation) {
+                                                "connected_positive" -> "positive"
+                                                "connected_negative" -> "negative"
+                                                "directed_link" -> "link"
+                                                else -> "evidence"
+                                            },
+                                        ).append(' ')
                                         .append(fact.objectValue).append(' ')
                                 }
-                                append("query ")
+                                append("ask ")
                                     .append(structured.query.subject).append(' ')
-                                    .append(structured.query.relation).append(' ')
                                     .append(structured.query.objectValue)
                             }
                             val cycleResult = adaptiveLearningCycle.observe(
