@@ -834,7 +834,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                                     neuronComputePreferences.save(mode)
                                 },
                                 ansNeuronRamBudgetMb = ansNeuronRamBudgetMb,
-                                ansNeuronRamBudgetMaxMb = neuronRamProfile.maximumBudgetMb,
+                                ansNeuronRamBudgetMaxMb = org.jarvis.ans100.alpha.data.AndroidNeuronRamBudgetPreferences.ALLOWED_BUDGETS_MB.maxOrNull() ?: 2_048,
                                 ansNeuronRamDeviceSummary = neuronRamProfile.summary,
                                 onAnsNeuronRamBudgetChange = { mb ->
                                     if (mb in org.jarvis.ans100.alpha.data.AndroidNeuronRamBudgetPreferences.ALLOWED_BUDGETS_MB) {
@@ -4032,7 +4032,7 @@ private fun SettingsPanel(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            "Автоматический максимум устройства: ${ansNeuronRamBudgetMaxMb} МБ",
+                            "Максимальная цель кэша ANS: ${ansNeuronRamBudgetMaxMb} МБ",
                             fontWeight = FontWeight.Medium,
                         )
                         var ramBudgetInput by rememberSaveable(ansNeuronRamBudgetMb, ansNeuronRamBudgetMaxMb) {
@@ -4080,10 +4080,10 @@ private fun SettingsPanel(
                                 )
                             }
                         }
-                        val effectiveRamBudgetMb = ansNeuronRamBudgetMb.coerceAtMost(ansNeuronRamBudgetMaxMb)
+                        val effectiveRamBudgetMb = ansNeuronRamBudgetMb
                         val hotSetCapacity = org.jarvis.ans100.alpha.data.AndroidNeuronRamBudgetPreferences.hotSetCapacityFor(effectiveRamBudgetMb)
                         Text(
-                            "Цель: ${ansNeuronRamBudgetMb} МБ · безопасно доступно сейчас: ${effectiveRamBudgetMb} МБ · расчётная ёмкость кэша: ${hotSetCapacity} нейронов. Применяется при следующем создании сети.",
+                            "Целевой бюджет кэша: ${effectiveRamBudgetMb} МБ · расчётная ёмкость: ${hotSetCapacity} нейронов. Память выделяется по мере заполнения; фактический предел задаёт Android.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
