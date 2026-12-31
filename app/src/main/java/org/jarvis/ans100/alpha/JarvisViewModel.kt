@@ -1237,7 +1237,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 )
                 val trainingReport = runner.runTrainingBatch(runId)
                 val evaluationReport = runner.runAll(runId)
-                trainingReport.toDisplayText() + "\\nОтложенная проверка (не использовалась для обучения):\\n" +
+                trainingReport.toDisplayText() + "\nОтложенная проверка (не использовалась для обучения):\n" +
                     evaluationReport.toDisplayText()
             }
             mainHandler.post {
