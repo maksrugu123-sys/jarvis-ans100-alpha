@@ -213,6 +213,7 @@ class LocalConversationRuntimeTest {
         var engineCalled = false
         val engine = object : LocalResponseEngine {
             override val backendLabel = "fake-response-engine"
+            override val supportsWorkspaceMemory = true
             override fun respond(
                 prompt: String,
                 recentHistory: List<LocalConversationMessage>,
@@ -289,7 +290,7 @@ class LocalConversationRuntimeTest {
         assertTrue(!coordinator.status().externalActionsEnabled)
         assertTrue(coordinator.status().understandingIntegratedIntoConversation)
         assertEquals("question", coordinator.status().lastUnderstandingIntent)
-        assertTrue(messages.last().text == "model reply")
+        assertEquals("response reply", messages.last().text)
     }
 
     @Test
