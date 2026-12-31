@@ -486,11 +486,9 @@ class ANS100NeuralResponseGenerator(
         const val MAX_HISTORY_EXCERPT_CHARS = 360
         const val MAX_PLAN_STEPS = 4
         const val MIN_LEARNED_GENERATION_TOKENS = 2
-        const val MIN_LEARNED_GENERATION_CONFIDENCE = 0.25
         const val MIN_TRAINED_EXAMPLES = 3
         const val MIN_NEURAL_MARGIN = 0.15
         const val MIN_MEMORY_MATCH_RATIO = 0.20
-        private val COMPLETE_END_MARKERS = setOf('.', '!', '?')
         private val AFFIRMATIVE_FOLLOW_THROUGH = setOf(
             "давай", "да", "ок", "окей", "ладно", "поехали", "согласен", "yes", "yeah", "ok", "okay", "sure", "go",
         )
