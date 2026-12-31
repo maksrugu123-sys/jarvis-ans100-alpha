@@ -82,6 +82,7 @@ import org.jarvis.ans100.alpha.data.ANS100CanonicalReadoutDecoder
 import org.jarvis.ans100.alpha.data.ANS100BenchmarkTraceStore
 import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkVerifier
 import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkRunner
+import org.jarvis.ans100.alpha.data.ANS100StructuredBenchmarkInputAdapter
 import java.util.UUID
 import java.security.MessageDigest
 import java.util.Locale
@@ -1201,6 +1202,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 val trainingCases = ANS100ControlledBenchmarkRunner.defaultTrainingCases()
                 val evaluationCases = ANS100ControlledBenchmarkRunner.defaultCases()
                 val verifier = ANS100ControlledBenchmarkVerifier(trainingCases + evaluationCases)
+                val trainingInputAdapter = ANS100StructuredBenchmarkInputAdapter()
                 val runId = UUID.randomUUID().toString().replace("-", "").take(12)
                 val runner = ANS100ControlledBenchmarkRunner(
                     cases = evaluationCases,
@@ -1220,11 +1222,25 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                             val digest = MessageDigest.getInstance("SHA-256")
                                 .digest(evidenceRef.toByteArray(Charsets.UTF_8))
                                 .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                            val structured = trainingInputAdapter.createBatch(taskId, prompt, 1L)
+                            val decoderPrompt = buildString {
+                                append("facts ")
+                                if (structured.facts.isEmpty()) append("none ")
+                                structured.facts.forEach { fact ->
+                                    append(fact.subject).append(' ')
+                                        .append(fact.relation).append(' ')
+                                        .append(fact.objectValue).append(' ')
+                                }
+                                append("query ")
+                                    .append(structured.query.subject).append(' ')
+                                    .append(structured.query.relation).append(' ')
+                                    .append(structured.query.objectValue)
+                            }
                             val cycleResult = adaptiveLearningCycle.observe(
                                 ANS100AdaptiveLearningCycle.Experience(
                                     id = "benchmark-learn-$digest",
                                     domain = ANS100AdaptiveLearningCycle.TaskDomain.LANGUAGE,
-                                    input = prompt,
+                                    input = decoderPrompt,
                                     expectedOutcome = expected,
                                     observedOutcome = observed.take(ANS100AdaptiveLearningCycle.MAX_TEXT_CHARS),
                                     reward = reward,
