@@ -223,7 +223,7 @@ class LocalTaskOrchestratorTest {
         val result = context.executionResults.single()
 
         assertEquals(LocalTaskStepExecutionStatus.COMPLETED_VERIFIED, result.status)
-        assertEquals(listOf(LocalTaskExecutorKind.LEXICAL_ANALYZER), result.selectedExecutors)
+        assertEquals(listOf(LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT, LocalTaskExecutorKind.LEXICAL_ANALYZER), result.selectedExecutors)
         assertEquals(1, result.retryCount)
         assertTrue(result.verificationNote.contains("резервным способом"))
     }
