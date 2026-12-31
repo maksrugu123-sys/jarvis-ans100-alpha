@@ -39,7 +39,6 @@ data class LocalTaskStrategyExperimentReport(
 class LocalTaskStrategyExperiment(
     private val minimumVerifiedTrials: Int = 4,
     private val minimumImprovement: Double = 0.10,
-) {
     initialPromoted: Map<LocalTaskOperation, LocalTaskExecutorKind> = emptyMap(),
     private val onPromotedChanged: (Map<LocalTaskOperation, LocalTaskExecutorKind>) -> Unit = {},
 ) {
