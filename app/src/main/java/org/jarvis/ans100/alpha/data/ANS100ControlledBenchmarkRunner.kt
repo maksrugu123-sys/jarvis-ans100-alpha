@@ -15,6 +15,15 @@ class ANS100ControlledBenchmarkRunner(
         ANS100TransferOutcomeAttribution.RawTaskOutcome,
         ANS100TransferOutcomeAttribution.IndependentVerifier,
     ) -> Boolean,
+    trainingCases: Collection<ANS100ControlledBenchmarkVerifier.BenchmarkCase> = emptyList(),
+    private val learnVerifiedOutcome: (
+        taskId: String,
+        prompt: String,
+        expected: String,
+        observed: String,
+        reward: Double,
+        evidenceRef: String,
+    ) -> Boolean = { _, _, _, _, _, _ -> false },
 ) {
     data class CaseResult(
         val caseId: String,
@@ -56,12 +65,27 @@ class ANS100ControlledBenchmarkRunner(
         }
     }
 
+    data class TrainingReport(
+        val attempted: Int,
+        val independentlyVerified: Int,
+        val languageUpdatesApplied: Int,
+        val transferFeedbackRecorded: Int,
+        val errors: List<String>,
+    ) {
+        fun toDisplayText(): String =
+            "Обучающий этап: $independentlyVerified/$attempted эталонных проверок подтверждено; " +
+                "обновлений языкового декодера: $languageUpdatesApplied; " +
+                "обратных связей переноса: $transferFeedbackRecorded." +
+                if (errors.isEmpty()) "" else " Ошибки: " + errors.joinToString("; ")
+    }
+
     private val benchmarkCases = cases.toList()
+    private val trustedTrainingCases = trainingCases.toList()
 
     init {
-        require(benchmarkCases.isNotEmpty() && benchmarkCases.size <= ANS100ControlledBenchmarkVerifier.MAX_CASES)
-        require(benchmarkCases.map { it.caseId }.distinct().size == benchmarkCases.size)
-        require(benchmarkCases.all { item ->
+        require(benchmarkCases.isNotEmpty() && benchmarkCases.size + trustedTrainingCases.size <= ANS100ControlledBenchmarkVerifier.MAX_CASES)
+        require((benchmarkCases + trustedTrainingCases).map { it.caseId }.distinct().size == benchmarkCases.size + trustedTrainingCases.size)
+        require((benchmarkCases + trustedTrainingCases).all { item ->
             verifier.evidenceRefFor(item.caseId) == evidenceRef(item.caseId, item.structuredInput)
         }) {
             "Every runner input must exactly match the case registered in the independent verifier."
@@ -73,6 +97,48 @@ class ANS100ControlledBenchmarkRunner(
             .digest(input.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
         return "benchmark:$caseId:$digest"
+    }
+
+    /**
+     * Uses a separate trusted training split. The oracle verifies the observed
+     * result first; only then may its expected label enter the language learner.
+     */
+    fun runTrainingBatch(runId: String): TrainingReport {
+        require(runId.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")))
+        var verified = 0
+        var learned = 0
+        var transferFeedback = 0
+        val errors = ArrayList<String>()
+        trustedTrainingCases.forEach { item ->
+            val taskId = "benchmark-train-$runId-${item.caseId}"
+            try {
+                val expected = requireNotNull(verifier.expectedAnswerFor(item.caseId))
+                val ref = requireNotNull(verifier.evidenceRefFor(item.caseId))
+                val generated = generate(taskId, item.structuredInput)
+                require(generated.taskId == taskId) { "Task correlation mismatch." }
+                val observed = ANS100BenchmarkCanonicalAnswerParser.parse(generated.answer)
+                    ?: generated.answer.trim().take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+                val reward = if (observed == expected) 1.0 else -1.0
+                val raw = ANS100TransferOutcomeAttribution.RawTaskOutcome(
+                    taskId = taskId,
+                    evidenceRef = ref,
+                    reward = reward,
+                    observedAnswer = observed,
+                )
+                if (verifier.verify(raw) == null) {
+                    errors += "${item.caseId}: результат не подтверждён независимым эталоном"
+                    return@forEach
+                }
+                verified++
+                if (learnVerifiedOutcome(taskId, item.structuredInput, expected, observed, reward, ref)) learned++
+                if (generated.attributionBound && generated.usedTransferRepresentationIds.isNotEmpty() &&
+                    recordVerifiedOutcome(raw, verifier)
+                ) transferFeedback++
+            } catch (error: Exception) {
+                errors += "${item.caseId}: ${(error.message ?: error.javaClass.simpleName).take(120)}"
+            }
+        }
+        return TrainingReport(trustedTrainingCases.size, verified, learned, transferFeedback, errors)
     }
 
     fun runAll(runId: String = UUID.randomUUID().toString()): Report {
@@ -91,7 +157,7 @@ class ANS100ControlledBenchmarkRunner(
                     taskId = taskId,
                     evidenceRef = evidenceRef,
                     reward = reward,
-                    observedAnswer = canonical.orEmpty(),
+                    observedAnswer = canonical ?: generated.answer,
                 )
                 val feedback = canonical != null &&
                     generated.attributionBound &&
@@ -125,6 +191,47 @@ class ANS100ControlledBenchmarkRunner(
     }
 
     companion object {
+        /** Separate supervised split; never included in the held-out evaluation report. */
+        fun defaultTrainingCases(): List<ANS100ControlledBenchmarkVerifier.BenchmarkCase> = listOf(
+            ANS100ControlledBenchmarkVerifier.BenchmarkCase(
+                "train-positive-1",
+                """Use only the supplied facts. Do not assume unstated relations.
+
+Facts:
+- delta is connected to ember.
+
+Question: What is the evidence status of 'connected' from delta to ember? Answer exactly YES, NO, or UNKNOWN.""",
+            ),
+            ANS100ControlledBenchmarkVerifier.BenchmarkCase(
+                "train-negative-1",
+                """Use only the supplied facts. Do not assume unstated relations.
+
+Facts:
+- fjord is explicitly not connected to glade.
+
+Question: What is the evidence status of 'connected' from fjord to glade? Answer exactly YES, NO, or UNKNOWN.""",
+            ),
+            ANS100ControlledBenchmarkVerifier.BenchmarkCase(
+                "train-unknown-1",
+                """Use only the supplied facts. Do not assume unstated relations.
+
+Facts:
+- No evidence.
+
+Question: What is the evidence status of 'harbor' from harbor to indigo? Answer exactly YES, NO, or UNKNOWN.""",
+            ),
+            ANS100ControlledBenchmarkVerifier.BenchmarkCase(
+                "train-conflict-1",
+                """Use only the supplied facts. Do not assume unstated relations.
+
+Facts:
+- juniper is connected to kestrel.
+- juniper is explicitly not connected to kestrel.
+
+Question: Classify the evidence about the claim that juniper connects to kestrel. Answer exactly YES, NO, CONFLICT, or UNKNOWN.""",
+            ),
+        )
+
         /** Fixed in-app cases: no user-editable source can redefine the benchmark oracle. */
         fun defaultCases(): List<ANS100ControlledBenchmarkVerifier.BenchmarkCase> = listOf(
             ANS100ControlledBenchmarkVerifier.BenchmarkCase(
