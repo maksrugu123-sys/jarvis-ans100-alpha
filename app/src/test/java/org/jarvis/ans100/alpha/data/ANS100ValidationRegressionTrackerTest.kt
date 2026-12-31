@@ -13,7 +13,7 @@ class ANS100ValidationRegressionTrackerTest {
         assertEquals(40, validation.size)
         assertTrue(training.map { it.caseId }.toSet().intersect(validation.map { it.caseId }.toSet()).isEmpty())
         assertTrue(training.map { it.structuredInput }.toSet().intersect(validation.map { it.structuredInput }.toSet()).isEmpty())
-        assertTrue(validation.all { it.caseId.startsWith("validation-v2-") })
+        assertTrue(validation.all { it.caseId.startsWith("validation-v3-") })
     }
 
     @Test fun reportsImprovementOnlyWithSufficientIndependentSamples() {
