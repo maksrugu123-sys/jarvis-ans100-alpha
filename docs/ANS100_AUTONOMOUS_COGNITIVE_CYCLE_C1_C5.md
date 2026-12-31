@@ -247,3 +247,13 @@ The runner first measures a held-out baseline with transfer-feedback writes disa
 - Tests authored for successful advancement, retry on partial verification, wrong-seed rejection, exhaustion and malformed checkpoint recovery.
 
 **Test state:** AUTHORED, NOT RUN. No Gradle compile, JVM tests, Android build or device run has been performed for C13.
+
+
+## C14 — curriculum адаптации к измеренным слабым навыкам
+
+- Генератор C12 теперь умеет создавать задачи отдельно по четырём семействам: POSITIVE, NEGATIVE, UNKNOWN и CONFLICT.
+- Обучающий runner учитывает семейство только после проверки результата независимым benchmark oracle. Для каждого семейства сохраняются число подтверждённых попыток и число точных совпадений; сбои генерации и непроверенные результаты не считаются доказательством навыка.
+- ANS100WeaknessAdaptiveCurriculum сохраняет минимальную квоту по два примера для каждого семейства. После минимум четырёх подтверждённых примеров выбирает семейство с самой низкой накопленной точностью и добавляет ему ещё четыре примера на следующий пакет.
+- Статистика слабых сторон хранится в отдельном SharedPreferences вместе с курсором seed и записывается только при полном подтверждении пакета. Частичный пакет не двигает курсор и не меняет статистику.
+- Выбор слабого семейства основан на проверенных точных совпадениях, а не на самооценке модели. Это измерение ограничено четырьмя синтетическими типами задач; оно не является универсальной диагностикой способностей или общим самосознанием.
+- Тесты C14 добавлены, но пока не запускались. Gradle/JVM tests, Android build и device run не подтверждены.
