@@ -661,6 +661,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                                 viewModel.applyAnsSequenceCorrectionAsync(sequenceCorrectionPrompt, sequenceCorrectionText)
                             },
                             onResetCorruptCheckpoint = viewModel::resetAnsSequenceModelAfterStorageErrorAsync,
+                            onRunControlledBenchmark = viewModel::runControlledBenchmarkAsync,
                             onEvaluate = {
                                 val cases = sequenceEvaluationCases.lineSequence().mapNotNull { line ->
                                     val split = line.split("=>", limit = 2)
@@ -4425,6 +4426,7 @@ private fun AnsSequenceTrainingPanel(
     onTrain: () -> Unit,
     onCorrect: () -> Unit,
     onResetCorruptCheckpoint: () -> Unit,
+    onRunControlledBenchmark: () -> Unit,
     onEvaluate: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -4541,6 +4543,21 @@ private fun AnsSequenceTrainingPanel(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                SectionHeading("4 · Автономный контроль JARVIS", "ответы генерирует настоящий локальный ответчик")
+                Text(
+                    "Запускается фиксированный набор структурированных задач. Эталон не передаётся генератору; строгая проверка выполняется отдельно. Тестовые диалоги не добавляются в историю чата.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = onRunControlledBenchmark,
+                    enabled = !state.busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Запустить контрольные задачи") }
             }
         }
         Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
