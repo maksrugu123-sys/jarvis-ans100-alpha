@@ -29,6 +29,10 @@ class ANS100ControlledBenchmarkCaseFactoryTest {
                 " is connected to " in item.structuredInput &&
                     " is explicitly not connected to " in item.structuredInput -> "CONFLICT"
                 " is explicitly not connected to " in item.structuredInput -> "NO"
+                "Directed link:" in item.structuredInput -> {
+                    val index = Regex("""s12-(\\d+)$""").find(item.caseId)?.groupValues?.get(1)?.toInt() ?: 0
+                    if (index % 3 == 2) "NO" else "YES"
+                }
                 else -> "YES"
             }
             assertEquals(expected, verifier.expectedAnswerFor(item.caseId))
