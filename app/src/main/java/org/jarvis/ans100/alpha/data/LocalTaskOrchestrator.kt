@@ -530,7 +530,6 @@ class LocalTaskMemoryContextBuilder(
         val conflict = LocalTaskResultReconciler.hasExplicitPolarityConflict(outputs)
         val combined = outputs.joinToString("\n--- дополнительный результат исполнителя ---\n").take(600)
         val allEvidence = successful.flatMap { it.evidenceMemoryIds }.distinct()
-        val selected = successful.map { it.selectedExecutor }.distinct()
         return successful.first().copy(
             status = if (conflict) LocalTaskStepExecutionStatus.VERIFICATION_FAILED
                 else LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
