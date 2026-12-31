@@ -75,6 +75,19 @@ class LocalTaskStrategyExperiment(
     fun snapshotPromoted(): Map<LocalTaskOperation, LocalTaskExecutorKind> = promoted.toMap()
 
     @Synchronized
+    fun orderCandidates(
+        operation: LocalTaskOperation,
+        candidates: List<LocalTaskExecutorKind>,
+    ): List<LocalTaskExecutorKind> {
+        val preferred = promoted[operation]
+        return if (preferred != null && preferred in candidates) {
+            listOf(preferred) + candidates.filterNot { it == preferred }
+        } else {
+            candidates
+        }
+    }
+
+    @Synchronized
     fun evaluate(
         candidate: LocalTaskStrategyCandidate,
         trials: List<LocalTaskStrategyTrial>,
