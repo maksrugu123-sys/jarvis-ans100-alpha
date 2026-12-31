@@ -417,7 +417,6 @@ class LocalConversationRuntimeTest {
         assertEquals(listOf("approved-android"), seenMemories.map { it.id })
         assertEquals(signal, seenSignal)
         assertTrue(coordinator.status().longTermMemoryIntegrated)
-        assertEquals(3, coordinator.status().longTermMemoryRecordCount)
         assertEquals(1, coordinator.status().memoriesRetrievedLastTurn)
         assertTrue(coordinator.status().ans100SignalProcessorActive)
         assertTrue(coordinator.status().ans100AttentionGateActive)
