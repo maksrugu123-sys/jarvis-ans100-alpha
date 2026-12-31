@@ -637,3 +637,8 @@ ANALYZE can combine the existing neural telemetry context with lexical analysis.
 ## C17.6 — Adaptive task planning
 
 JARVIS now refines request-derived steps into a validated dependency graph, groups independent steps, and orders dependent synthesis/verification after prerequisites. On failure it creates a recovery plan that preserves completed work, blocks dependent steps, and leaves unrelated steps eligible. This is bounded deterministic planning; groups are not yet executed concurrently and no new external action is invented. Tests are authored but not run; build/device verification remains outstanding. Details: [C17 Task Orchestration](docs/JARVIS_C17_TASK_ORCHESTRATION.md).
+
+
+## C17.7 — Bounded parallel subtask execution
+
+Independent steps in the validated task plan now run concurrently on a bounded worker pool (default two workers, configurable from one to four). Each dependency layer is joined before dependent work starts; results retain deterministic plan order. Memory retrieval remains sequential, only verified prerequisite results are handed forward, and executor failures block dependent work. The runtime records configured and observed concurrency. This is bounded thread-level parallelism for existing local executors, not multi-model reasoning or adaptive CPU/thermal scheduling. Parallel runner and orchestration tests are AUTHORED, NOT RUN; Android build and device verification remain outstanding. Details: [C17 Task Orchestration](docs/JARVIS_C17_TASK_ORCHESTRATION.md).
