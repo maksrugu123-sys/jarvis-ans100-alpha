@@ -1,7 +1,10 @@
 name: Android first prototype
 
-# Automatic builds are temporarily paused. Manual workflow_dispatch remains available.
+# Build and test the MVP branch on every push; manual runs remain available.
 on:
+  push:
+    branches:
+      - experiment/neuron-native-dialogue-v1
   workflow_dispatch:
 
 permissions:
@@ -59,4 +62,4 @@ jobs:
           name: jarvis-ans100-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
