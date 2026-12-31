@@ -314,7 +314,7 @@ data class LocalTaskMemoryContext(
         steps.forEachIndexed { index, step ->
             appendLine("${index + 1}. ${step.subtaskId}: ${step.objective}")
             resultsById[step.subtaskId]?.let { result ->
-                appendLine("   Выполнение: ${result.status}; операция=${result.operation}")
+                appendLine("   Выполнение: ${result.status}; операция=${result.operation}; исполнитель=${result.selectedExecutor}")
                 if (result.output.isNotBlank()) appendLine("   Результат: ${result.output.take(600)}")
                 appendLine("   Проверка: ${result.verificationNote}")
                 if (result.dependencyResultIds.isNotEmpty()) {
