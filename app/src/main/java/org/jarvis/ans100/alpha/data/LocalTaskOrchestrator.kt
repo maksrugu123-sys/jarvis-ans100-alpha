@@ -308,6 +308,8 @@ data class LocalTaskMemoryContext(
     val executionResults: List<LocalTaskStepExecutionResult> = emptyList(),
     val executionPlan: LocalTaskExecutionPlan? = null,
     val recoveryPlan: LocalTaskExecutionPlan? = null,
+    val maxObservedParallelism: Int = 1,
+    val maxConcurrentTasks: Int = 2,
     val scope: String = "bounded_local_subtask_execution_with_verified_handoffs",
 ) {
     fun allMemories(): List<LocalWorkspaceMemory> =
@@ -319,6 +321,7 @@ data class LocalTaskMemoryContext(
             appendLine("ПЛАН выполнения: revision=${plan.revision}; допустим=${plan.isValid}; группы=${plan.parallelGroups}; объяснение=${plan.explanation}")
             if (plan.blockedSubtaskIds.isNotEmpty()) appendLine("Заблокированные шаги: ${plan.blockedSubtaskIds}")
         }
+        appendLine("ПАРАЛЛЕЛЬНОЕ выполнение: одновременно до ${maxConcurrentTasks} задач; фактически зафиксированный максимум=${maxObservedParallelism}.")
         recoveryPlan?.let { plan ->
             appendLine("ПЛАН восстановления: revision=${plan.revision}; доступные шаги=${plan.orderedSubtasks.map { it.id }}; заблокированные=${plan.blockedSubtaskIds}; ${plan.explanation}")
         }
@@ -358,9 +361,13 @@ data class LocalTaskMemoryContext(
 
 class LocalTaskMemoryContextBuilder(
     private val maxMemoriesPerStep: Int = 2,
+    private val maxConcurrentTasks: Int = 2,
 ) {
+    private val parallelRunner = LocalTaskParallelBatchRunner(maxConcurrentTasks)
+
     init {
         require(maxMemoriesPerStep in 1..4)
+        require(maxConcurrentTasks in 1..4)
     }
 
     fun build(
@@ -372,26 +379,74 @@ class LocalTaskMemoryContextBuilder(
         val plan = planner.createPlan(decomposition)
         val completedContexts = LinkedHashMap<String, LocalTaskStepMemoryContext>()
         val completedResults = LinkedHashMap<String, LocalTaskStepExecutionResult>()
-        val plannedSteps = if (plan.isValid) plan.orderedSubtasks else emptyList()
-        plannedSteps.forEach { subtask ->
-            val dependencies = subtask.dependencyIds.mapNotNull(completedContexts::get)
-            val dependencyResults = subtask.dependencyIds.mapNotNull(completedResults::get)
-            val inherited = dependencies.flatMap { it.memories }
-            val own = retrieve(subtask.objective)
-            val memories = (inherited + own)
-                .filter { it.userApproved && it.supersededById == null && it.content.isNotBlank() }
-                .distinctBy { it.id }
-                .take(maxMemoriesPerStep)
-            val context = LocalTaskStepMemoryContext(
-                subtaskId = subtask.id,
-                objective = subtask.objective.take(240),
-                dependencyIds = dependencies.map { it.subtaskId },
-                dependencyObjectives = dependencies.map { it.objective },
-                memories = memories,
-            )
-            completedContexts[subtask.id] = context
-            val result = executeSubtask(subtask, context, dependencyResults, neuralSignalSummary)
-            completedResults[subtask.id] = result
+        var maxObservedParallelism = 0
+        val subtasksById = plan.orderedSubtasks.associateBy { it.id }
+
+        if (plan.isValid) {
+            plan.parallelGroups.forEach { groupIds ->
+                // Retrieval is prepared before dispatch; only dependency-ready execution
+                // enters the worker pool. This avoids concurrent access to memory storage.
+                val prepared = groupIds.mapNotNull { id ->
+                    val subtask = subtasksById[id] ?: return@mapNotNull null
+                    val dependencies = subtask.dependencyIds.mapNotNull(completedContexts::get)
+                    val dependencyResults = subtask.dependencyIds.mapNotNull(completedResults::get)
+                    val inherited = dependencies.flatMap { it.memories }
+                    val own = retrieve(subtask.objective)
+                    val memories = (inherited + own)
+                        .filter { it.userApproved && it.supersededById == null && it.content.isNotBlank() }
+                        .distinctBy { it.id }
+                        .take(maxMemoriesPerStep)
+                    val context = LocalTaskStepMemoryContext(
+                        subtaskId = subtask.id,
+                        objective = subtask.objective.take(240),
+                        dependencyIds = dependencies.map { it.subtaskId },
+                        dependencyObjectives = dependencies.map { it.objective },
+                        memories = memories,
+                    )
+                    completedContexts[subtask.id] = context
+                    Triple(subtask, context, dependencyResults)
+                }
+                val batch = parallelRunner.execute(prepared) { item ->
+                    val (subtask, context, dependencyResults) = item
+                    val failedDependency = subtask.dependencyIds.firstOrNull { id ->
+                        completedResults[id]?.verified != true
+                    }
+                    if (failedDependency != null) {
+                        LocalTaskStepExecutionResult(
+                            subtaskId = subtask.id,
+                            operation = subtask.operation,
+                            status = LocalTaskStepExecutionStatus.VERIFICATION_FAILED,
+                            output = "",
+                            dependencyResultIds = dependencyResults.filter { it.verified }.map { it.subtaskId },
+                            evidenceMemoryIds = emptyList(),
+                            verificationNote = "Шаг заблокирован: зависимость $failedDependency не прошла локальную проверку.",
+                            selectedExecutor = LocalTaskExecutorKind.UNSUPPORTED,
+                            selectedExecutors = emptyList(),
+                        )
+                    } else {
+                        runCatching {
+                            executeSubtask(subtask, context, dependencyResults, neuralSignalSummary)
+                        }.getOrElse { error ->
+                            LocalTaskStepExecutionResult(
+                                subtaskId = subtask.id,
+                                operation = subtask.operation,
+                                status = LocalTaskStepExecutionStatus.VERIFICATION_FAILED,
+                                output = "",
+                                dependencyResultIds = dependencyResults.filter { it.verified }.map { it.subtaskId },
+                                evidenceMemoryIds = emptyList(),
+                                verificationNote = "Локальный исполнитель завершился ошибкой типа ${error::class.simpleName ?: "Unknown"}; результат не передан дальше.",
+                                selectedExecutor = LocalTaskExecutorKind.UNSUPPORTED,
+                                selectedExecutors = emptyList(),
+                            )
+                        }
+                    }
+                }
+                maxObservedParallelism = maxOf(maxObservedParallelism, batch.maxObservedParallelism)
+                // invokeAll preserves input order; publish results only after the batch joins.
+                prepared.zip(batch.results).forEach { (item, result) ->
+                    completedResults[item.first.id] = result
+                }
+            }
         }
         val failedIds = completedResults.values.filterNot { it.verified }.map { it.subtaskId }.toSet()
         val completedIds = completedResults.values.filter { it.verified }.map { it.subtaskId }.toSet()
@@ -405,6 +460,8 @@ class LocalTaskMemoryContextBuilder(
             executionResults = completedResults.values.toList(),
             executionPlan = plan,
             recoveryPlan = recoveryPlan,
+            maxObservedParallelism = maxObservedParallelism,
+            maxConcurrentTasks = maxConcurrentTasks,
         )
     }
 
