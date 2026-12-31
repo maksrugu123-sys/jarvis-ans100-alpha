@@ -1,6 +1,6 @@
 # Первый Android-прототип JARVIS — сборка и установка
 
-**Ветка:** `experiment/jarvis-integrated-prototype-v1`  
+**Ветка:** `experiment/neuron-native-dialogue-v1`  
 **Цель:** получить первый устанавливаемый debug APK, не дожидаясь завершения исследовательских этапов JNVM/LRU, полной синхронизации и автономного агента.
 
 ## Что входит в первый прототип
@@ -19,7 +19,7 @@
 
 Workflow: `.github/workflows/android-prototype.yml`.
 
-Он автоматически запускается при изменениях Android/build-файлов в этой ветке и поддерживает ручной запуск через GitHub Actions → Android first prototype → Run workflow.
+Он запускается при каждом push в `experiment/neuron-native-dialogue-v1` и также поддерживает ручной запуск через GitHub Actions → Android first prototype → Run workflow. Сначала выполняются unit-тесты; APK собирается и публикуется только если тесты прошли.
 
 Команда сборки:
 
@@ -37,7 +37,7 @@ Workflow загружает APK как артефакт `jarvis-ans100-debug-apk
 
 ## Как скачать APK на Android
 
-1. Открой репозиторий GitHub и переключись на `experiment/jarvis-integrated-prototype-v1`.
+1. Открой репозиторий GitHub и переключись на `experiment/neuron-native-dialogue-v1`.
 2. Открой вкладку Actions.
 3. Выбери успешный запуск **Android first prototype**.
 4. Внизу страницы найди Artifacts и скачай `jarvis-ans100-debug-apk`.
