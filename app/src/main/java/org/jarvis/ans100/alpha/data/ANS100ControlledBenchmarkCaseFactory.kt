@@ -16,34 +16,36 @@ object ANS100ControlledBenchmarkCaseFactory {
     fun createTrainingCases(
         seed: Int = DEFAULT_SEED,
         casesPerFamily: Int = DEFAULT_CASES_PER_FAMILY,
+        families: Set<Family> = Family.entries.toSet(),
     ): List<ANS100ControlledBenchmarkVerifier.BenchmarkCase> {
         require(seed in 0..9_999) { "seed must be between 0 and 9999" }
         require(casesPerFamily in 1..MAX_CASES_PER_FAMILY) {
             "casesPerFamily must be between 1 and $MAX_CASES_PER_FAMILY"
         }
 
-        val cases = ArrayList<ANS100ControlledBenchmarkVerifier.BenchmarkCase>(casesPerFamily * 4)
+        require(families.isNotEmpty()) { "At least one benchmark family is required." }
+        val cases = ArrayList<ANS100ControlledBenchmarkVerifier.BenchmarkCase>(casesPerFamily * families.size)
         repeat(casesPerFamily) { index ->
             val subject = entity(seed, index * 2)
             val target = entity(seed, index * 2 + 1)
             val idSuffix = "s$seed-$index"
 
-            cases += benchmarkCase(
+            if (Family.POSITIVE in families) cases += benchmarkCase(
                 "train-$GENERATOR_VERSION-positive-$idSuffix",
                 listOf("- $subject is connected to $target."),
                 "What is the evidence status of 'connected' from $subject to $target? Answer exactly YES, NO, or UNKNOWN.",
             )
-            cases += benchmarkCase(
+            if (Family.NEGATIVE in families) cases += benchmarkCase(
                 "train-$GENERATOR_VERSION-negative-$idSuffix",
                 listOf("- $subject is explicitly not connected to $target."),
                 "What is the evidence status of 'connected' from $subject to $target? Answer exactly YES, NO, or UNKNOWN.",
             )
-            cases += benchmarkCase(
+            if (Family.UNKNOWN in families) cases += benchmarkCase(
                 "train-$GENERATOR_VERSION-unknown-$idSuffix",
                 emptyList(),
                 "What is the evidence status of 'connected' from $subject to $target? Answer exactly YES, NO, or UNKNOWN.",
             )
-            cases += benchmarkCase(
+            if (Family.CONFLICT in families) cases += benchmarkCase(
                 "train-$GENERATOR_VERSION-conflict-$idSuffix",
                 listOf(
                     "- $subject is connected to $target.",
@@ -53,6 +55,16 @@ object ANS100ControlledBenchmarkCaseFactory {
             )
         }
         return cases
+    }
+
+    enum class Family { POSITIVE, NEGATIVE, UNKNOWN, CONFLICT }
+
+    fun familyFor(caseId: String): Family? = when {
+        "-positive-" in caseId -> Family.POSITIVE
+        "-negative-" in caseId -> Family.NEGATIVE
+        "-unknown-" in caseId -> Family.UNKNOWN
+        "-conflict-" in caseId -> Family.CONFLICT
+        else -> null
     }
 
     private fun entity(seed: Int, index: Int): String = "node${seed}_${index}"
