@@ -191,10 +191,24 @@ class ANS100NeuralResponseGeneratorTest {
                 return true
             }
         }
+        val learner = object : ANS100AdaptiveLearningCycle.Learner {
+            override val domain = ANS100AdaptiveLearningCycle.TaskDomain.LANGUAGE
+            override fun learn(
+                experience: ANS100AdaptiveLearningCycle.Experience,
+            ): ANS100AdaptiveLearningCycle.LearningResult {
+                val report = module.trainPairs(listOf(experience.input to experience.expectedOutcome), epochs = 20)
+                return ANS100AdaptiveLearningCycle.LearningResult(
+                    applied = report.updatedParameters > 0,
+                    detail = "explicit correction trained the local decoder",
+                )
+            }
+        }
+        val cycle = ANS100AdaptiveLearningCycle(listOf(learner))
         val coordinator = LocalConversationCoordinator(
             LocalConversationRepository(conversationStorage),
             ANS100NeuralResponseGenerator(module),
             sequenceLanguageModule = module,
+            adaptiveLearningCycle = cycle,
         )
         coordinator.send("Объясни, что такое погода")
         val before = modelStorage.snapshot
