@@ -14,6 +14,15 @@ class AndroidNeuronRamBudgetPreferencesTest {
         assertEquals(1_048_576, AndroidNeuronRamBudgetPreferences.hotSetCapacityFor(2_048))
     }
 
+    @Test
+    fun oneGiBBudgetMapsToMoreThanTheOldDeviceBoundedCache() {
+        assertEquals(524_288, AndroidNeuronRamBudgetPreferences.hotSetCapacityFor(1_024))
+        assertEquals(
+            AndroidNeuronRamBudgetPreferences.MAX_HOT_SET_CAPACITY,
+            AndroidSparseNeuronNetwork.MAX_HOT_SET_CAPACITY,
+        )
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun zeroBudgetIsRejected() { AndroidNeuronRamBudgetPreferences.hotSetCapacityFor(0) }
 
