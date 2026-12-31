@@ -27,7 +27,7 @@ class ANS100TransferApplicabilityEvaluator(
     private val outcomes = LinkedHashMap<String, MutableList<Outcome>>()
 
     init {
-        initialOutcomes.takeLast(MAX_TRACKED_REPRESENTATIONS * MAX_OUTCOMES_PER_REPRESENTATION)
+        initialOutcomes.toList().takeLast(MAX_TRACKED_REPRESENTATIONS * MAX_OUTCOMES_PER_REPRESENTATION)
             .forEach { record ->
                 if (isValidRecord(record)) {
                     val history = outcomes.getOrPut(record.representationId) { mutableListOf() }
