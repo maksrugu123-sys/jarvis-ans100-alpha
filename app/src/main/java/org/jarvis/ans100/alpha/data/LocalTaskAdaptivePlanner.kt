@@ -30,14 +30,14 @@ class LocalTaskAdaptivePlanner(
     fun createPlan(decomposition: LocalTaskDecomposition): LocalTaskExecutionPlan {
         val steps = decomposition.subtasks.take(maxSteps)
         val ids = steps.map { it.id }.toSet()
-        val byId = steps.associateBy { it.id }
         val graph = LinkedHashMap<String, List<String>>()
         val prior = mutableListOf<LocalRequestSubtask>()
 
         steps.forEach { step ->
-            val declared = step.dependencyIds.filter { it in ids && it != step.id }
-            val inferred = inferDependencies(step, prior)
-            graph[step.id] = (declared + inferred).distinct().filter { it != step.id }
+            // The decomposer's linear edges express text order only. The adaptive
+            // planner replaces them with task-semantic dependencies so independent
+            // retrieval, analysis, and calculation steps can share a plan layer.
+            graph[step.id] = inferDependencies(step, prior).distinct().filter { it in ids && it != step.id }
             prior += step
         }
 
