@@ -160,6 +160,18 @@ class LocalTaskOrchestratorTest {
         assertTrue(result.output.contains("14.0"))
     }
 
+
+    @Test
+    fun calculatorRejectsDivisionByZero() {
+        val decomposition = LocalTaskRequestDecomposer().decompose("Вычисли 8 / 0")
+        val context = LocalTaskMemoryContextBuilder().build(decomposition) { emptyList() }
+        val result = context.executionResults.single()
+
+        assertEquals(LocalTaskExecutorKind.LOCAL_CALCULATOR, result.selectedExecutor)
+        assertEquals(LocalTaskStepExecutionStatus.NO_RESULT, result.status)
+        assertFalse(result.verified)
+    }
+
     @Test
     fun neuralExecutorUsesOnlyAvailableParentRequestTelemetry() {
         val decomposition = LocalTaskRequestDecomposer().decompose("Проанализируй текст")
