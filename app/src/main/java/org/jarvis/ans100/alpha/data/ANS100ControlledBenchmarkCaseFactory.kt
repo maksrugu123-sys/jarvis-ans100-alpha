@@ -74,17 +74,32 @@ object ANS100ControlledBenchmarkCaseFactory {
                 ),
                 "Classify the evidence about the claim that $subject connects to $target. Answer exactly YES, NO, CONFLICT, or UNKNOWN.",
             )
+            if (Family.PATH in families) {
+                val middle = "node${seed}_mid_${index}"
+                val other = "node${seed}_other_${index}"
+                val pathFacts = when (index % 3) {
+                    0 -> listOf("- Directed link: $subject -> $target.")
+                    1 -> listOf("- Directed link: $subject -> $middle.", "- Directed link: $middle -> $target.")
+                    else -> listOf("- Directed link: $subject -> $middle.", "- Directed link: $target -> $other.")
+                }
+                cases += benchmarkCase(
+                    "$split-$GENERATOR_VERSION-path-$idSuffix",
+                    pathFacts,
+                    "Is there a directed path of at most two links from $subject to $target? Treat the listed graph as complete. Answer exactly YES or NO.",
+                )
+            }
         }
         return cases
     }
 
-    enum class Family { POSITIVE, NEGATIVE, UNKNOWN, CONFLICT }
+    enum class Family { POSITIVE, NEGATIVE, UNKNOWN, CONFLICT, PATH }
 
     fun familyFor(caseId: String): Family? = when {
         "-positive-" in caseId -> Family.POSITIVE
         "-negative-" in caseId -> Family.NEGATIVE
         "-unknown-" in caseId -> Family.UNKNOWN
         "-conflict-" in caseId -> Family.CONFLICT
+        "-path-" in caseId -> Family.PATH
         else -> null
     }
 
