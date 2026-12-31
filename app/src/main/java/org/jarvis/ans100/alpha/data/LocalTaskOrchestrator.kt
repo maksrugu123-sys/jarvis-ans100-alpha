@@ -511,10 +511,18 @@ class LocalTaskMemoryContextBuilder(
         // ANALYZE deliberately runs every available evidence path; for fallback
         // alternatives, historical local health can rank candidates without
         // changing the evidence-combination semantics.
-        val candidates = if (subtask.operation == LocalTaskOperation.ANALYZE) {
+        val preferred = LocalTaskStrategyLearning.experiment.preferredExecutor(subtask.operation)
+        val ranked = if (subtask.operation == LocalTaskOperation.ANALYZE) {
             availableCandidates
         } else {
             performanceTracker.rank(subtask.operation, availableCandidates)
+        }
+        // A promoted executor is only a preference among the already-registered candidates.
+        // ANALYZE still executes all available evidence paths.
+        val candidates = if (preferred != null && preferred in ranked) {
+            listOf(preferred) + ranked.filterNot { it == preferred }
+        } else {
+            ranked
         }
         val attempts = mutableListOf<LocalTaskStepExecutionResult>()
 
