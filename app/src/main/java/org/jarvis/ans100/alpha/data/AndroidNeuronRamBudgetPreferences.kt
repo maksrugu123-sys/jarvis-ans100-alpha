@@ -20,10 +20,7 @@ class AndroidNeuronRamBudgetPreferences(context: Context) {
         preferences.edit().putInt(KEY_BUDGET_MB, megabytes).apply()
     }
 
-    fun loadHotSetCapacity(): Int {
-        val deviceMaximum = AndroidNeuronRamBudgetPolicy.inspect(preferencesContext).maximumBudgetMb
-        return hotSetCapacityFor(loadMegabytes(deviceMaximum))
-    }
+    fun loadHotSetCapacity(): Int = hotSetCapacityFor(loadMegabytes())
 
     fun loadMegabytes(maximumAllowed: Int): Int {
         require(maximumAllowed in ALLOWED_BUDGETS_MB) { "Unsupported device RAM ceiling" }
