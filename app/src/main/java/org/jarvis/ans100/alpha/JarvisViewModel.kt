@@ -1216,6 +1216,10 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 check(!curriculum.exhausted) {
                     "Каталог синтетических обучающих задач исчерпан. Требуется новая версия генератора."
                 }
+                val decoderStatus = sequenceLanguageModule.status()
+                check(decoderStatus.trained && decoderStatus.storageError == null) {
+                    "Сначала подготовь и сохрани локальный ANS-декодер; обучающий пакет не будет пропущен."
+                }
                 val batchSeed = curriculum.nextSeed
                 val trainingCases = ANS100ControlledBenchmarkCaseFactory.createTrainingCases(seed = batchSeed)
                 val evaluationCases = ANS100ControlledBenchmarkRunner.defaultCases()
