@@ -67,6 +67,7 @@ class ANS100TrainableLanguageModule(
         decoder = candidate
         storageLoaded = true
         storageError = null
+        requiresOpenVocabularyUpgrade = false
         return report
     }
 
