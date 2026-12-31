@@ -30,7 +30,7 @@ class ANS100ControlledBenchmarkCaseFactoryTest {
                     " is explicitly not connected to " in item.structuredInput -> "CONFLICT"
                 " is explicitly not connected to " in item.structuredInput -> "NO"
                 "Directed link:" in item.structuredInput -> {
-                    val index = Regex("""s12-(\\d+)$""").find(item.caseId)?.groupValues?.get(1)?.toInt() ?: 0
+                    val index = item.caseId.substringAfterLast("-").toInt()
                     if (index % 3 == 2) "NO" else "YES"
                 }
                 else -> "YES"
