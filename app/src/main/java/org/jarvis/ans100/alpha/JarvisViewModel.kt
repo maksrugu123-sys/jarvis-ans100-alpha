@@ -1294,16 +1294,16 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 val evaluationReport = runner.runAll("$runId-post")
                 val delta = evaluationReport.passedCount - baselineReport.passedCount
                 val cursorMessage = if (advanced != null) {
-                    "следующий seed=${advanced.nextSeed}, завершено пакетов=${advanced.completedBatches}.\\n"
+                    "следующий seed=${advanced.nextSeed}, завершено пакетов=${advanced.completedBatches}.\n"
                 } else {
-                    "пакет не завершён полностью — seed сохранён для повтора.\\n"
+                    "пакет не завершён полностью — seed сохранён для повтора.\n"
                 }
                 "Обучающий пакет seed=$batchSeed; $cursorMessage" +
-                    "До обучения: ${baselineReport.passedCount}/${baselineReport.totalCount} точных совпадений.\\n" +
+                    "До обучения: ${baselineReport.passedCount}/${baselineReport.totalCount} точных совпадений.\n" +
                     trainingReport.toDisplayText() +
-                    "\\nПосле обучения на отложенных задачах:\\n" +
+                    "\nПосле обучения на отложенных задачах:\n" +
                     evaluationReport.toDisplayText() +
-                    "\\nИзменение точных совпадений: ${if (delta > 0) "+" else ""}$delta."
+                    "\nИзменение точных совпадений: ${if (delta > 0) "+" else ""}$delta."
 
             }
             mainHandler.post {
