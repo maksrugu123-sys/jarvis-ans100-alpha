@@ -29,6 +29,31 @@ class LocalTaskAdaptiveResourcePolicyTest {
         assertEquals(2, health.getValue(LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT).failures)
     }
 
+
+    @Test
+    fun repeatedExecutorFailuresDemoteStrategyAndSuccessClearsFailureStreak() {
+        val tracker = LocalTaskExecutorPerformanceTracker()
+        tracker.record(LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT, succeeded = false, durationMs = 700)
+        tracker.record(LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT, succeeded = false, durationMs = 700)
+
+        val beforeRecovery = tracker.snapshot().single()
+        assertEquals(2, beforeRecovery.consecutiveFailures)
+
+        val ranked = tracker.rank(
+            listOf(
+                LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT,
+                LocalTaskExecutorKind.LEXICAL_ANALYZER,
+            ),
+        )
+        assertEquals(LocalTaskExecutorKind.LEXICAL_ANALYZER, ranked.first())
+
+        tracker.record(LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT, succeeded = true, durationMs = 30)
+        val afterRecovery = tracker.snapshot().single()
+        assertEquals(0, afterRecovery.consecutiveFailures)
+        assertEquals(1, afterRecovery.successes)
+        assertEquals(2, afterRecovery.failures)
+    }
+
     @Test
     fun schedulerContractsImmediatelyAfterFailedBatchAndRecoversGradually() {
         val policy = LocalTaskAdaptiveResourcePolicy(maxConcurrentTasks = 4)
