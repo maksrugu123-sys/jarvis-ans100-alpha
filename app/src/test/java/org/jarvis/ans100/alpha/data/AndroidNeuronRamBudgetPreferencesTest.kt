@@ -11,11 +11,12 @@ class AndroidNeuronRamBudgetPreferencesTest {
         assertEquals(2_048, AndroidNeuronRamBudgetPreferences.hotSetCapacityFor(4))
         assertEquals(2_560, AndroidNeuronRamBudgetPreferences.hotSetCapacityFor(5))
         assertEquals(10_240, AndroidNeuronRamBudgetPreferences.hotSetCapacityFor(20))
+        assertEquals(250_000, AndroidNeuronRamBudgetPreferences.hotSetCapacityFor(2_048))
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun zeroBudgetIsRejected() { AndroidNeuronRamBudgetPreferences.hotSetCapacityFor(0) }
 
     @Test(expected = IllegalArgumentException::class)
-    fun budgetAboveImplementedHotSetLimitIsRejected() { AndroidNeuronRamBudgetPreferences.hotSetCapacityFor(1_025) }
+    fun budgetAboveTwoGiBIsRejected() { AndroidNeuronRamBudgetPreferences.hotSetCapacityFor(2_049) }
 }
