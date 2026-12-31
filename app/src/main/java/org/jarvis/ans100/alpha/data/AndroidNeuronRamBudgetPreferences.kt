@@ -33,7 +33,7 @@ class AndroidNeuronRamBudgetPreferences(context: Context) {
     companion object {
         const val DEFAULT_BUDGET_MB = 4
         const val ESTIMATED_BYTES_PER_RESIDENT_NEURON = 2_048
-        const val MAX_HOT_SET_CAPACITY = 250_000
+        const val MAX_HOT_SET_CAPACITY = 1_048_576
         val ALLOWED_BUDGETS_MB = (1..2_048).toList()
         val PRESET_BUDGETS_MB = listOf(64, 128, 256, 512, 1_024, 1_536, 2_048)
         private const val PREFERENCES_NAME = "ans_neuron_ram_budget_v1"
