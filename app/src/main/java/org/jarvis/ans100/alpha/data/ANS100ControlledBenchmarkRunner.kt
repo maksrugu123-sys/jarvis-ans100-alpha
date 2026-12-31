@@ -141,7 +141,10 @@ class ANS100ControlledBenchmarkRunner(
         return TrainingReport(trustedTrainingCases.size, verified, learned, transferFeedback, errors)
     }
 
-    fun runAll(runId: String = UUID.randomUUID().toString()): Report {
+    fun runAll(
+        runId: String = UUID.randomUUID().toString(),
+        recordTransferFeedback: Boolean = true,
+    ): Report {
         require(runId.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")))
         val results = benchmarkCases.map { item ->
             val expected = requireNotNull(verifier.expectedAnswerFor(item.caseId))
@@ -159,7 +162,7 @@ class ANS100ControlledBenchmarkRunner(
                     reward = reward,
                     observedAnswer = canonical ?: generated.answer,
                 )
-                val feedback = canonical != null &&
+                val feedback = recordTransferFeedback &&
                     generated.attributionBound &&
                     generated.usedTransferRepresentationIds.isNotEmpty() &&
                     recordVerifiedOutcome(rawOutcome, verifier)
