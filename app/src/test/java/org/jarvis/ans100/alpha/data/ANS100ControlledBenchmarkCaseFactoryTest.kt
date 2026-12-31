@@ -44,6 +44,17 @@ class ANS100ControlledBenchmarkCaseFactoryTest {
         ANS100ControlledBenchmarkVerifier(training + evaluation)
     }
 
+    @Test fun canGenerateOnlyTheSelectedWeakFamily() {
+        val cases = ANS100ControlledBenchmarkCaseFactory.createTrainingCases(
+            seed = 21,
+            casesPerFamily = 3,
+            families = setOf(ANS100ControlledBenchmarkCaseFactory.Family.NEGATIVE),
+        )
+        assertEquals(3, cases.size)
+        assertTrue(cases.all { ANS100ControlledBenchmarkCaseFactory.familyFor(it.caseId) ==
+            ANS100ControlledBenchmarkCaseFactory.Family.NEGATIVE })
+    }
+
     @Test fun rejectsInvalidSeedAndUnboundedFamilySize() {
         assertThrows(IllegalArgumentException::class.java) {
             ANS100ControlledBenchmarkCaseFactory.createTrainingCases(seed = -1)
