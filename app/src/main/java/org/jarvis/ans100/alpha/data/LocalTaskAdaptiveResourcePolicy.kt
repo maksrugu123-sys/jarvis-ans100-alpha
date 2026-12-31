@@ -163,4 +163,19 @@ class LocalTaskAdaptiveResourcePolicy(
 /** Shared aggregate strategy history for the lifetime of the Android process. */
 object LocalTaskStrategyLearning {
     val performanceTracker = LocalTaskExecutorPerformanceTracker()
+
+    @Volatile
+    var experiment: LocalTaskStrategyExperiment = LocalTaskStrategyExperiment()
+        private set
+
+    @Synchronized
+    fun configureExperiment(
+        initialPromoted: Map<LocalTaskOperation, LocalTaskExecutorKind>,
+        onPromotedChanged: (Map<LocalTaskOperation, LocalTaskExecutorKind>) -> Unit,
+    ) {
+        experiment = LocalTaskStrategyExperiment(
+            initialPromoted = initialPromoted,
+            onPromotedChanged = onPromotedChanged,
+        )
+    }
 }
