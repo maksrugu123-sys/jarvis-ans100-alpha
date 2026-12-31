@@ -108,3 +108,18 @@ Each task result now records the selected executor list, retry count, and a conf
 - Retry is currently implemented for exhausted neural-analysis telemetry, with lexical analysis as the alternate method.
 - Conflict detection is intentionally narrow and catches only explicit binary polarity markers.
 - Tests are authored, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
+
+
+## C17.6 — Adaptive dependency planning and recovery
+
+A new `LocalTaskAdaptivePlanner` converts the bounded lexical decomposition into a validated dependency graph (DAG), performs deterministic topological ordering, and groups independent information-gathering/calculation steps into logical parallel layers. Synthesis, comparison, and verification wait for prerequisite steps. Pronoun/reference cues conservatively restore dependencies on earlier steps. The planner validates the decomposer's incoming graph for cycles, self-dependencies, and unknown step IDs before refining its sequence-only edges.
+
+`LocalTaskMemoryContextBuilder` now executes steps in the planner's order and carries only declared prerequisite context/results. It includes the plan revision, dependency groups, and rationale in the generation context. If a step fails, it produces a recovery plan: completed work is preserved, descendants that depend on failed work are blocked, and unrelated pending steps remain eligible.
+
+### Limits
+
+- This is a deterministic bounded heuristic planner, not a learned general-purpose planner or semantic theorem prover.
+- The current executor processes the plan in deterministic order; parallel groups describe independent work but are not yet run concurrently.
+- Recovery currently reports the safe remaining work graph; it does not autonomously invent a new operation or execute an external repair.
+- All plan nodes originate from the user's decomposed request. The planner does not invent trusted facts or grant tools access.
+- Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
