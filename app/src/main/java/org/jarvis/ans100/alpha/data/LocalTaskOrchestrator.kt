@@ -143,6 +143,88 @@ class LocalTaskOrchestrator(
         )
     }
 
+
+    /**
+     * Builds the bounded Core workflow from heuristic analysis hints.
+     * Extracted terms only enable candidate steps; they are not promoted to trusted facts.
+     */
+    fun runFor(understanding: LocalUnderstanding): LocalTaskRunReport {
+        val facts = linkedSetOf("message_received", "intent_recognized")
+        val hasFocus = understanding.keyTerms.isNotEmpty() || understanding.entities.isNotEmpty()
+        val contextResolved = !understanding.refersToPreviousContext ||
+            understanding.contextReference.status == "selected"
+        if (hasFocus) facts += "focus_available"
+        if (contextResolved) facts += "context_reference_resolved"
+        if (understanding.reasoningPlan.requiresClarification) facts += "clarification_requested"
+        if (understanding.intent in setOf("greeting", "thanks", "farewell")) facts += "social_intent"
+
+        val actions = mutableListOf(
+            LocalReasoningAction(
+                "review_scope",
+                "Сопоставить сообщение с эвристическим намерением и границами запроса",
+                setOf("message_received", "intent_recognized"),
+                setOf("scope_reviewed"),
+            ),
+            LocalReasoningAction(
+                "check_polarity",
+                "Учесть отрицание и не обращать его смысл без проверки",
+                setOf("scope_reviewed"),
+                setOf("polarity_reviewed"),
+            ),
+        )
+        val goal = if (understanding.reasoningPlan.requiresClarification) {
+            actions += LocalReasoningAction(
+                "request_clarification",
+                understanding.reasoningPlan.clarificationQuestion.ifBlank { "Запросить недостающий контекст" },
+                setOf("scope_reviewed", "clarification_requested"),
+                setOf("clarification_ready"),
+            )
+            setOf("clarification_ready")
+        } else if ("social_intent" in facts) {
+            actions += LocalReasoningAction(
+                "prepare_social_response",
+                "Подготовить ответ на простое социальное сообщение",
+                setOf("scope_reviewed", "polarity_reviewed"),
+                setOf("response_context_ready"),
+            )
+            setOf("response_context_ready")
+        } else {
+            actions += LocalReasoningAction(
+                "resolve_focus",
+                "Проверить наличие предмета ответа в сообщении",
+                setOf("scope_reviewed", "focus_available"),
+                setOf("focus_resolved"),
+            )
+            actions += LocalReasoningAction(
+                "review_context",
+                "Проверить выбранную ссылку на недавний контекст",
+                setOf("scope_reviewed", "context_reference_resolved"),
+                setOf("context_reviewed"),
+            )
+            actions += LocalReasoningAction(
+                "preserve_constraints",
+                "Сохранить отрицания, ограничения и границы запроса",
+                setOf("focus_resolved", "context_reviewed", "polarity_reviewed"),
+                setOf("constraints_preserved"),
+            )
+            actions += LocalReasoningAction(
+                "prepare_response",
+                "Подготовить контекст ответа, оставив проверку фактов отдельным этапом",
+                setOf("constraints_preserved"),
+                setOf("response_context_ready"),
+            )
+            setOf("response_context_ready")
+        }
+        return run(
+            LocalReasoningProblem(
+                initialFacts = facts,
+                goalFacts = goal,
+                actions = actions,
+                maxDepth = 8,
+            ),
+        )
+    }
+
     private fun buildSubtasks(actions: List<LocalReasoningAction>): List<LocalTaskSubtask> {
         val producers = LinkedHashMap<String, String>()
         return actions.map { action ->
