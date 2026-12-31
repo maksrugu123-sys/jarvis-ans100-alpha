@@ -1223,10 +1223,10 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 val batchSeed = curriculum.nextSeed
                 val weakStats = ANS100ControlledBenchmarkCaseFactory.Family.entries.associateWith { family ->
-                    controlledCurriculumPreferences.getInt("weak_verified_${family.name}", 0)
+                    controlledCurriculumPreferences.getInt("weak_${ANS100ControlledBenchmarkCaseFactory.GENERATOR_VERSION}_verified_${family.name}", 0)
                 }
                 val weakMatches = ANS100ControlledBenchmarkCaseFactory.Family.entries.associateWith { family ->
-                    controlledCurriculumPreferences.getInt("weak_exact_${family.name}", 0)
+                    controlledCurriculumPreferences.getInt("weak_${ANS100ControlledBenchmarkCaseFactory.GENERATOR_VERSION}_exact_${family.name}", 0)
                 }
                 val weaknessSnapshot = ANS100WeaknessAdaptiveCurriculum.restore(weakStats, weakMatches)
                 val weaknessPlan = ANS100WeaknessAdaptiveCurriculum.plan(weaknessSnapshot)
@@ -1311,8 +1311,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         .putInt("next_seed", advanced.nextSeed)
                         .putInt("completed_batches", advanced.completedBatches)
                     updatedWeakness.stats.forEach { (family, stats) ->
-                        editor.putInt("weak_verified_${family.name}", stats.verified)
-                            .putInt("weak_exact_${family.name}", stats.exactMatches)
+                        editor.putInt("weak_${ANS100ControlledBenchmarkCaseFactory.GENERATOR_VERSION}_verified_${family.name}", stats.verified)
+                            .putInt("weak_${ANS100ControlledBenchmarkCaseFactory.GENERATOR_VERSION}_exact_${family.name}", stats.exactMatches)
                     }
                     check(editor.commit()) {
                         "Не удалось сохранить позицию и статистику слабых навыков; этот пакет будет повторён."
