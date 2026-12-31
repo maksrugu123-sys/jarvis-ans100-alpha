@@ -38,3 +38,17 @@ The resulting decomposition is attached to `LocalTaskRunReport.requestDecomposit
 - Dependency links currently follow the order expressed in the request; they are not inferred from domain knowledge.
 - These candidate steps are not executed by C17.1. The existing symbolic planner still runs its separate bounded Core workflow.
 - No real-world facts, tool permissions, or task success are inferred from the extracted text.
+
+
+## C17.2 — Dependency-aware approved-memory context
+
+`LocalTaskMemoryContextBuilder` now performs bounded workspace-memory retrieval separately for each request-derived subtask. It uses the existing Core retrieval policy, so only user-approved active records are eligible; unapproved and superseded records are excluded. Each dependent subtask inherits the selected memory context of its declared prerequisites and adds its own matches, with a bounded per-step memory count.
+
+The resulting context is attached to `LocalUnderstanding` and passed to the response engine. The response context includes each subtask's objective, prerequisite objectives, and selected memory snippets. The overall memory list supplied to engines that support workspace memory is expanded with these per-step matches.
+
+### Limits
+
+- This is lexical retrieval over approved memory, not semantic understanding or proof that a recalled statement is true.
+- Dependency inheritance carries context and memory records, not generated outputs. No previous-step result exists yet, so the prompt explicitly says not to invent one.
+- C17.2 does not execute arbitrary extracted search/fix/verify operations or call external tools.
+- Tests are AUTHORED, NOT RUN. No Gradle build, CI, APK, or device verification is claimed.
