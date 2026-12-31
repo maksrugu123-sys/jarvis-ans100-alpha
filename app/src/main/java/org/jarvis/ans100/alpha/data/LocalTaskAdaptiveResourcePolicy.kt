@@ -9,6 +9,7 @@ data class LocalTaskExecutorHealth(
     val successes: Int,
     val failures: Int,
     val averageDurationMs: Long,
+    val consecutiveFailures: Int = 0,
 ) {
     val successRate: Double
         get() = if (attempts == 0) 0.0 else successes.toDouble() / attempts
@@ -25,6 +26,7 @@ class LocalTaskExecutorPerformanceTracker(
         var attempts: Int = 0,
         var successes: Int = 0,
         var failures: Int = 0,
+        var consecutiveFailures: Int = 0,
         var averageDurationMs: Double = 0.0,
     )
 
@@ -39,7 +41,13 @@ class LocalTaskExecutorPerformanceTracker(
         val state = stats.computeIfAbsent(executor) { MutableHealth() }
         synchronized(state) {
             state.attempts += 1
-            if (succeeded) state.successes += 1 else state.failures += 1
+            if (succeeded) {
+                state.successes += 1
+                state.consecutiveFailures = 0
+            } else {
+                state.failures += 1
+                state.consecutiveFailures += 1
+            }
             val sample = durationMs.coerceAtLeast(0).toDouble()
             state.averageDurationMs = if (state.attempts == 1) sample
                 else state.averageDurationMs * 0.8 + sample * 0.2
@@ -60,6 +68,7 @@ class LocalTaskExecutorPerformanceTracker(
                     successes = state.successes,
                     failures = state.failures,
                     averageDurationMs = state.averageDurationMs.toLong(),
+                    consecutiveFailures = state.consecutiveFailures,
                 )
             }
         }.sortedBy { it.executor.name }
@@ -103,4 +112,13 @@ class LocalTaskAdaptiveResourcePolicy(
         if (healthy >= 2) currentBudget.set(minOf(2, maxConcurrentTasks))
         if (healthy >= 4) currentBudget.set(maxConcurrentTasks)
     }
+}
+
+
+/**
+ * Shared in-memory strategy history for the lifetime of the Android process.
+ * It remembers only bounded aggregate executor outcomes, never user content.
+ */
+object LocalTaskStrategyLearning {
+    val performanceTracker = LocalTaskExecutorPerformanceTracker()
 }
