@@ -13,6 +13,20 @@ class ANS100WeaknessAdaptiveCurriculumTest {
         assertEquals(setOf(2), plan.casesPerFamily.values.toSet())
     }
 
+    @Test fun doesNotInventWeaknessWhenMeasuredFamiliesAreTiedOrOnlyOneIsEligible() {
+        val tied = ANS100WeaknessAdaptiveCurriculum.restore(
+            verified = mapOf(Family.POSITIVE to 8, Family.NEGATIVE to 8),
+            exactMatches = mapOf(Family.POSITIVE to 5, Family.NEGATIVE to 5),
+        )
+        assertNull(ANS100WeaknessAdaptiveCurriculum.plan(tied).targetedFamily)
+
+        val single = ANS100WeaknessAdaptiveCurriculum.restore(
+            verified = mapOf(Family.POSITIVE to 8),
+            exactMatches = mapOf(Family.POSITIVE to 1),
+        )
+        assertNull(ANS100WeaknessAdaptiveCurriculum.plan(single).targetedFamily)
+    }
+
     @Test fun targetsLowestVerifiedAccuracyButKeepsBaselineForEveryFamily() {
         val snapshot = ANS100WeaknessAdaptiveCurriculum.restore(
             verified = mapOf(Family.POSITIVE to 8, Family.NEGATIVE to 8, Family.UNKNOWN to 8),
