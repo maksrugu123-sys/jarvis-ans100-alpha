@@ -118,6 +118,40 @@ class LocalTaskOrchestratorTest {
     }
 
     @Test
+    fun executesIndependentPlanLayerAsOneParallelBatchAndJoinsBeforeVerification() {
+        val decomposition = LocalTaskRequestDecomposer().decompose(
+            "Найди заметки, затем проанализируй текст, затем проверь результат",
+        )
+        val memory = LocalWorkspaceMemory(
+            id = "parallel-note",
+            content = "Одобренная заметка для параллельного поиска",
+            category = "project",
+            updatedAt = "2026-12-31",
+            userApproved = true,
+        )
+
+        val context = LocalTaskMemoryContextBuilder(maxConcurrentTasks = 2)
+            .build(decomposition) { listOf(memory) }
+
+        assertEquals(
+            listOf(listOf("request_step_1", "request_step_2"), listOf("request_step_3")),
+            context.executionPlan?.parallelGroups,
+        )
+        assertEquals(
+            listOf(LocalTaskOperation.SEARCH, LocalTaskOperation.ANALYZE, LocalTaskOperation.VERIFY),
+            context.executionResults.map { it.operation },
+        )
+        assertEquals(
+            listOf("request_step_1", "request_step_2"),
+            context.executionResults.last().dependencyResultIds,
+        )
+        assertTrue(context.executionResults.all { it.verified })
+        assertTrue(context.maxObservedParallelism in 1..2)
+        assertEquals(2, context.maxConcurrentTasks)
+        assertTrue(context.toModelContext().contains("ПАРАЛЛЕЛЬНОЕ выполнение"))
+    }
+
+    @Test
     fun unsupportedSubtaskIsNeverReportedAsCompletedAndBlocksVerification() {
         val decomposition = LocalTaskRequestDecomposer().decompose(
             "Исправь проект, затем проверь результат",
