@@ -462,7 +462,7 @@ class LocalTaskMemoryContextBuilder(
                     )
                 }
                 LocalTaskExecutorKind.LOCAL_CALCULATOR -> {
-                    val expression = Regex("""[0-9][0-9().+*/\\s-]{0,95}""")
+                    val expression = Regex("""[0-9][0-9().+*/\s-]{0,95}""")
                         .findAll(subtask.objective)
                         .map { it.value.trim() }
                         .firstOrNull { candidate -> candidate.any { it in "+-*/" } }
@@ -583,8 +583,8 @@ class LocalTaskExecutorRouter {
 
 /** Flags only explicit, unambiguous binary contradictions; it does not infer semantic disagreement. */
 object LocalTaskResultReconciler {
-    private val positive = Regex("""(?iu)(?:^|\\b)(?:да|yes|true|подтверждено)(?:$|\\b)""")
-    private val negative = Regex("""(?iu)(?:^|\\b)(?:нет|no|false|опровергнуто)(?:$|\\b)""")
+    private val positive = Regex("""(?iu)(?:^|\b)(?:да|yes|true|подтверждено)(?:$|\b)""")
+    private val negative = Regex("""(?iu)(?:^|\b)(?:нет|no|false|опровергнуто)(?:$|\b)""")
 
     fun hasExplicitPolarityConflict(outputs: List<String>): Boolean {
         val hasPositive = outputs.any { positive.containsMatchIn(it) }
