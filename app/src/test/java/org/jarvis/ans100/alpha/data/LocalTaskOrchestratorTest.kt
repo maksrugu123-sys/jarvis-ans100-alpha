@@ -81,6 +81,56 @@ class LocalTaskOrchestratorTest {
         assertTrue(context.toModelContext().contains("Результат предыдущих шагов ещё не вычислен"))
     }
 
+
+    @Test
+    fun executesSupportedSubtasksAndPassesVerifiedResultsToNextStep() {
+        val decomposition = LocalTaskRequestDecomposer().decompose(
+            "Найди заметки, затем проанализируй текст, затем проверь результат",
+        )
+        val memory = LocalWorkspaceMemory(
+            id = "approved-note",
+            content = "Заметка о локальной памяти JARVIS",
+            category = "project",
+            updatedAt = "2026-12-31",
+            userApproved = true,
+        )
+
+        val context = LocalTaskMemoryContextBuilder().build(decomposition) { listOf(memory) }
+
+        assertEquals(
+            listOf(LocalTaskOperation.SEARCH, LocalTaskOperation.ANALYZE, LocalTaskOperation.VERIFY),
+            context.executionResults.map { it.operation },
+        )
+        assertEquals(
+            listOf(
+                LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+                LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+                LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+            ),
+            context.executionResults.map { it.status },
+        )
+        assertEquals(listOf("request_step_1"), context.executionResults[1].dependencyResultIds)
+        assertEquals(listOf("request_step_2"), context.executionResults[2].dependencyResultIds)
+        assertTrue(context.executionResults[0].output.contains("Заметка о локальной памяти"))
+        assertTrue(context.executionResults[1].output.contains("Ключевые токены"))
+        assertTrue(context.executionResults[2].output.contains("прошли локальные проверки"))
+        assertTrue(context.toModelContext().contains("Переданные результаты зависимостей"))
+    }
+
+    @Test
+    fun unsupportedSubtaskIsNeverReportedAsCompletedAndBlocksVerification() {
+        val decomposition = LocalTaskRequestDecomposer().decompose(
+            "Исправь проект, затем проверь результат",
+        )
+
+        val context = LocalTaskMemoryContextBuilder().build(decomposition) { emptyList() }
+
+        assertEquals(LocalTaskStepExecutionStatus.UNSUPPORTED, context.executionResults[0].status)
+        assertEquals(LocalTaskStepExecutionStatus.VERIFICATION_FAILED, context.executionResults[1].status)
+        assertFalse(context.executionResults[0].verified)
+        assertFalse(context.executionResults[1].verified)
+    }
+
     @Test
     fun decomposesExecutesAndVerifiesMultiStepGoal() {
         val problem = LocalReasoningProblem(
