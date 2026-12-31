@@ -79,7 +79,10 @@ class LocalTaskExecutorPerformanceTracker(
         return candidates.withIndex().sortedWith(
             compareByDescending<IndexedValue<LocalTaskExecutorKind>> { item ->
                 healthByExecutor[item.value]?.let { health ->
-                    health.successRate * 0.8 + (1.0 / (1.0 + health.averageDurationMs / 250.0)) * 0.2
+                    val baseScore = health.successRate * 0.8 +
+                        (1.0 / (1.0 + health.averageDurationMs / 250.0)) * 0.2
+                    // Repeated failures temporarily demote a strategy when alternatives exist.
+                    baseScore - health.consecutiveFailures.coerceAtMost(3) * 0.12
                 } ?: 0.5
             }.thenBy { it.index },
         ).map { it.value }
