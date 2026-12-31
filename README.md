@@ -622,3 +622,8 @@ Android Core now retrieves approved active workspace memories separately for eac
 ## C17.3 — Bounded subtask execution
 
 Android Core now records per-step outputs and passes only locally verified prerequisite results to dependent steps. The bounded dispatcher currently supports approved-memory SEARCH, lexical ANALYZE, context SUMMARIZE, and dependency-status VERIFY. Unsupported operations remain explicit and block dependent verification; no arbitrary shell, browser, repository, or device actions are executed. Local verification does not establish external truth. Tests are authored but not run; Android build and device behavior remain unverified. Details: [C17 Task Orchestration](docs/JARVIS_C17_TASK_ORCHESTRATION.md).
+
+
+## C17.4 — Capability-based executor routing
+
+A bounded router now selects approved-memory search, available neural-signal context (or lexical fallback), a local arithmetic calculator, local summarization, and dependency verification. Each step records its selected executor. Unsupported actions remain blocked; no shell, browser, repository, or device action is invoked from natural-language text. Neural telemetry is reused from the parent request rather than rerunning the network per subtask. Tests are authored but not run; build and device behavior remain unverified. Details: [C17 Task Orchestration](docs/JARVIS_C17_TASK_ORCHESTRATION.md).
