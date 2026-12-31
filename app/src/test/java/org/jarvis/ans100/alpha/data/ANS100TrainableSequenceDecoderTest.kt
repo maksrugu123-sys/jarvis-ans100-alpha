@@ -61,6 +61,27 @@ class ANS100TrainableSequenceDecoderTest {
     }
 
     @Test
+    fun verifiedFineTuneAllowsUnknownPromptPiecesButRejectsUnknownTargets() {
+        val decoder = ANS100TrainableSequenceDecoder(hiddenSize = 16, seed = 17)
+        decoder.trainPairs(
+            listOf(
+                "кот" to "да",
+                "котик" to "нет",
+                "пёс" to "да",
+                "пёсик" to "нет",
+            ),
+            epochs = 5,
+        )
+
+        val report = decoder.fineTuneContinuation("кот qqq", "да", epochs = 2)
+
+        assertEquals(1, report.exampleCount)
+        assertThrows(IllegalArgumentException::class.java) {
+            decoder.fineTuneContinuation("кот", "zebra", epochs = 2)
+        }
+    }
+
+    @Test
     fun versionOneWordLevelSnapshotRemainsReadable() {
         val original = ANS100TrainableSequenceDecoder(hiddenSize = 16, seed = 7)
         original.train(List(8) { "кот ест рыбу." }, epochs = 5)
