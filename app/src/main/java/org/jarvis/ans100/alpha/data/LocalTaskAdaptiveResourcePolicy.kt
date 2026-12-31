@@ -47,7 +47,7 @@ class LocalTaskExecutorPerformanceTracker(
         // Keep only the known bounded executor catalogue; no user/task text is stored.
         if (stats.size > maxExecutors) {
             stats.keys.filter { it !in LocalTaskExecutorKind.entries.take(maxExecutors) }
-                .forEach(stats::remove)
+                .forEach { key -> stats.remove(key) }
         }
     }
 
@@ -65,14 +65,16 @@ class LocalTaskExecutorPerformanceTracker(
         }.sortedBy { it.executor.name }
 
     /** Ranks available alternatives by observed success and latency, stably on ties. */
-    fun rank(candidates: List<LocalTaskExecutorKind>): List<LocalTaskExecutorKind> =
-        candidates.withIndex().sortedWith(
+    fun rank(candidates: List<LocalTaskExecutorKind>): List<LocalTaskExecutorKind> {
+        val healthByExecutor = snapshot().associateBy { it.executor }
+        return candidates.withIndex().sortedWith(
             compareByDescending<IndexedValue<LocalTaskExecutorKind>> { item ->
-                snapshot().firstOrNull { it.executor == item.value }?.let { health ->
+                healthByExecutor[item.value]?.let { health ->
                     health.successRate * 0.8 + (1.0 / (1.0 + health.averageDurationMs / 250.0)) * 0.2
                 } ?: 0.5
             }.thenBy { it.index },
         ).map { it.value }
+    }
 }
 
 /**
