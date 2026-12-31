@@ -41,7 +41,7 @@ class LocalTaskRequestDecomposer(
         """(?iu)\s*(?:;|\b(?:а\s+затем|и\s+затем|затем|после\s+этого|потом|далее|and\s+then|then)\b)\s*"""
     )
     private val coordinatedAction = Regex(
-        """(?iu)\s+(?:и|а\s+также|и\s+ещё|and\s+also|and)\s+(?=(?:найди|поищи|объясни|расскажи|сравни|создай|напиши|составь|исправь|проверь|протестируй|проанализируй|разбери|спланируй|суммируй|вычисли|посчитай|определи|find|search|explain|compare|create|write|fix|check|verify|test|analyze|plan|summarize|calculate)\b)"""
+        """(?iu)(?:,\s*|\s+(?:и|а\s+также|и\s+ещё|and\s+also|and)\s+)(?=(?:найди|поищи|объясни|расскажи|сравни|создай|напиши|составь|исправь|почини|проверь|протестируй|проанализируй|разбери|спланируй|суммируй|вычисли|посчитай|определи|find|search|explain|compare|create|write|fix|check|verify|test|analyze|plan|summarize|calculate)\b)"""
     )
 
     fun decompose(input: String): LocalTaskDecomposition {
