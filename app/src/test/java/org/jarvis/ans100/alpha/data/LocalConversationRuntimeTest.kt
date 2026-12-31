@@ -251,7 +251,7 @@ class LocalConversationRuntimeTest {
         val messages = coordinator.send("Объясни, как работает JARVIS Core")
 
         assertEquals("Объясни, как работает JARVIS Core", observedPrompt)
-        assertEquals("language-generated reply", messages.last().text)
+        assertEquals("response-generated reply", messages.last().text)
         assertEquals("fake-response-engine", coordinator.status().responseBackend)
         assertTrue(!coordinator.status().ans100IntegratedIntoConversation)
     }
@@ -282,7 +282,7 @@ class LocalConversationRuntimeTest {
 
         val messages = coordinator.send("Почему это не работает?")
 
-        assertEquals("model reply", messages.last().text)
+        assertEquals("response reply", messages.last().text)
         assertEquals("question", observedUnderstanding?.intent)
         assertTrue(observedUnderstanding?.containsNegation == true)
         assertTrue(observedUnderstanding?.reasoningPlan?.steps?.isNotEmpty() == true)
@@ -385,6 +385,7 @@ class LocalConversationRuntimeTest {
                 recentHistory: List<LocalConversationMessage>,
                 memoryContext: List<LocalWorkspaceMemory>,
                 signalContext: ConversationSignalContext?,
+                understandingContext: LocalUnderstanding?,
             ): String {
                 seenMemories = memoryContext
                 seenSignal = signalContext
