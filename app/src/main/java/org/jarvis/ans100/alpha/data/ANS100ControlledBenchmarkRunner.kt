@@ -44,6 +44,14 @@ class ANS100ControlledBenchmarkRunner(
         val passedCount: Int get() = results.count { it.passed }
         val totalCount: Int get() = results.size
         val feedbackCount: Int get() = results.count { it.feedbackRecorded }
+        /** Only strict canonical outputs count as independently checkable validation observations. */
+        val familyResults: Map<String, FamilyResult> get() = results.mapNotNull { item ->
+            val family = ANS100ControlledBenchmarkCaseFactory.familyFor(item.caseId) ?: return@mapNotNull null
+            if (item.error != null || item.canonicalAnswer == null) return@mapNotNull null
+            family.name to item.passed
+        }.groupBy({ it.first }, { it.second }).mapValues { (_, outcomes) ->
+            FamilyResult(outcomes.size, outcomes.count { it })
+        }
 
         fun toDisplayText(): String = buildString {
             append("Контрольный запуск ").append(runId.take(8)).append(": ")
