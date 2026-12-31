@@ -20,6 +20,7 @@ class ANS100TrainableLanguageModule(
     private var decoder = newDecoder()
     private var storageLoaded = false
     private var storageError: String? = null
+    private var requiresOpenVocabularyUpgrade = false
 
     init {
         try {
@@ -29,6 +30,7 @@ class ANS100TrainableLanguageModule(
                 candidate.restoreSnapshot(snapshot)
                 decoder = candidate
                 storageLoaded = true
+                requiresOpenVocabularyUpgrade = candidate.requiresOpenVocabularyUpgrade
             }
         } catch (error: Exception) {
             storageError = error.message ?: "Не удалось восстановить нейронную языковую модель."
@@ -48,6 +50,7 @@ class ANS100TrainableLanguageModule(
         decoder = candidate
         storageLoaded = true
         storageError = null
+        requiresOpenVocabularyUpgrade = false
         return report
     }
 
@@ -69,7 +72,7 @@ class ANS100TrainableLanguageModule(
 
     @Synchronized
     fun generate(prompt: String): ANS100TrainableSequenceDecoder.Generation? =
-        if (decoder.isTrained) decoder.generate(prompt) else null
+        if (decoder.isTrained && !requiresOpenVocabularyUpgrade) decoder.generate(prompt) else null
 
     /**
      * Generates from a bounded, caller-composed ANS context followed by the
@@ -81,7 +84,7 @@ class ANS100TrainableLanguageModule(
         prompt: String,
         context: String,
     ): ANS100TrainableSequenceDecoder.Generation? {
-        if (!decoder.isTrained) return null
+        if (!decoder.isTrained || requiresOpenVocabularyUpgrade) return null
         require(prompt.isNotBlank() && prompt.length <= LocalConversationRepository.MAX_MESSAGE_CHARS)
         require(context.length <= MAX_CONTEXT_CHARS)
         return if (context.isBlank()) {
@@ -123,11 +126,12 @@ class ANS100TrainableLanguageModule(
         decoder = newDecoder()
         storageLoaded = false
         storageError = null
+        requiresOpenVocabularyUpgrade = false
     }
 
     @Synchronized
     fun status(): Status = Status(
-        trained = decoder.isTrained,
+        trained = decoder.isTrained && !requiresOpenVocabularyUpgrade,
         vocabularySize = decoder.vocabularySize,
         hiddenSize = DEFAULT_HIDDEN_SIZE,
         storageLoaded = storageLoaded,
