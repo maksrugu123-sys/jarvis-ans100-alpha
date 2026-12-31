@@ -652,3 +652,8 @@ JARVIS now records bounded process-local executor success/failure counts and smo
 ## C17.9 — Cross-turn executor strategy memory
 
 Executor outcome history now survives across task turns within the running Android process. JARVIS remembers bounded per-executor success/failure and latency aggregates, temporarily demotes strategies after repeated local failures, and clears the failure streak after a successful recovery. No prompts, task text, memory content, or generated answers are stored in this strategy history. This is process-lifetime heuristic adaptation, not persistent or neural learning; local execution success is not factual accuracy. Tests are authored but not run; Android build and device verification remain outstanding. Details: [C17 Task Orchestration](docs/JARVIS_C17_TASK_ORCHESTRATION.md).
+
+
+## C17.10 — Operation-aware strategy evaluation
+
+JARVIS now measures executor performance separately for each operation, compares a bounded recent outcome window with earlier outcomes, detects improving/degrading/stable trends, and falls back to the long-run heuristic score when recent results degrade. Fallback attempts are credited individually, preventing a successful backup from hiding a failed primary executor. This is local execution-strategy evaluation, not factual-quality learning or neural-weight rollback. History remains process-local. Tests are authored but not run; Android build and device verification remain outstanding. Details: [C17 Task Orchestration](docs/JARVIS_C17_TASK_ORCHESTRATION.md).
