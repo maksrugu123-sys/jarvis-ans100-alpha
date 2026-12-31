@@ -133,21 +133,9 @@ class PromptContextBudgeterTest {
     }
 
     @Test
-    fun optionalAns100HandoffIsIncludedOnlyWhenSuppliedAndWithinBudget() {
+    fun localContextBudgetDoesNotDependOnRemovedExternalModelHandoff() {
         val message = "Объясни принцип работы."
-        val understanding = LocalUnderstandingPipeline().analyze(message)
-        val evidence = TypedEvidenceEncoder().encode(
-            TypedEvidenceInput("budget-handoff-turn", message, understanding),
-        )
-        val decision = ANS100DecisionPolicy().decide(evidence, understanding, null)
-        val handoff = ANS100QwenHandoffBuilder().build(
-            originalUserMessage = message,
-            understanding = understanding,
-            evidence = evidence,
-            decision = decision,
-        )
-
-        val withoutHandoff = PromptContextBudgeter.create(
+        val plan = PromptContextBudgeter.create(
             baseSystemInstruction = "Базовые правила JARVIS.",
             prompt = message,
             recentHistory = emptyList(),
@@ -155,20 +143,9 @@ class PromptContextBudgeterTest {
             signalContext = null,
             understandingContext = null,
         )
-        val withHandoff = PromptContextBudgeter.create(
-            baseSystemInstruction = "Базовые правила JARVIS.",
-            prompt = message,
-            recentHistory = emptyList(),
-            memoryContext = emptyList(),
-            signalContext = null,
-            understandingContext = null,
-            ans100Handoff = handoff,
-        )
-
-        assertFalse(withoutHandoff.systemInstruction.contains("ANS100_QWEN_HANDOFF_V1"))
-        assertTrue(withHandoff.systemInstruction.contains("ANS100_QWEN_HANDOFF_V1"))
-        assertTrue(withHandoff.systemInstruction.contains("CORE_POLICY_V1"))
-        assertTrue(withHandoff.estimatedInputTokens <= 1_056)
+        assertFalse(plan.systemInstruction.contains("ANS100_QWEN_HANDOFF_V1"))
+        assertTrue(plan.systemInstruction.contains("Базовые правила JARVIS."))
+        assertTrue(plan.estimatedInputTokens <= 1_056)
     }
 
     @Test
