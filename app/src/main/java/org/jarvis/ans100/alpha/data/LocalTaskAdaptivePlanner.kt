@@ -130,7 +130,7 @@ class LocalTaskAdaptivePlanner(
         original: List<LocalRequestSubtask>,
         graph: Map<String, List<String>>,
     ): List<List<String>> {
-        if (ordered.isEmpty()) return emptyList()
+        if (original.isEmpty()) return emptyList()
         val completed = mutableSetOf<String>()
         val pending = original.map { it.id }.toMutableSet()
         val groups = mutableListOf<List<String>>()
