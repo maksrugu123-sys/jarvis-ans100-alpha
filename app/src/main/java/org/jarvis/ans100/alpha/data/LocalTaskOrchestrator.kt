@@ -278,17 +278,46 @@ data class LocalTaskStepMemoryContext(
  * approved memories selected for its declared prerequisites plus its own matches.
  * It never fabricates a previous step's result or marks memory text as verified truth.
  */
+enum class LocalTaskStepExecutionStatus {
+    COMPLETED_VERIFIED,
+    NO_RESULT,
+    UNSUPPORTED,
+    VERIFICATION_FAILED,
+}
+
+data class LocalTaskStepExecutionResult(
+    val subtaskId: String,
+    val operation: LocalTaskOperation,
+    val status: LocalTaskStepExecutionStatus,
+    val output: String,
+    val dependencyResultIds: List<String>,
+    val evidenceMemoryIds: List<String>,
+    val verificationNote: String,
+) {
+    val verified: Boolean get() = status == LocalTaskStepExecutionStatus.COMPLETED_VERIFIED
+}
+
 data class LocalTaskMemoryContext(
     val steps: List<LocalTaskStepMemoryContext>,
-    val scope: String = "approved_memory_retrieval_and_dependency_context_only",
+    val executionResults: List<LocalTaskStepExecutionResult> = emptyList(),
+    val scope: String = "bounded_local_subtask_execution_with_verified_handoffs",
 ) {
     fun allMemories(): List<LocalWorkspaceMemory> =
         steps.flatMap { it.memories }.distinctBy { it.id }
 
     fun toModelContext(): String = buildString {
         appendLine("КОНТЕКСТ ПАМЯТИ ПО ПОДЗАДАЧАМ (подтверждённые записи; не независимая проверка фактов):")
+        val resultsById = executionResults.associateBy { it.subtaskId }
         steps.forEachIndexed { index, step ->
             appendLine("${index + 1}. ${step.subtaskId}: ${step.objective}")
+            resultsById[step.subtaskId]?.let { result ->
+                appendLine("   Выполнение: ${result.status}; операция=${result.operation}")
+                if (result.output.isNotBlank()) appendLine("   Результат: ${result.output.take(600)}")
+                appendLine("   Проверка: ${result.verificationNote}")
+                if (result.dependencyResultIds.isNotEmpty()) {
+                    appendLine("   Переданные результаты зависимостей: ${result.dependencyResultIds.joinToString(", ")}")
+                }
+            }
             if (step.dependencyIds.isNotEmpty()) {
                 appendLine("   Зависимости: ${step.dependencyIds.joinToString(", ")}")
                 appendLine("   Предыдущие цели: ${step.dependencyObjectives.joinToString(" → ").take(240)}")
@@ -322,22 +351,120 @@ class LocalTaskMemoryContextBuilder(
         retrieve: (String) -> List<LocalWorkspaceMemory>,
     ): LocalTaskMemoryContext {
         val completedContexts = LinkedHashMap<String, LocalTaskStepMemoryContext>()
+        val completedResults = LinkedHashMap<String, LocalTaskStepExecutionResult>()
         decomposition.subtasks.forEach { subtask ->
             val dependencies = subtask.dependencyIds.mapNotNull(completedContexts::get)
+            val dependencyResults = subtask.dependencyIds.mapNotNull(completedResults::get)
             val inherited = dependencies.flatMap { it.memories }
             val own = retrieve(subtask.objective)
             val memories = (inherited + own)
                 .filter { it.userApproved && it.supersededById == null && it.content.isNotBlank() }
                 .distinctBy { it.id }
                 .take(maxMemoriesPerStep)
-            completedContexts[subtask.id] = LocalTaskStepMemoryContext(
+            val context = LocalTaskStepMemoryContext(
                 subtaskId = subtask.id,
                 objective = subtask.objective.take(240),
                 dependencyIds = dependencies.map { it.subtaskId },
                 dependencyObjectives = dependencies.map { it.objective },
                 memories = memories,
             )
+            completedContexts[subtask.id] = context
+            val result = executeSubtask(subtask, context, dependencyResults)
+            completedResults[subtask.id] = result
         }
-        return LocalTaskMemoryContext(completedContexts.values.toList())
+        return LocalTaskMemoryContext(
+            steps = completedContexts.values.toList(),
+            executionResults = completedResults.values.toList(),
+        )
+    }
+
+    /**
+     * Executes only small local operations with deterministic, checkable outputs.
+     * Unsupported operations remain explicit; they are never marked complete.
+     */
+    private fun executeSubtask(
+        subtask: LocalRequestSubtask,
+        context: LocalTaskStepMemoryContext,
+        dependencies: List<LocalTaskStepExecutionResult>,
+    ): LocalTaskStepExecutionResult {
+        val verifiedDependencies = dependencies.filter { it.verified }
+        val dependencyIds = verifiedDependencies.map { it.subtaskId }
+        fun result(
+            status: LocalTaskStepExecutionStatus,
+            output: String,
+            note: String,
+            evidenceIds: List<String> = emptyList(),
+        ) = LocalTaskStepExecutionResult(
+            subtaskId = subtask.id,
+            operation = subtask.operation,
+            status = status,
+            output = output.take(600),
+            dependencyResultIds = dependencyIds,
+            evidenceMemoryIds = evidenceIds,
+            verificationNote = note,
+        )
+
+        return when (subtask.operation) {
+            LocalTaskOperation.SEARCH -> {
+                val matches = context.memories
+                if (matches.isEmpty()) result(
+                    LocalTaskStepExecutionStatus.NO_RESULT,
+                    "",
+                    "Поиск по локальной одобренной памяти выполнен; совпадений нет.",
+                ) else result(
+                    LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+                    matches.joinToString(" | ") { it.content.take(180) },
+                    "Проверено: все записи одобрены, активны и имеют непустой текст.",
+                    matches.map { it.id },
+                )
+            }
+            LocalTaskOperation.ANALYZE -> {
+                val terms = Regex("[\\p{L}\\p{N}]{3,}")
+                    .findAll(subtask.objective.lowercase(Locale.ROOT))
+                    .map { it.value }.distinct().take(12).toList()
+                if (terms.isEmpty()) result(
+                    LocalTaskStepExecutionStatus.NO_RESULT, "",
+                    "Лексический анализ не нашёл достаточно содержательных токенов.",
+                ) else result(
+                    LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+                    "Ключевые токены: ${terms.joinToString(", ")}",
+                    "Проверено: токены получены непосредственно из текста подзадачи.",
+                )
+            }
+            LocalTaskOperation.SUMMARIZE -> {
+                val source = verifiedDependencies.flatMap { dependency ->
+                    listOf(dependency.output)
+                }.filter(String::isNotBlank) + context.memories.map { it.content }
+                if (source.isEmpty()) result(
+                    LocalTaskStepExecutionStatus.NO_RESULT, "",
+                    "Нет подтверждённых результатов зависимостей или подходящих записей памяти.",
+                ) else result(
+                    LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+                    source.distinct().joinToString(" • ").take(600),
+                    "Проверено: использованы только результаты с успешной локальной проверкой и одобренная активная память.",
+                    context.memories.map { it.id },
+                )
+            }
+            LocalTaskOperation.VERIFY -> {
+                val allDependenciesPresent = subtask.dependencyIds.isNotEmpty() &&
+                    dependencies.size == subtask.dependencyIds.size
+                val allDependenciesVerified = allDependenciesPresent && dependencies.all { it.verified }
+                if (allDependenciesVerified) result(
+                    LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+                    "Все ${dependencies.size} результата(ов) предыдущих подзадач прошли локальные проверки.",
+                    "Проверены наличие, порядок и статус результатов зависимостей; внешняя истинность не устанавливается.",
+                    dependencies.flatMap { it.evidenceMemoryIds }.distinct(),
+                ) else result(
+                    LocalTaskStepExecutionStatus.VERIFICATION_FAILED,
+                    "",
+                    "Проверка отклонена: отсутствует результат зависимости или он не прошёл локальную проверку.",
+                )
+            }
+            else -> result(
+                LocalTaskStepExecutionStatus.UNSUPPORTED,
+                "",
+                "Операция пока не поддерживается локальным исполнителем; выполнение не заявляется.",
+            )
+        }
     }
 }
