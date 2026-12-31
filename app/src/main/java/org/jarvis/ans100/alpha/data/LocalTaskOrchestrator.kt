@@ -448,7 +448,7 @@ class LocalTaskMemoryContextBuilder(
                 )
             }
             LocalTaskExecutorKind.LOCAL_CALCULATOR -> {
-                val expression = Regex("""[-0-9().+*/]{1,96}""")
+                val expression = Regex("""[0-9][0-9().+*/\\s-]{0,95}""")
                     .findAll(subtask.objective)
                     .map { it.value.trim() }
                     .firstOrNull { candidate -> candidate.any { it in "+-*/" } }
