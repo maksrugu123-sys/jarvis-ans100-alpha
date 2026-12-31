@@ -79,6 +79,10 @@ class ANS100ControlledBenchmarkRunner(
             "Обучающий этап: $independentlyVerified/$attempted эталонных проверок подтверждено; " +
                 "обновлений языкового декодера: $languageUpdatesApplied; " +
                 "обратных связей переноса: $transferFeedbackRecorded." +
+                (if (familyResults.isEmpty()) "" else familyResults.entries.joinToString(
+                    prefix = " Проверенные семейства: ",
+                    separator = "; ",
+                ) { (family, score) -> "$family ${score.exactMatches}/${score.verified}" }) +
                 if (errors.isEmpty()) "" else " Ошибки: " + errors.joinToString("; ")
     }
 
