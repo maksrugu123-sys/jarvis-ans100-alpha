@@ -225,3 +225,13 @@ The runner first measures a held-out baseline with transfer-feedback writes disa
 **Important limits:** the training split is small and fixed, so repeated runs are not evidence of broad generalization. The held-out split is also a narrow structured grammar, not natural-language understanding. The ANS sequence decoder is updated, but this does not guarantee that every response path uses its output or that overall JARVIS accuracy improves. The in-app before/after comparison is a small diagnostic of the combined adaptive response pipeline, not a causal measurement of decoder weights alone: verified training outcomes can also update transfer-example reliability used by later responses. It is not statistical proof; a real improvement claim still requires larger unseen sets, repeated controlled trials, an ablation that disables transfer retrieval, and checks for regression across other task families.
 
 **Test state:** new C11 tests are AUTHORED, NOT RUN. No Gradle compile, JVM tests, Android build or device run has been performed.
+
+
+## C12 — deterministic expansion of the controlled training catalogue
+
+- Added `ANS100ControlledBenchmarkCaseFactory`, versioned as `v2`. It deterministically generates positive, negative, unknown and conflicting-evidence cases from a bounded seed and case count. Each generated case has a unique versioned ID and structured input; no user-supplied text can redefine the oracle.
+- The Android controlled benchmark now uses the factory's default 32-case training set (eight cases per family) instead of the four hand-written training examples. The original six evaluation cases remain fixed and separate. The combined catalogue stays below the verifier's 256-case limit.
+- The seed, generator version and size are explicit, so the exact training catalogue can be reproduced. This first expansion does not yet rotate/persist seeds between runs; repeated launches use the same generated catalogue, while evidence-derived experience IDs continue to prevent duplicate learning. A future curriculum stage should persist a bounded seed schedule and add a second, separately held-out evaluation catalogue before claiming broader generalization.
+- Tests authored for deterministic generation, bounded size, unique IDs/inputs, oracle compatibility and no overlap with the held-out evaluation catalogue.
+
+**Test state:** AUTHORED, NOT RUN. No Gradle compile, JVM tests, Android build or device run has been performed for C12.
