@@ -109,12 +109,12 @@ class LocalTaskOrchestratorTest {
             ),
             context.executionResults.map { it.status },
         )
-        assertEquals(listOf("request_step_1"), context.executionResults[1].dependencyResultIds)
-        assertEquals(listOf("request_step_2"), context.executionResults[2].dependencyResultIds)
+        assertTrue(context.executionResults[1].dependencyResultIds.isEmpty())
+        assertEquals(listOf("request_step_1", "request_step_2"), context.executionResults[2].dependencyResultIds)
         assertTrue(context.executionResults[0].output.contains("Заметка о локальной памяти"))
         assertTrue(context.executionResults[1].output.contains("Ключевые токены"))
-        assertTrue(context.executionResults[2].output.contains("прошли локальные проверки"))
-        assertTrue(context.toModelContext().contains("Переданные результаты зависимостей"))
+        assertTrue(context.executionResults[2].output.contains("2 результата(ов)"))
+        assertTrue(context.toModelContext().contains("ПЛАН выполнения: revision=1; допустим=true"))
     }
 
     @Test
