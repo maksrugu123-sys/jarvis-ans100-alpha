@@ -40,6 +40,80 @@ Question: What is the evidence status of 'connected' from atlas to boreal? Answe
         }
     }
 
+    @Test fun defaultTrainingCatalogueUsesSeparateTrustedInputs() {
+        val training = ANS100ControlledBenchmarkRunner.defaultTrainingCases()
+        val evaluation = ANS100ControlledBenchmarkRunner.defaultCases()
+        val verifier = ANS100ControlledBenchmarkVerifier(training + evaluation)
+        assertEquals(4, training.size)
+        assertEquals(6, evaluation.size)
+        assertTrue(training.map { it.caseId }.intersect(evaluation.map { it.caseId }.toSet()).isEmpty())
+        assertEquals("YES", verifier.expectedAnswerFor("train-positive-1"))
+        assertEquals("NO", verifier.expectedAnswerFor("train-negative-1"))
+        assertEquals("UNKNOWN", verifier.expectedAnswerFor("train-unknown-1"))
+        assertEquals("CONFLICT", verifier.expectedAnswerFor("train-conflict-1"))
+    }
+
+    @Test fun trainingUsesOracleLabelOnlyAfterIndependentVerification() {
+        val training = case()
+        val evaluation = ANS100ControlledBenchmarkVerifier.BenchmarkCase(
+            "held-out",
+            training.structuredInput.replace("atlas", "orion").replace("boreal", "pavo"),
+        )
+        val verifier = ANS100ControlledBenchmarkVerifier(listOf(training, evaluation))
+        val learned = mutableListOf<Triple<String, String, Double>>()
+        var generated = 0
+        val runner = ANS100ControlledBenchmarkRunner(
+            cases = listOf(evaluation),
+            verifier = verifier,
+            generate = { taskId, prompt ->
+                generated++
+                // Training response is wrong; the independent oracle must still supply the verified target.
+                TaskScopedGeneration(taskId, prompt, if (generated == 1) "NO" else "YES", emptyList(), false)
+            },
+            recordVerifiedOutcome = { _, _ -> false },
+            trainingCases = listOf(training),
+            learnVerifiedOutcome = { _, _, expected, observed, reward, _ ->
+                learned += Triple(expected, observed, reward)
+                true
+            },
+        )
+
+        val trainingReport = runner.runTrainingBatch("split-run")
+        val heldOutReport = runner.runAll("split-run")
+
+        assertEquals(1, trainingReport.independentlyVerified)
+        assertEquals(1, trainingReport.languageUpdatesApplied)
+        assertEquals(1, learned.size)
+        assertEquals(Triple("YES", "NO", -1.0), learned.single())
+        assertEquals(1, heldOutReport.totalCount)
+        assertEquals(1, heldOutReport.passedCount)
+    }
+
+    @Test fun invalidTaskCorrelationCannotEnterLanguageTraining() {
+        val training = case()
+        val verifier = ANS100ControlledBenchmarkVerifier(listOf(training))
+        var learnCalls = 0
+        val runner = ANS100ControlledBenchmarkRunner(
+            cases = listOf(training),
+            verifier = verifier,
+            generate = { _, prompt ->
+                TaskScopedGeneration("wrong-task-id", prompt, "YES", emptyList(), false)
+            },
+            recordVerifiedOutcome = { _, _ -> false },
+            trainingCases = listOf(training),
+            learnVerifiedOutcome = { _, _, _, _, _, _ ->
+                learnCalls++
+                true
+            },
+        )
+
+        val report = runner.runTrainingBatch("bad-correlation")
+
+        assertEquals(0, report.independentlyVerified)
+        assertEquals(0, learnCalls)
+        assertEquals(1, report.errors.size)
+    }
+
     @Test fun runsActualGenerationCallbackAndDoesNotRecordWhenNoTransferWasUsed() {
         val item = case()
         val verifier = ANS100ControlledBenchmarkVerifier(listOf(item))
