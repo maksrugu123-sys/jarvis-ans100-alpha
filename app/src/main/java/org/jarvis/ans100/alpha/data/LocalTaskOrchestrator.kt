@@ -296,8 +296,11 @@ data class LocalTaskStepExecutionResult(
     val evidenceMemoryIds: List<String>,
     val verificationNote: String,
     val selectedExecutor: LocalTaskExecutorKind = LocalTaskExecutorKind.UNSUPPORTED,
+    val selectedExecutors: List<LocalTaskExecutorKind> = listOf(selectedExecutor),
+    val retryCount: Int = 0,
+    val conflictDetected: Boolean = false,
 ) {
-    val verified: Boolean get() = status == LocalTaskStepExecutionStatus.COMPLETED_VERIFIED
+    val verified: Boolean get() = status == LocalTaskStepExecutionStatus.COMPLETED_VERIFIED && !conflictDetected
 }
 
 data class LocalTaskMemoryContext(
@@ -314,7 +317,7 @@ data class LocalTaskMemoryContext(
         steps.forEachIndexed { index, step ->
             appendLine("${index + 1}. ${step.subtaskId}: ${step.objective}")
             resultsById[step.subtaskId]?.let { result ->
-                appendLine("   Выполнение: ${result.status}; операция=${result.operation}; исполнитель=${result.selectedExecutor}")
+                appendLine("   Выполнение: ${result.status}; операция=${result.operation}; исполнители=${result.selectedExecutors}; повторов=${result.retryCount}; противоречие=${result.conflictDetected}")
                 if (result.output.isNotBlank()) appendLine("   Результат: ${result.output.take(600)}")
                 appendLine("   Проверка: ${result.verificationNote}")
                 if (result.dependencyResultIds.isNotEmpty()) {
@@ -396,104 +399,151 @@ class LocalTaskMemoryContextBuilder(
     ): LocalTaskStepExecutionResult {
         val verifiedDependencies = dependencies.filter { it.verified }
         val dependencyIds = verifiedDependencies.map { it.subtaskId }
-        val executor = LocalTaskExecutorRouter().select(
+        val candidates = LocalTaskExecutorRouter().selectCandidates(
             subtask.operation,
             neuralSignalAvailable = !neuralSignalSummary.isNullOrBlank(),
         )
-        fun result(
-            status: LocalTaskStepExecutionStatus,
-            output: String,
-            note: String,
-            evidenceIds: List<String> = emptyList(),
-        ) = LocalTaskStepExecutionResult(
-            subtaskId = subtask.id,
-            operation = subtask.operation,
-            status = status,
-            output = output.take(600),
-            dependencyResultIds = dependencyIds,
-            evidenceMemoryIds = evidenceIds,
-            verificationNote = note,
-            selectedExecutor = executor,
-        )
+        val attempts = mutableListOf<LocalTaskStepExecutionResult>()
 
-        return when (executor) {
-            LocalTaskExecutorKind.APPROVED_MEMORY -> {
-                val matches = context.memories
-                if (matches.isEmpty()) result(
-                    LocalTaskStepExecutionStatus.NO_RESULT, "",
-                    "Поиск по локальной одобренной памяти выполнен; совпадений нет.",
-                ) else result(
-                    LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
-                    matches.joinToString(" | ") { it.content.take(180) },
-                    "Проверено: все записи одобрены, активны и имеют непустой текст.",
-                    matches.map { it.id },
-                )
-            }
-            LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT -> result(
-                LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
-                neuralSignalSummary.orEmpty(),
-                "Использованы телеметрические сигналы нейронного анализа исходного запроса; отдельный повторный запуск сети для подшага не выполнялся.",
+        fun run(executor: LocalTaskExecutorKind): LocalTaskStepExecutionResult {
+            fun result(
+                status: LocalTaskStepExecutionStatus,
+                output: String,
+                note: String,
+                evidenceIds: List<String> = emptyList(),
+            ) = LocalTaskStepExecutionResult(
+                subtaskId = subtask.id,
+                operation = subtask.operation,
+                status = status,
+                output = output.take(600),
+                dependencyResultIds = dependencyIds,
+                evidenceMemoryIds = evidenceIds,
+                verificationNote = note,
+                selectedExecutor = executor,
+                selectedExecutors = listOf(executor),
             )
-            LocalTaskExecutorKind.LEXICAL_ANALYZER -> {
-                val terms = Regex("[\\p{L}\\p{N}]{3,}")
-                    .findAll(subtask.objective.lowercase(Locale.ROOT))
-                    .map { it.value }.distinct().take(12).toList()
-                if (terms.isEmpty()) result(
-                    LocalTaskStepExecutionStatus.NO_RESULT, "",
-                    "Лексический анализ не нашёл достаточно содержательных токенов.",
-                ) else result(
-                    LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
-                    "Ключевые токены: ${terms.joinToString(", ")}",
-                    "Проверено: токены получены непосредственно из текста подзадачи.",
+
+            return when (executor) {
+                LocalTaskExecutorKind.APPROVED_MEMORY -> {
+                    val matches = context.memories
+                    if (matches.isEmpty()) result(
+                        LocalTaskStepExecutionStatus.NO_RESULT, "",
+                        "Поиск по локальной одобренной памяти выполнен; совпадений нет.",
+                    ) else result(
+                        LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+                        matches.joinToString(" | ") { it.content.take(180) },
+                        "Проверено: все записи одобрены, активны и имеют непустой текст.",
+                        matches.map { it.id },
+                    )
+                }
+                LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT -> {
+                    val output = neuralSignalSummary.orEmpty()
+                    if (output.isBlank()) result(
+                        LocalTaskStepExecutionStatus.NO_RESULT, "",
+                        "Нейронная телеметрия недоступна; требуется резервный исполнитель.",
+                    ) else result(
+                        LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+                        output,
+                        "Использованы телеметрические сигналы исходного запроса; отдельный повторный запуск сети не выполнялся.",
+                    )
+                }
+                LocalTaskExecutorKind.LEXICAL_ANALYZER -> {
+                    val terms = Regex("[\\p{L}\\p{N}]{3,}")
+                        .findAll(subtask.objective.lowercase(Locale.ROOT))
+                        .map { it.value }.distinct().take(12).toList()
+                    if (terms.isEmpty()) result(
+                        LocalTaskStepExecutionStatus.NO_RESULT, "",
+                        "Лексический анализ не нашёл достаточно содержательных токенов.",
+                    ) else result(
+                        LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+                        "Ключевые токены: ${terms.joinToString(", ")}",
+                        "Проверено: токены получены непосредственно из текста подзадачи.",
+                    )
+                }
+                LocalTaskExecutorKind.LOCAL_CALCULATOR -> {
+                    val expression = Regex("""[0-9][0-9().+*/\\s-]{0,95}""")
+                        .findAll(subtask.objective)
+                        .map { it.value.trim() }
+                        .firstOrNull { candidate -> candidate.any { it in "+-*/" } }
+                    val value = expression?.let { LocalBoundedCalculator(it).evaluate() }
+                    if (value == null) result(
+                        LocalTaskStepExecutionStatus.NO_RESULT, "",
+                        "Не удалось безопасно разобрать арифметическое выражение; внешние вычислители не запускались.",
+                    ) else result(
+                        LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+                        "${expression} = ${value}",
+                        "Проверено: выражение вычислено локальным ограниченным парсером.",
+                    )
+                }
+                LocalTaskExecutorKind.LOCAL_SUMMARIZER -> {
+                    val source = verifiedDependencies.map { it.output }.filter(String::isNotBlank) +
+                        context.memories.map { it.content }
+                    if (source.isEmpty()) result(
+                        LocalTaskStepExecutionStatus.NO_RESULT, "",
+                        "Нет подтверждённых результатов зависимостей или подходящих записей памяти.",
+                    ) else result(
+                        LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+                        source.distinct().joinToString(" • ").take(600),
+                        "Использованы только проверенные результаты зависимостей и одобренная активная память.",
+                        context.memories.map { it.id },
+                    )
+                }
+                LocalTaskExecutorKind.DEPENDENCY_VERIFIER -> {
+                    val allDependenciesPresent = subtask.dependencyIds.isNotEmpty() &&
+                        dependencies.size == subtask.dependencyIds.size
+                    val allDependenciesVerified = allDependenciesPresent && dependencies.all { it.verified }
+                    if (allDependenciesVerified) result(
+                        LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+                        "Все ${dependencies.size} результата(ов) предыдущих подзадач прошли локальные проверки.",
+                        "Проверены наличие, порядок и статус результатов зависимостей; внешняя истинность не устанавливается.",
+                        dependencies.flatMap { it.evidenceMemoryIds }.distinct(),
+                    ) else result(
+                        LocalTaskStepExecutionStatus.VERIFICATION_FAILED, "",
+                        "Проверка отклонена: отсутствует результат зависимости или он не прошёл локальную проверку.",
+                    )
+                }
+                LocalTaskExecutorKind.UNSUPPORTED -> result(
+                    LocalTaskStepExecutionStatus.UNSUPPORTED, "",
+                    "Для этой операции нет разрешённого локального исполнителя; выполнение не заявляется.",
                 )
             }
-            LocalTaskExecutorKind.LOCAL_CALCULATOR -> {
-                val expression = Regex("""[0-9][0-9().+*/\s-]{0,95}""")
-                    .findAll(subtask.objective)
-                    .map { it.value.trim() }
-                    .firstOrNull { candidate -> candidate.any { it in "+-*/" } }
-                val value = expression?.let { LocalBoundedCalculator(it).evaluate() }
-                if (value == null) result(
-                    LocalTaskStepExecutionStatus.NO_RESULT, "",
-                    "Не удалось безопасно разобрать арифметическое выражение; внешние вычислители не запускались.",
-                ) else result(
-                    LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
-                    "${expression} = ${value}",
-                    "Проверено: выражение вычислено локальным ограниченным парсером без eval и внешних процессов.",
-                )
-            }
-            LocalTaskExecutorKind.LOCAL_SUMMARIZER -> {
-                val source = verifiedDependencies.map { it.output }.filter(String::isNotBlank) +
-                    context.memories.map { it.content }
-                if (source.isEmpty()) result(
-                    LocalTaskStepExecutionStatus.NO_RESULT, "",
-                    "Нет подтверждённых результатов зависимостей или подходящих записей памяти.",
-                ) else result(
-                    LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
-                    source.distinct().joinToString(" • ").take(600),
-                    "Проверено: использованы только результаты с успешной локальной проверкой и одобренная активная память.",
-                    context.memories.map { it.id },
-                )
-            }
-            LocalTaskExecutorKind.DEPENDENCY_VERIFIER -> {
-                val allDependenciesPresent = subtask.dependencyIds.isNotEmpty() &&
-                    dependencies.size == subtask.dependencyIds.size
-                val allDependenciesVerified = allDependenciesPresent && dependencies.all { it.verified }
-                if (allDependenciesVerified) result(
-                    LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
-                    "Все ${dependencies.size} результата(ов) предыдущих подзадач прошли локальные проверки.",
-                    "Проверены наличие, порядок и статус результатов зависимостей; внешняя истинность не устанавливается.",
-                    dependencies.flatMap { it.evidenceMemoryIds }.distinct(),
-                ) else result(
-                    LocalTaskStepExecutionStatus.VERIFICATION_FAILED, "",
-                    "Проверка отклонена: отсутствует результат зависимости или он не прошёл локальную проверку.",
-                )
-            }
-            LocalTaskExecutorKind.UNSUPPORTED -> result(
-                LocalTaskStepExecutionStatus.UNSUPPORTED, "",
-                "Для этой операции нет разрешённого локального исполнителя; выполнение не заявляется.",
+        }
+
+        candidates.forEach { executor ->
+            val attempt = run(executor)
+            attempts += attempt
+            // Retry with the next registered executor only when the previous one
+            // produced no usable result. Never retry a successful step pointlessly.
+            if (attempt.verified && subtask.operation != LocalTaskOperation.ANALYZE) return@forEach
+        }
+        val successful = attempts.filter { it.verified }
+        if (successful.isEmpty()) {
+            val last = attempts.lastOrNull() ?: run(LocalTaskExecutorKind.UNSUPPORTED)
+            return last.copy(
+                selectedExecutors = attempts.map { it.selectedExecutor }.ifEmpty { listOf(last.selectedExecutor) },
+                retryCount = (attempts.size - 1).coerceAtLeast(0),
             )
         }
+
+        val outputs = successful.map { it.output }.filter(String::isNotBlank).distinct()
+        val conflict = LocalTaskResultReconciler.hasExplicitPolarityConflict(outputs)
+        val combined = outputs.joinToString("\n--- дополнительный результат исполнителя ---\n").take(600)
+        val allEvidence = successful.flatMap { it.evidenceMemoryIds }.distinct()
+        val selected = successful.map { it.selectedExecutor }.distinct()
+        return successful.first().copy(
+            status = if (conflict) LocalTaskStepExecutionStatus.VERIFICATION_FAILED
+                else LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+            output = combined,
+            evidenceMemoryIds = allEvidence,
+            verificationNote = buildString {
+                append(successful.joinToString(" ") { it.verificationNote })
+                if (conflict) append(" Обнаружены противоположные явные бинарные утверждения; результат помечен как конфликтный.")
+                if (attempts.size > successful.size) append(" Неудачный исполнитель заменён резервным способом.")
+            }.take(600),
+            selectedExecutors = selected,
+            retryCount = (attempts.size - successful.size).coerceAtLeast(0),
+            conflictDetected = conflict,
+        )
     }
 }
 
@@ -510,18 +560,36 @@ enum class LocalTaskExecutorKind {
 /** Deterministic capability router. It selects only executors actually available. */
 class LocalTaskExecutorRouter {
     fun select(operation: LocalTaskOperation, neuralSignalAvailable: Boolean): LocalTaskExecutorKind =
-        when (operation) {
-            LocalTaskOperation.SEARCH -> LocalTaskExecutorKind.APPROVED_MEMORY
+        selectCandidates(operation, neuralSignalAvailable).first()
+
+    fun selectCandidates(
+        operation: LocalTaskOperation,
+        neuralSignalAvailable: Boolean,
+    ): List<LocalTaskExecutorKind> = when (operation) {
+            LocalTaskOperation.SEARCH -> listOf(LocalTaskExecutorKind.APPROVED_MEMORY)
             LocalTaskOperation.ANALYZE -> if (neuralSignalAvailable) {
-                LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT
+                listOf(LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT, LocalTaskExecutorKind.LEXICAL_ANALYZER)
             } else {
-                LocalTaskExecutorKind.LEXICAL_ANALYZER
+                listOf(LocalTaskExecutorKind.LEXICAL_ANALYZER)
             }
-            LocalTaskOperation.CALCULATE -> LocalTaskExecutorKind.LOCAL_CALCULATOR
-            LocalTaskOperation.SUMMARIZE -> LocalTaskExecutorKind.LOCAL_SUMMARIZER
-            LocalTaskOperation.VERIFY -> LocalTaskExecutorKind.DEPENDENCY_VERIFIER
-            else -> LocalTaskExecutorKind.UNSUPPORTED
+            LocalTaskOperation.CALCULATE -> listOf(LocalTaskExecutorKind.LOCAL_CALCULATOR)
+            LocalTaskOperation.SUMMARIZE -> listOf(LocalTaskExecutorKind.LOCAL_SUMMARIZER)
+            LocalTaskOperation.VERIFY -> listOf(LocalTaskExecutorKind.DEPENDENCY_VERIFIER)
+            else -> listOf(LocalTaskExecutorKind.UNSUPPORTED)
         }
+}
+
+
+/** Flags only explicit, unambiguous binary contradictions; it does not infer semantic disagreement. */
+object LocalTaskResultReconciler {
+    private val positive = Regex("""(?iu)(?:^|\\b)(?:да|yes|true|подтверждено)(?:$|\\b)""")
+    private val negative = Regex("""(?iu)(?:^|\\b)(?:нет|no|false|опровергнуто)(?:$|\\b)""")
+
+    fun hasExplicitPolarityConflict(outputs: List<String>): Boolean {
+        val hasPositive = outputs.any { positive.containsMatchIn(it) }
+        val hasNegative = outputs.any { negative.containsMatchIn(it) }
+        return hasPositive && hasNegative
+    }
 }
 
 /** Small arithmetic parser; no eval, scripting, reflection, or external process execution. */
