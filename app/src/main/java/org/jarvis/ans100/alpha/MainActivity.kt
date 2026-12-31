@@ -175,7 +175,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
         org.jarvis.ans100.alpha.data.AndroidNeuronRamBudgetPolicy.inspect(context)
     }
     var ansNeuronRamBudgetMb by remember(neuronRamPreferences, neuronRamProfile.maximumBudgetMb) {
-        mutableStateOf(neuronRamPreferences.loadMegabytes(neuronRamProfile.maximumBudgetMb))
+        mutableStateOf(neuronRamPreferences.loadMegabytes())
     }
     var accentChoice by remember(uiPreferences) { mutableStateOf(uiPreferences.getString("accent", "blue") ?: "blue") }
     var glowEnabled by remember(uiPreferences) { mutableStateOf(uiPreferences.getBoolean("flowing_glow", true)) }
@@ -889,7 +889,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                                 ansNeuronRamBudgetMaxMb = neuronRamProfile.maximumBudgetMb,
                                 ansNeuronRamDeviceSummary = neuronRamProfile.summary,
                                 onAnsNeuronRamBudgetChange = { mb ->
-                                    if (mb <= neuronRamProfile.maximumBudgetMb) {
+                                    if (mb in org.jarvis.ans100.alpha.data.AndroidNeuronRamBudgetPreferences.ALLOWED_BUDGETS_MB) {
                                         neuronRamPreferences.saveMegabytes(mb)
                                         ansNeuronRamBudgetMb = mb
                                     }
