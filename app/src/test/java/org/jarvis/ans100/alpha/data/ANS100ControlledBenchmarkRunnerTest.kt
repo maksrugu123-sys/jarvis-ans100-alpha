@@ -281,8 +281,8 @@ Question: What is the evidence status of 'connected' from atlas to boreal? Answe
             recordVerifiedOutcome = { _, _ -> false },
         )
         val report = runner.runAll("validation-families")
-        assertEquals(4, report.passedCount)
-        assertEquals(4, report.familyResults.size)
+        assertEquals(5, report.passedCount)
+        assertEquals(5, report.familyResults.size)
         assertTrue(report.familyResults.values.all { it.verified == 1 && it.exactMatches == 1 })
     }
 }
