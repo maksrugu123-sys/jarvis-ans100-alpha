@@ -103,6 +103,7 @@ data class LocalUnderstanding(
     val scope: String = "bounded_heuristic_pre_generation_analysis",
     val reasoningResult: LocalReasoningResult? = null,
     val taskRunReport: LocalTaskRunReport? = null,
+    val sourceText: String = "",
 ) {
     fun toModelContext(): String = buildString {
         append("JARVIS CORE — ПРЕДВАРИТЕЛЬНЫЙ АНАЛИЗ (эвристический, не абсолютная истина):\n")
@@ -150,6 +151,13 @@ data class LocalUnderstanding(
         }
         reasoningResult?.let { result -> appendLine(); appendLine(result.toModelContext()) }
         taskRunReport?.let { report ->
+            report.requestDecomposition?.let { decomposition ->
+                appendLine("ЗАДАЧА РАЗБИТА НА ${decomposition.subtasks.size} ПОДЗАДАЧ (лексический разбор; шаги ещё не выполнены):")
+                decomposition.subtasks.forEach { step ->
+                    appendLine("${step.id}: [${step.operation}] ${step.objective}; зависимости=${step.dependencyIds.joinToString(",")}")
+                }
+                if (decomposition.truncated) appendLine("План сокращён до установленного лимита подзадач.")
+            }
             appendLine()
             appendLine("JARVIS TASK ORCHESTRATION: ${report.taskStatus}; verified=${report.verificationPassed}.")
             report.subtasks.forEachIndexed { index, subtask ->
@@ -251,6 +259,7 @@ class LocalUnderstandingPipeline {
             contextReference = contextReference,
             dialogueState = dialogueState,
             semanticMemory = semanticMemory,
+            sourceText = text,
         )
     }
 
