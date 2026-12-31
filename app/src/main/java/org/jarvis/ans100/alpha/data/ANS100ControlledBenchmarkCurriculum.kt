@@ -2,7 +2,7 @@ package org.jarvis.ans100.alpha.data
 
 /** Deterministic bounded cursor; a seed is consumed only after its whole batch verifies. */
 object ANS100ControlledBenchmarkCurriculum {
-    const val FIRST_SEED = ANS100ControlledBenchmarkCaseFactory.DEFAULT_SEED + 1
+    const val FIRST_SEED = ANS100ControlledBenchmarkCaseFactory.DEFAULT_SEED
     const val LAST_SEED = 9_999
     const val EXHAUSTED_SEED = LAST_SEED + 1
 
