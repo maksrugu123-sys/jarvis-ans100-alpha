@@ -25,7 +25,7 @@ class ANS100TransferredRepresentationIndex(
     init {
         require(maxEntries in 1..MAX_ENTRIES)
         require(targetDomain != ANS100AdaptiveLearningCycle.TaskDomain.OTHER)
-        initialCandidates.takeLast(maxEntries).forEach { candidate ->
+        initialCandidates.toList().takeLast(maxEntries).forEach { candidate ->
             validateCandidate(candidate)
             if (candidate.representationId !in entries) {
                 entries[candidate.representationId] = candidate.copy(values = candidate.values.toList())
