@@ -62,6 +62,16 @@ class ANS100TrainableSequenceDecoder(
     val vocabularySize: Int get() = vocabulary.size
 
     /**
+     * Old subword checkpoints only contained characters seen in the tiny
+     * bootstrap corpus. Such a checkpoint rejects most ordinary Russian prompts.
+     * New checkpoints include a fixed Russian/Latin/digit character fallback.
+     */
+    val requiresOpenVocabularyUpgrade: Boolean
+        get() = tokenizerMode == TOKENIZER_SUBWORD && !SUPPORTED_ALPHABET.all { character ->
+            character.toString() in tokenToId && "$WORD_START_MARKER$character" in tokenToId
+        }
+
+    /**
      * Reinitializes and trains from a bounded set of complete text examples.
      * At least two distinct token IDs are required to avoid a degenerate model.
      */
@@ -697,8 +707,11 @@ class ANS100TrainableSequenceDecoder(
             TOKEN_PATTERN.findAll(text).map { it.value }.filter { it.isNotEmpty() }.toList()
         }
         val frequencies = HashMap<String, Int>()
-        val alphabet = words.filterNot { it.length == 1 && it[0] in PUNCTUATION }
+        val observedAlphabet = words.filterNot { it.length == 1 && it[0] in PUNCTUATION }
             .flatMap { it.toList() }.toSet()
+        // Reserve character fallback for the full Russian and Latin alphabets,
+        // not only letters that happened to occur in the bootstrap examples.
+        val alphabet = SUPPORTED_ALPHABET.toSet() + observedAlphabet
 
         words.filterNot { it.length == 1 && it[0] in PUNCTUATION }.forEach { word ->
             for (start in word.indices) {
@@ -777,6 +790,7 @@ class ANS100TrainableSequenceDecoder(
         private const val MAX_SUBWORD_CHARS = 4
         private const val WORD_START_MARKER = "▁"
         private const val UNK_TOKEN = "<unk>"
+        private const val SUPPORTED_ALPHABET = "абвгдеёжзийклмнопрстуфхцчшщъыьэюяabcdefghijklmnopqrstuvwxyz0123456789"
         const val MAX_SNAPSHOT_CHARS = 12 * 1024 * 1024
         const val MAX_TOKEN_CHARS = 128
         const val DEFAULT_FINE_TUNE_EPOCHS = 2
