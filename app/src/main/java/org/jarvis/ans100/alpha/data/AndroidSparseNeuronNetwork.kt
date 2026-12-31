@@ -1004,7 +1004,7 @@ class AndroidSparseNeuronNetwork(
         const val MAX_STRUCTURAL_WEIGHT_DELTA = 0.10
         const val MAX_STRUCTURAL_MIN_WEIGHT = 0.20
         const val MAX_PENDING_EVENTS = 100_000
-        const val MAX_HOT_SET_CAPACITY = 4_096
+        const val MAX_HOT_SET_CAPACITY = AndroidNeuronRamBudgetPreferences.MAX_HOT_SET_CAPACITY
         const val DIALOGUE_OUTPUT_NEURONS = 4
         const val DIALOGUE_INPUT_NEURONS = 9_000
         const val DIALOGUE_HIDDEN_START = DIALOGUE_INPUT_NEURONS
