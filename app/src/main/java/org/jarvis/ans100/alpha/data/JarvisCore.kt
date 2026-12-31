@@ -616,7 +616,23 @@ class JarvisCore(
                 )
                 val taskMemoryContext = if (responseEngine.supportsWorkspaceMemory) {
                     understanding.taskRunReport?.requestDecomposition?.let { decomposition ->
-                        LocalTaskMemoryContextBuilder().build(decomposition, ::retrieveMemories)
+                        val neuralSignalSummary = dialogueNeuralAnalysis?.let { analysis ->
+                            buildString {
+                                append("Нейронный анализ исходного запроса: ")
+                                append("нейронов=").append(analysis.networkNeuronCount)
+                                append(", активных признаков=").append(analysis.activeFeatureCount)
+                                append(", обработанных событий=").append(analysis.processedEvents)
+                                append(", сохранено=").append(analysis.statePersisted)
+                                analysis.classifierLabel?.let { append(", метка=").append(it) }
+                                analysis.classifierConfidenceMargin?.let { append(", запас классификатора=").append(it) }
+                                append(". Это телеметрия всего запроса, а не отдельный повторный запуск для подшага.")
+                            }
+                        }
+                        LocalTaskMemoryContextBuilder().build(
+                            decomposition,
+                            ::retrieveMemories,
+                            neuralSignalSummary = neuralSignalSummary,
+                        )
                     }
                 } else {
                     null
