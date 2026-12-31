@@ -45,6 +45,7 @@ data class LocalTaskRunReport(
     val exploredStates: Int,
     val verificationPassed: Boolean,
     val explanation: String,
+    val requestDecomposition: LocalTaskDecomposition? = null,
 ) {
     val completedSubtaskCount: Int get() = steps.size
 }
@@ -215,6 +216,7 @@ class LocalTaskOrchestrator(
             )
             setOf("response_context_ready")
         }
+        val decomposition = LocalTaskRequestDecomposer().decompose(understanding.sourceText)
         return run(
             LocalReasoningProblem(
                 initialFacts = facts,
@@ -222,7 +224,7 @@ class LocalTaskOrchestrator(
                 actions = actions,
                 maxDepth = 8,
             ),
-        )
+        ).copy(requestDecomposition = decomposition)
     }
 
     private fun buildSubtasks(actions: List<LocalReasoningAction>): List<LocalTaskSubtask> {
