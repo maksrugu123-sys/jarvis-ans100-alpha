@@ -541,7 +541,7 @@ class LocalTaskMemoryContextBuilder(
                 if (conflict) append(" Обнаружены противоположные явные бинарные утверждения; результат помечен как конфликтный.")
                 if (attempts.size > successful.size) append(" Неудачный исполнитель заменён резервным способом.")
             }.take(600),
-            selectedExecutors = selected,
+            selectedExecutors = attempts.map { it.selectedExecutor }.distinct(),
             retryCount = (attempts.size - successful.size).coerceAtLeast(0),
             conflictDetected = conflict,
         )
