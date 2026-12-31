@@ -1199,7 +1199,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         )
         sequenceTrainingExecutor.execute {
             val result = runCatching {
-                val trainingCases = ANS100ControlledBenchmarkRunner.defaultTrainingCases()
+                val trainingCases = ANS100ControlledBenchmarkCaseFactory.createTrainingCases()
                 val evaluationCases = ANS100ControlledBenchmarkRunner.defaultCases()
                 val verifier = ANS100ControlledBenchmarkVerifier(trainingCases + evaluationCases)
                 val trainingInputAdapter = ANS100StructuredBenchmarkInputAdapter()
