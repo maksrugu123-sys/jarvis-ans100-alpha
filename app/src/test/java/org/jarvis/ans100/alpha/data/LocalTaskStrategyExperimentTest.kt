@@ -86,4 +86,51 @@ class LocalTaskStrategyExperimentTest {
             experiment.evaluate(candidate, trials).decision,
         )
     }
+    @Test
+    fun promotedPreferenceOrdersOnlyRegisteredCandidatesAndCanBeRestored() {
+        var persisted: Map<LocalTaskOperation, LocalTaskExecutorKind> = emptyMap()
+        val experiment = LocalTaskStrategyExperiment(
+            onPromotedChanged = { persisted = it },
+        )
+        val candidate = experiment.propose(
+            LocalTaskOperation.ANALYZE,
+            listOf(LocalTaskExecutorKind.LEXICAL_ANALYZER, LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT),
+        ).first { it.executor == LocalTaskExecutorKind.LEXICAL_ANALYZER }
+        val trials = (1..4).map {
+            LocalTaskStrategyTrial("promote-$it", false, true, true)
+        }
+        assertEquals(LocalTaskStrategyDecision.PROMOTED, experiment.evaluate(candidate, trials).decision)
+        assertEquals(LocalTaskExecutorKind.LEXICAL_ANALYZER, persisted[LocalTaskOperation.ANALYZE])
+
+        val restored = LocalTaskStrategyExperiment(initialPromoted = persisted)
+        assertEquals(
+            listOf(LocalTaskExecutorKind.LEXICAL_ANALYZER, LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT),
+            restored.orderCandidates(
+                LocalTaskOperation.ANALYZE,
+                listOf(LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT, LocalTaskExecutorKind.LEXICAL_ANALYZER),
+            ),
+        )
+        assertEquals(
+            listOf(LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT),
+            restored.orderCandidates(
+                LocalTaskOperation.ANALYZE,
+                listOf(LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT),
+            ),
+        )
+    }
+
+    @Test
+    fun failedPersistenceDoesNotPublishPromotion() {
+        val experiment = LocalTaskStrategyExperiment(
+            onPromotedChanged = { error("disk unavailable") },
+        )
+        val candidate = experiment.propose(
+            LocalTaskOperation.ANALYZE,
+            listOf(LocalTaskExecutorKind.LEXICAL_ANALYZER),
+        ).single()
+        val trials = (1..4).map { LocalTaskStrategyTrial("disk-$it", false, true, true) }
+        kotlin.runCatching { experiment.evaluate(candidate, trials) }
+        assertNull(experiment.preferredExecutor(LocalTaskOperation.ANALYZE))
+    }
+
 }
