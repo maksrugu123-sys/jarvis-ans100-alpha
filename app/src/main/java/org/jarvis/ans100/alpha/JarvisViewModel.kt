@@ -82,6 +82,8 @@ import org.jarvis.ans100.alpha.data.ANS100CanonicalReadoutDecoder
 import org.jarvis.ans100.alpha.data.ANS100BenchmarkTraceStore
 import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkVerifier
 import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkRunner
+import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkCaseFactory
+import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkCurriculum
 import org.jarvis.ans100.alpha.data.ANS100StructuredBenchmarkInputAdapter
 import java.util.UUID
 import java.security.MessageDigest
@@ -414,6 +416,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     // Verified tool outcomes have their own bounded journal, separate from examples and memory.
     private val transferOutcomePreferences = appContext.getSharedPreferences(
         "jarvis_transfer_outcomes_v1",
+        Application.MODE_PRIVATE,
+    )
+    // Cursor for generated synthetic batches; separate from memory and model weights.
+    private val controlledCurriculumPreferences = appContext.getSharedPreferences(
+        "jarvis_controlled_curriculum_v1",
         Application.MODE_PRIVATE,
     )
     private val transferApplicabilityEvaluator = ANS100TransferApplicabilityEvaluator(
@@ -1199,7 +1206,18 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         )
         sequenceTrainingExecutor.execute {
             val result = runCatching {
-                val trainingCases = ANS100ControlledBenchmarkCaseFactory.createTrainingCases()
+                val curriculum = ANS100ControlledBenchmarkCurriculum.restore(
+                    controlledCurriculumPreferences.getInt(
+                        "next_seed",
+                        ANS100ControlledBenchmarkCurriculum.FIRST_SEED,
+                    ),
+                    controlledCurriculumPreferences.getInt("completed_batches", 0),
+                )
+                check(!curriculum.exhausted) {
+                    "Каталог синтетических обучающих задач исчерпан. Требуется новая версия генератора."
+                }
+                val batchSeed = curriculum.nextSeed
+                val trainingCases = ANS100ControlledBenchmarkCaseFactory.createTrainingCases(seed = batchSeed)
                 val evaluationCases = ANS100ControlledBenchmarkRunner.defaultCases()
                 val verifier = ANS100ControlledBenchmarkVerifier(trainingCases + evaluationCases)
                 val trainingInputAdapter = ANS100StructuredBenchmarkInputAdapter()
@@ -1259,13 +1277,34 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 )
                 val baselineReport = runner.runAll("$runId-pre", recordTransferFeedback = false)
                 val trainingReport = runner.runTrainingBatch(runId)
+                val advanced = ANS100ControlledBenchmarkCurriculum.complete(
+                    curriculum,
+                    seed = batchSeed,
+                    attempted = trainingReport.attempted,
+                    independentlyVerified = trainingReport.independentlyVerified,
+                )
+                if (advanced != null) {
+                    check(
+                        controlledCurriculumPreferences.edit()
+                            .putInt("next_seed", advanced.nextSeed)
+                            .putInt("completed_batches", advanced.completedBatches)
+                            .commit(),
+                    ) { "Не удалось сохранить позицию обучающей выборки; этот пакет будет повторён." }
+                }
                 val evaluationReport = runner.runAll("$runId-post")
                 val delta = evaluationReport.passedCount - baselineReport.passedCount
-                "До обучения: ${baselineReport.passedCount}/${baselineReport.totalCount} точных совпадений.\n" +
+                "Обучающий пакет seed=$batchSeed; " +
+                    if (advanced != null) {
+                        "следующий seed=${advanced.nextSeed}, завершено пакетов=${advanced.completedBatches}.\\n"
+                    } else {
+                        "пакет не завершён полностью — seed сохранён для повтора.\\n"
+                    } +
+                    "До обучения: ${baselineReport.passedCount}/${baselineReport.totalCount} точных совпадений.\\n" +
                     trainingReport.toDisplayText() +
-                    "\nПосле обучения на отложенных задачах:\n" +
+                    "\\nПосле обучения на отложенных задачах:\\n" +
                     evaluationReport.toDisplayText() +
-                    "\nИзменение точных совпадений: ${if (delta > 0) "+" else ""}$delta."
+                    "\\nИзменение точных совпадений: ${if (delta > 0) "+" else ""}$delta."
+
             }
             mainHandler.post {
                 val previous = mutableState.value.sequenceTraining
