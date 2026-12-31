@@ -214,7 +214,6 @@ class LocalConversationRuntimeTest {
         val engine = object : LocalResponseEngine {
             override val backendLabel = "fake-response-engine"
             override val supportsWorkspaceMemory = true
-            override val supportsWorkspaceMemory = true
             override fun respond(
                 prompt: String,
                 recentHistory: List<LocalConversationMessage>,
@@ -377,6 +376,7 @@ class LocalConversationRuntimeTest {
         var seenSignal: ConversationSignalContext? = null
         val engine = object : LocalResponseEngine {
             override val backendLabel = "fake-response-engine"
+            override val supportsWorkspaceMemory = true
             override fun respond(
                 prompt: String,
                 recentHistory: List<LocalConversationMessage>,
