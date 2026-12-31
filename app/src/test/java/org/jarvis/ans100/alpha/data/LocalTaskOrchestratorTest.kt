@@ -78,7 +78,7 @@ class LocalTaskOrchestratorTest {
         assertEquals(listOf("search-memory", "fix-memory"), context.steps[1].memories.map { it.id })
         assertEquals(listOf("search-memory", "fix-memory"), context.steps[2].memories.map { it.id })
         assertFalse(context.toModelContext().contains("Неодобренная запись"))
-        assertTrue(context.toModelContext().contains("Результат предыдущих шагов ещё не вычислен"))
+        assertTrue(context.toModelContext().contains("Выполнение:"))
     }
 
 
@@ -185,6 +185,54 @@ class LocalTaskOrchestratorTest {
         assertEquals(LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT, result.selectedExecutor)
         assertTrue(result.output.contains("активных признаков=4"))
         assertTrue(result.verificationNote.contains("отдельный повторный запуск сети"))
+    }
+
+
+    @Test
+    fun analysisCombinesNeuralAndLexicalExecutors() {
+        val router = LocalTaskExecutorRouter()
+        assertEquals(
+            listOf(LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT, LocalTaskExecutorKind.LEXICAL_ANALYZER),
+            router.selectCandidates(LocalTaskOperation.ANALYZE, neuralSignalAvailable = true),
+        )
+        val decomposition = LocalTaskRequestDecomposer().decompose("Проанализируй текст")
+        val context = LocalTaskMemoryContextBuilder().build(
+            decomposition,
+            retrieve = { emptyList() },
+            neuralSignalSummary = "Нейронный анализ исходного запроса: активных признаков=4",
+        )
+        val result = context.executionResults.single()
+
+        assertEquals(
+            listOf(LocalTaskExecutorKind.NEURAL_SIGNAL_CONTEXT, LocalTaskExecutorKind.LEXICAL_ANALYZER),
+            result.selectedExecutors,
+        )
+        assertTrue(result.output.contains("активных признаков=4"))
+        assertTrue(result.output.contains("Ключевые токены"))
+        assertEquals(0, result.retryCount)
+    }
+
+    @Test
+    fun failedNeuralAttemptRetriesWithLexicalExecutor() {
+        val decomposition = LocalTaskRequestDecomposer().decompose("Проанализируй текст")
+        val context = LocalTaskMemoryContextBuilder().build(
+            decomposition,
+            retrieve = { emptyList() },
+            neuralSignalSummary = "Нейронный анализ: budgetExhausted=true",
+        )
+        val result = context.executionResults.single()
+
+        assertEquals(LocalTaskStepExecutionStatus.COMPLETED_VERIFIED, result.status)
+        assertEquals(listOf(LocalTaskExecutorKind.LEXICAL_ANALYZER), result.selectedExecutors)
+        assertEquals(1, result.retryCount)
+        assertTrue(result.verificationNote.contains("резервным способом"))
+    }
+
+    @Test
+    fun explicitOppositeBinaryOutputsAreMarkedAsConflict() {
+        assertTrue(LocalTaskResultReconciler.hasExplicitPolarityConflict(listOf("Результат: ДА", "Результат: НЕТ")))
+        assertFalse(LocalTaskResultReconciler.hasExplicitPolarityConflict(listOf("Результат: ДА", "Результат: ДА")))
+        assertFalse(LocalTaskResultReconciler.hasExplicitPolarityConflict(listOf("обычный текст", "другой текст")))
     }
 
     @Test
