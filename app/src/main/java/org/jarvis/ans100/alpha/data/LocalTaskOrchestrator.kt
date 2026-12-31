@@ -436,7 +436,7 @@ class LocalTaskMemoryContextBuilder(
                         )
                     } else {
                         runCatching {
-                            executeSubtask(subtask, context, dependencyResults, neuralSignalSummary)
+                            executeSubtask(subtask, context, dependencyResults, neuralSignalSummary, performanceTracker)
                         }.getOrElse { error ->
                             LocalTaskStepExecutionResult(
                                 subtaskId = subtask.id,
@@ -493,13 +493,22 @@ class LocalTaskMemoryContextBuilder(
         context: LocalTaskStepMemoryContext,
         dependencies: List<LocalTaskStepExecutionResult>,
         neuralSignalSummary: String?,
+        performanceTracker: LocalTaskExecutorPerformanceTracker,
     ): LocalTaskStepExecutionResult {
         val verifiedDependencies = dependencies.filter { it.verified }
         val dependencyIds = verifiedDependencies.map { it.subtaskId }
-        val candidates = LocalTaskExecutorRouter().selectCandidates(
+        val availableCandidates = LocalTaskExecutorRouter().selectCandidates(
             subtask.operation,
             neuralSignalAvailable = !neuralSignalSummary.isNullOrBlank(),
         )
+        // ANALYZE deliberately runs every available evidence path; for fallback
+        // alternatives, historical local health can rank candidates without
+        // changing the evidence-combination semantics.
+        val candidates = if (subtask.operation == LocalTaskOperation.ANALYZE) {
+            availableCandidates
+        } else {
+            performanceTracker.rank(availableCandidates)
+        }
         val attempts = mutableListOf<LocalTaskStepExecutionResult>()
 
         fun run(executor: LocalTaskExecutorKind): LocalTaskStepExecutionResult {
