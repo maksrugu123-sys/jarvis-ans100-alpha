@@ -4105,25 +4105,28 @@ private fun SettingsPanel(
                                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                                     keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
                                 ),
-                                supportingText = { Text("От 1 до ${ansNeuronRamBudgetMaxMb} МБ") },
+                                supportingText = { Text("Цель: от 1 до 2 048 МБ; фактический лимит зависит от устройства") },
                             )
                             Button(
                                 onClick = { parsedRamBudget?.let(onAnsNeuronRamBudgetChange) },
                                 enabled = parsedRamBudget != null &&
-                                    parsedRamBudget in 1..ansNeuronRamBudgetMaxMb &&
+                                    parsedRamBudget in 1..2_048 &&
                                     parsedRamBudget != ansNeuronRamBudgetMb,
                             ) { Text("Применить") }
                         }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            org.jarvis.ans100.alpha.data.AndroidNeuronRamBudgetPreferences.ALLOWED_BUDGETS_MB
-                                .filter { it <= ansNeuronRamBudgetMaxMb }
-                                .forEach { mb ->
-                                    FilterChip(selected = ansNeuronRamBudgetMb == mb, onClick = { onAnsNeuronRamBudgetChange(mb) }, label = { Text("${mb} МБ") })
-                                }
+                        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(org.jarvis.ans100.alpha.data.AndroidNeuronRamBudgetPreferences.PRESET_BUDGETS_MB) { mb ->
+                                FilterChip(
+                                    selected = ansNeuronRamBudgetMb == mb,
+                                    onClick = { onAnsNeuronRamBudgetChange(mb) },
+                                    label = { Text(if (mb >= 1_024) "${mb / 1_024} ГБ" else "${mb} МБ") },
+                                )
+                            }
                         }
-                        val hotSetCapacity = org.jarvis.ans100.alpha.data.AndroidNeuronRamBudgetPreferences.hotSetCapacityFor(ansNeuronRamBudgetMb)
+                        val effectiveRamBudgetMb = ansNeuronRamBudgetMb.coerceAtMost(ansNeuronRamBudgetMaxMb)
+                        val hotSetCapacity = org.jarvis.ans100.alpha.data.AndroidNeuronRamBudgetPreferences.hotSetCapacityFor(effectiveRamBudgetMb)
                         Text(
-                            "Выбрано: ${ansNeuronRamBudgetMb} МБ · расчётная ёмкость кэша: ${hotSetCapacity} нейронов. Применяется при следующем создании сети.",
+                            "Цель: ${ansNeuronRamBudgetMb} МБ · безопасно доступно сейчас: ${effectiveRamBudgetMb} МБ · расчётная ёмкость кэша: ${hotSetCapacity} нейронов. Применяется при следующем создании сети.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
