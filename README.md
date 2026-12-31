@@ -662,3 +662,8 @@ JARVIS now measures executor performance separately for each operation, compares
 ## C17.11 — Bounded strategy experiments
 
 JARVIS can propose alternative routes using only registered local executors, compare a candidate with the baseline on the same independently verified held-out tasks, promote only after a minimum evidence count and improvement margin, and roll back a promoted preference after regression. This is an evaluation primitive, not autonomous invention of algorithms; promotion is process-local and not yet wired into live routing. Tests are authored but not run; Android build and device verification remain outstanding. Details: [C17 Task Orchestration](docs/JARVIS_C17_TASK_ORCHESTRATION.md).
+
+
+## C17.12 — Persisted strategy preferences and live routing
+
+Verified strategy preferences can now be restored from Android app-private storage and used to order already-registered executor candidates. Failed persistence rolls back the in-memory promotion; ANALYZE still retains its combined evidence paths. The current milestone does not autonomously launch paired experiments from ordinary user tasks, and independent verification is still required before promotion. Tests are authored but not run; Android build and device verification remain outstanding. Details: [C17 Task Orchestration](docs/JARVIS_C17_TASK_ORCHESTRATION.md).
