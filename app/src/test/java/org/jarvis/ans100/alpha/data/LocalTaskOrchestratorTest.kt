@@ -17,6 +17,26 @@ class LocalTaskOrchestratorTest {
         assertTrue(report.verificationPassed)
         assertTrue(report.selectedKnowledgeActionIds.contains("preserve_constraints"))
         assertTrue(report.selectedKnowledgeActionIds.contains("prepare_response"))
+        val decomposition = requireNotNull(report.requestDecomposition)
+        assertEquals(1, decomposition.subtasks.size)
+        assertEquals(LocalTaskOperation.EXPLAIN, decomposition.subtasks.single().operation)
+    }
+
+    @Test
+    fun coreWorkflowIncludesUserDerivedMultiStepSubtasks() {
+        val parsed = LocalUnderstandingPipeline().analyze(
+            "Найди ошибки, исправь их и проверь результат",
+            emptyList(),
+        )
+
+        val report = LocalTaskOrchestrator().runFor(parsed)
+        val decomposition = requireNotNull(report.requestDecomposition)
+
+        assertEquals(3, decomposition.subtasks.size)
+        assertEquals(
+            listOf(LocalTaskOperation.SEARCH, LocalTaskOperation.FIX, LocalTaskOperation.VERIFY),
+            decomposition.subtasks.map { it.operation },
+        )
     }
 
     @Test
