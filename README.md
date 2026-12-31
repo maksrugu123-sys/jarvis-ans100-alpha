@@ -647,3 +647,8 @@ Independent steps in the validated task plan now run concurrently on a bounded w
 ## C17.8 — Adaptive executor scoring and resource budget
 
 JARVIS now records bounded process-local executor success/failure counts and smoothed latency, ranks available fallback executors with a heuristic score, and adjusts its parallel worker budget. It contracts to one worker after a failed batch and expands after repeated successful batches, within the configured cap. ANALYZE still combines all available evidence paths rather than dropping one based on speed. Metrics are local execution telemetry, not factual-quality scores, and are not persisted across restarts. Tests are authored but not run; Android build and device verification remain outstanding. Details: [C17 Task Orchestration](docs/JARVIS_C17_TASK_ORCHESTRATION.md).
+
+
+## C17.9 — Cross-turn executor strategy memory
+
+Executor outcome history now survives across task turns within the running Android process. JARVIS remembers bounded per-executor success/failure and latency aggregates, temporarily demotes strategies after repeated local failures, and clears the failure streak after a successful recovery. No prompts, task text, memory content, or generated answers are stored in this strategy history. This is process-lifetime heuristic adaptation, not persistent or neural learning; local execution success is not factual accuracy. Tests are authored but not run; Android build and device verification remain outstanding. Details: [C17 Task Orchestration](docs/JARVIS_C17_TASK_ORCHESTRATION.md).
