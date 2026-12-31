@@ -642,3 +642,8 @@ JARVIS now refines request-derived steps into a validated dependency graph, grou
 ## C17.7 — Bounded parallel subtask execution
 
 Independent steps in the validated task plan now run concurrently on a bounded worker pool (default two workers, configurable from one to four). Each dependency layer is joined before dependent work starts; results retain deterministic plan order. Memory retrieval remains sequential, only verified prerequisite results are handed forward, and executor failures block dependent work. The runtime records configured and observed concurrency. This is bounded thread-level parallelism for existing local executors, not multi-model reasoning or adaptive CPU/thermal scheduling. Parallel runner and orchestration tests are AUTHORED, NOT RUN; Android build and device verification remain outstanding. Details: [C17 Task Orchestration](docs/JARVIS_C17_TASK_ORCHESTRATION.md).
+
+
+## C17.8 — Adaptive executor scoring and resource budget
+
+JARVIS now records bounded process-local executor success/failure counts and smoothed latency, ranks available fallback executors with a heuristic score, and adjusts its parallel worker budget. It contracts to one worker after a failed batch and expands after repeated successful batches, within the configured cap. ANALYZE still combines all available evidence paths rather than dropping one based on speed. Metrics are local execution telemetry, not factual-quality scores, and are not persisted across restarts. Tests are authored but not run; Android build and device verification remain outstanding. Details: [C17 Task Orchestration](docs/JARVIS_C17_TASK_ORCHESTRATION.md).
