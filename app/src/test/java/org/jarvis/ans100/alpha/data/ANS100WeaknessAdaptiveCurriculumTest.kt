@@ -1,11 +1,10 @@
 package org.jarvis.ans100.alpha.data
 
+import org.jarvis.ans100.alpha.data.ANS100ControlledBenchmarkCaseFactory.Family
 import org.junit.Assert.*
 import org.junit.Test
 
 class ANS100WeaknessAdaptiveCurriculumTest {
-    private val Family = ANS100ControlledBenchmarkCaseFactory.Family
-
     @Test fun startsWithBalancedQuotasUntilEnoughVerifiedEvidenceExists() {
         val snapshot = ANS100WeaknessAdaptiveCurriculum.restore(emptyMap(), emptyMap())
         val plan = ANS100WeaknessAdaptiveCurriculum.plan(snapshot)
