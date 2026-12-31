@@ -10,11 +10,11 @@ class ANS100ControlledBenchmarkCaseFactoryTest {
         assertEquals(first, second)
     }
 
-    @Test fun expandsFourFamiliesWithoutDuplicateIdsOrInputs() {
+    @Test fun expandsFiveFamiliesWithoutDuplicateIdsOrInputs() {
         val cases = ANS100ControlledBenchmarkCaseFactory.createTrainingCases(seed = 9, casesPerFamily = 8)
-        assertEquals(32, cases.size)
-        assertEquals(32, cases.map { it.caseId }.distinct().size)
-        assertEquals(32, cases.map { it.structuredInput }.distinct().size)
+        assertEquals(40, cases.size)
+        assertEquals(40, cases.map { it.caseId }.distinct().size)
+        assertEquals(40, cases.map { it.structuredInput }.distinct().size)
         assertTrue(cases.any { "- node9_0 is connected to node9_1." in it.structuredInput })
         assertTrue(cases.any { "- node9_0 is explicitly not connected to node9_1." in it.structuredInput })
     }
@@ -33,6 +33,20 @@ class ANS100ControlledBenchmarkCaseFactoryTest {
             }
             assertEquals(expected, verifier.expectedAnswerFor(item.caseId))
         }
+    }
+
+    @Test fun pathFamilyIncludesDirectTwoHopAndDisconnectedGraphs() {
+        val cases = ANS100ControlledBenchmarkCaseFactory.createTrainingCases(
+            seed = 12,
+            casesPerFamily = 3,
+            families = setOf(ANS100ControlledBenchmarkCaseFactory.Family.PATH),
+        )
+        val verifier = ANS100ControlledBenchmarkVerifier(cases)
+        assertEquals(listOf("YES", "YES", "NO"), cases.map { verifier.expectedAnswerFor(it.caseId) })
+        assertTrue(cases.all {
+            ANS100ControlledBenchmarkCaseFactory.familyFor(it.caseId) ==
+                ANS100ControlledBenchmarkCaseFactory.Family.PATH
+        })
     }
 
     @Test fun trainingCatalogueCannotOverlapFixedHeldOutEvaluationIdsOrInputs() {
