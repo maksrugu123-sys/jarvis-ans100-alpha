@@ -93,10 +93,14 @@ Question: What is the evidence status of 'connected' from atlas to boreal? Answe
         val positive = case().copy(caseId = "train-v2-positive-s4-0")
         val negative = positive.copy(caseId = "train-v2-negative-s4-0",
             structuredInput = positive.structuredInput.replace("is connected to", "is explicitly not connected to"))
-        val verifier = ANS100ControlledBenchmarkVerifier(listOf(positive, negative))
+        val evaluation = positive.copy(
+            caseId = "held-out-family-test",
+            structuredInput = positive.structuredInput.replace("atlas", "orion").replace("boreal", "pavo"),
+        )
+        val verifier = ANS100ControlledBenchmarkVerifier(listOf(positive, negative, evaluation))
         var index = 0
         val runner = ANS100ControlledBenchmarkRunner(
-            cases = listOf(positive),
+            cases = listOf(evaluation),
             verifier = verifier,
             generate = { taskId, prompt ->
                 index++
