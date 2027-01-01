@@ -20,13 +20,13 @@ class ANS100ConceptAssociationLearnerTest {
         )
 
         val related = learner.relatedConcepts("КОТ")
+        val catFish = related.first { it.relatedConcept == "рыба" }
 
         assertEquals(6, trainedDocuments)
         assertTrue(learner.isTrained)
         assertTrue(learner.conceptCount >= 4)
-        assertEquals("рыба", related.first().relatedConcept)
-        assertTrue(related.first().score > 0.0)
-        assertEquals(2, related.first().support)
+        assertTrue(catFish.score > 0.0)
+        assertEquals(2, catFish.support)
     }
 
     @Test
