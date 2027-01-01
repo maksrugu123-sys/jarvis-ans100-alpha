@@ -545,11 +545,11 @@ class ANS100ConceptRelationLearner {
             }.keys + reverseRelationPatterns.filterValues { it == relation.relation }.keys)
                 .distinct().sortedByDescending { it.length }
             val match = surfaces.mapNotNull { surface ->
-                Regex("(?<![\\\\p{L}\\\\p{N}])" + Regex.escape(surface) + "(?![\\\\p{L}\\\\p{N}])")
+                Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(surface) + "(?![\\p{L}\\p{N}])")
                     .find(sentence)
             }.minByOrNull { it.range.first } ?: return@mapNotNull null
             val prefix = sentence.substring(0, match.range.first)
-            val denied = Regex("(?:^|\\\\s)(?:не|not|never)\\\\s+$", RegexOption.IGNORE_CASE)
+            val denied = Regex("(?:^|\\s)(?:не|not|never)\\s+$", RegexOption.IGNORE_CASE)
                 .containsMatchIn(prefix)
             PolarityRelationExample(relation.subject, relation.relation, relation.objectValue, denied)
         }.distinct()
