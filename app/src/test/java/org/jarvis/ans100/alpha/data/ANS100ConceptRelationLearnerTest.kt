@@ -416,6 +416,8 @@ class ANS100ConceptRelationLearnerTest {
             ANS100ConceptRelationLearner.RelationExample("контроллер", "запускает", "задача"),
             ANS100ConceptRelationLearner.RelationExample("память", "хранит", "файл"),
         ))
+        learner.addObjectAliases("инструкция", listOf("инструкции"))
+        learner.addObjectAliases("задача", listOf("задачи"))
 
         assertTrue(
             learner.extractFromText("Процессор и контроллер выполняет инструкции.").isEmpty(),
