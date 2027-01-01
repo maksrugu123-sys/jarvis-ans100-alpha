@@ -434,4 +434,12 @@ class ANS100TrainableLanguageModuleTest {
         val restored = ANS100TrainableLanguageModule(storage)
         assertEquals(1, restored.rejectedConceptRelationDiscoveries().size)
     }
+    @Test
+    fun legacyModuleSnapshotIsRejectedInsteadOfSilentlyMigrated() {
+        val storage = MemoryStorage()
+        storage.writeSnapshot("ANS100-MODULE-5::ANS::ASSOCIATIONS::RELATIONS")
+        val module = ANS100TrainableLanguageModule(storage)
+        assertTrue(module.status().storageError != null)
+    }
+
 }
