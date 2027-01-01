@@ -388,9 +388,9 @@ class ANS100NeuralResponseGenerator(
     }
 
     /**
-     * Packs only recent dialogue turns into the recurrent prompt. This matches
-     * the decoder's bundled multi-turn training format; heuristic plans and
-     * untrained memory markers are deliberately not injected as token context.
+     * Packs recent dialogue turns and the selected, bounded ANS-100 answer route
+     * into the recurrent prompt. Heuristic plans and untrained memory markers
+     * remain excluded; decision evidence references are routing signals, not facts.
      */
     private fun buildGenerationContext(
         history: List<LocalConversationMessage>,
