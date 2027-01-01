@@ -474,7 +474,7 @@ class ANS100ConceptRelationLearner {
         mappings.putAll(aliases)
         val found = mappings.entries.filter { (surface, _) ->
             val pattern = Regex(
-                "(?<![\\\\p{L}\\\\p{N}])" + Regex.escape(surface) + "(?![\\\\p{L}\\\\p{N}])",
+                "(?<![\\p{L}\\p{N}])" + Regex.escape(surface) + "(?![\\p{L}\\p{N}])",
             )
             pattern.containsMatchIn(segment)
         }.map { it.value }.distinct()
@@ -490,7 +490,7 @@ class ANS100ConceptRelationLearner {
         mappings.putAll(if (isSubject) subjectAliases else objectAliases)
         return mappings.keys.any { surface ->
             Regex(
-                "(?<![\\\\p{L}\\\\p{N}])" + Regex.escape(surface) + "(?![\\\\p{L}\\\\p{N}])",
+                "(?<![\\p{L}\\p{N}])" + Regex.escape(surface) + "(?![\\p{L}\\p{N}])",
             ).containsMatchIn(segment)
         }
     }
