@@ -3643,28 +3643,22 @@ private fun JarvisTerminalScreen(
     var selectedPopulationId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedEdgeKey by rememberSaveable { mutableStateOf<String?>(null) }
     val populationEdges = remember(impulseTraces) {
-        impulseTraces.mapNotNull { trace ->
-            val source = terminalPopulationForNeuron(trace.sourceNeuronId)
-            val target = terminalPopulationForNeuron(trace.targetNeuronId)
-            if (source == "external" || target == "external") null else source to target
-        }.let { pairs ->
-            impulseTraces.filter { trace ->
-                terminalPopulationForNeuron(trace.sourceNeuronId) != "external" &&
-                    terminalPopulationForNeuron(trace.targetNeuronId) != "external"
-            }.groupBy { trace ->
-                terminalPopulationForNeuron(trace.sourceNeuronId) to
-                    terminalPopulationForNeuron(trace.targetNeuronId)
-            }.map { (pair, traces) ->
-                TerminalPopulationEdge(
-                    sourcePopulation = pair.first,
-                    targetPopulation = pair.second,
-                    impulseCount = traces.size,
-                    averageStrength = traces.map { it.strength }.average(),
-                    latestTrace = traces.last(),
-                )
-            }.sortedWith(compareByDescending<TerminalPopulationEdge> { it.impulseCount }
-                .thenBy { it.sourcePopulation }.thenBy { it.targetPopulation })
-        }
+        impulseTraces.filter { trace ->
+            terminalPopulationForNeuron(trace.sourceNeuronId) != "external" &&
+                terminalPopulationForNeuron(trace.targetNeuronId) != "external"
+        }.groupBy { trace ->
+            terminalPopulationForNeuron(trace.sourceNeuronId) to
+                terminalPopulationForNeuron(trace.targetNeuronId)
+        }.map { (pair, traces) ->
+            TerminalPopulationEdge(
+                sourcePopulation = pair.first,
+                targetPopulation = pair.second,
+                impulseCount = traces.size,
+                averageStrength = traces.map { it.strength }.average(),
+                latestTrace = traces.last(),
+            )
+        }.sortedWith(compareByDescending<TerminalPopulationEdge> { it.impulseCount }
+            .thenBy { it.sourcePopulation }.thenBy { it.targetPopulation })
     }
     val selectedEdge = populationEdges.firstOrNull {
         "${it.sourcePopulation}->${it.targetPopulation}" == selectedEdgeKey
@@ -3826,7 +3820,7 @@ private fun JarvisTerminalScreen(
                                         border = BorderStroke(1.dp,
                                             if (involved) Color(0xFFFFC46B) else Color(0x334A7894)),
                                     ) {
-                                        Text(range.first.replace("_", "\\n"),
+                                        Text(range.first.replace("_", "\n"),
                                             Modifier.padding(horizontal = 3.dp, vertical = 6.dp),
                                             color = Color(0xFFBDEBFF),
                                             style = MaterialTheme.typography.labelSmall,
