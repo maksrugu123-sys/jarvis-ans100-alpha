@@ -207,10 +207,15 @@ class ANS100NeuralResponseGenerator(
                 it.id == memoryId && it.userApproved &&
                     it.supersededById == null && it.content.isNotBlank()
             }
+        }.distinctBy { it.id }.take(MAX_MEMORIES_PER_REPLY)
+        // When ANS-100 supplied a decision, its memory selection is authoritative.
+        // Lexical ranking remains a fallback only for legacy/non-hybrid calls;
+        // it must not silently add memories the neural controller did not select.
+        val selectedMemories = if (hybridDecision != null) {
+            neuralSelectedMemories
+        } else {
+            rankedMemories.map { it.second }
         }
-        val selectedMemories = (neuralSelectedMemories + rankedMemories.map { it.second })
-            .distinctBy { it.id }
-            .take(MAX_MEMORIES_PER_REPLY)
 
         val neuralIntent = neural?.takeIf {
             it.classifierTrainedExamples >= MIN_TRAINED_EXAMPLES &&
@@ -445,27 +450,31 @@ class ANS100NeuralResponseGenerator(
         val selected = decision.candidates.firstOrNull {
             it.candidateId == decision.selectedCandidateId
         } ?: return ""
-        val selectedMemory = decision.selectedMemoryIds.asSequence()
+        val selectedMemories = decision.selectedMemoryIds.asSequence()
             .mapNotNull { memoryId ->
                 memories.firstOrNull {
                     it.id == memoryId && it.userApproved &&
                         it.supersededById == null && it.content.isNotBlank()
                 }
             }
-            .firstOrNull()
+            .distinctBy { it.id }
+            .take(MAX_MEMORIES_PER_REPLY)
+            .toList()
         return buildString {
             append("[ANS-100 selected response route] ")
             append("goal: ")
-            append(decision.responseGoal.take(if (selectedMemory != null) 80 else 180))
+            append(decision.responseGoal.take(if (selectedMemories.isNotEmpty()) 80 else 180))
             append("; candidate: ")
             append(selected.candidateId)
             append(" — ")
-            append(selected.summary.take(if (selectedMemory != null) 80 else 180))
-            if (selectedMemory != null) {
-                append("; selected approved memory (")
-                append(selectedMemory.category.take(24))
+            append(selected.summary.take(if (selectedMemories.isNotEmpty()) 80 else 180))
+            selectedMemories.forEachIndexed { index, memory ->
+                append("; selected approved memory ")
+                append(index + 1)
+                append(" (")
+                append(memory.category.take(24))
                 append("): ")
-                append(selectedMemory.content.take(120))
+                append(memory.content.take(100))
                 append(". Memory is user-approved context, not independently verified truth")
             }
             if (selected.supportingEvidenceIds.isNotEmpty()) {
