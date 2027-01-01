@@ -359,7 +359,9 @@ class ANS100TrainableLanguageModule(
 
     private fun persistCandidate(candidate: ANS100TrainableSequenceDecoder, associations: ANS100ConceptAssociationLearner) {
         val snapshot = listOf(MODULE_SNAPSHOT_MAGIC, candidate.exportSnapshot(), associations.exportSnapshot()).joinToString(MODULE_SNAPSHOT_SEPARATOR)
-        require(snapshot.length <= ANS100TrainableSequenceDecoder.MAX_SNAPSHOT_CHARS) {\n            "Combined ANS model and association snapshot exceeds storage limit"\n        }\n        if (!storage.writeSnapshot(snapshot)) {
+        require(snapshot.length <= ANS100TrainableSequenceDecoder.MAX_SNAPSHOT_CHARS) {
+            "Combined ANS model and association snapshot exceeds storage limit"
+        }\n        if (!storage.writeSnapshot(snapshot)) {
             throw IllegalStateException(
                 "Не удалось сохранить веса ANS. Предыдущая активная модель не заменена.",
             )
