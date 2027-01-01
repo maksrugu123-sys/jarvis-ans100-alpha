@@ -83,16 +83,19 @@ class ANS100ConceptRelationLearnerTest {
     fun contradictorySentenceIsReportedAndNotLearned() {
         val learner = ANS100ConceptRelationLearner()
         learner.train(
-            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции")),
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "является", "устройством")),
         )
 
-        val report = learner.learnFromText("Процессор выполняет команды.")
+        val report = learner.learnFromText(
+            "Процессор является программой.",
+            exclusiveRelations = setOf("является"),
+        )
 
         assertEquals(1, report.conflicts.size)
         assertEquals(listOf("инструкции"), report.conflicts.single().existingObjects)
         assertEquals(listOf("команды"), report.conflicts.single().proposedObjects)
         assertTrue(report.accepted.isEmpty())
-        assertEquals("инструкции", learner.find("процессор", "выполняет").single().objectValue)
+        assertEquals("устройством", learner.find("процессор", "является").single().objectValue)
     }
 
     @Test
