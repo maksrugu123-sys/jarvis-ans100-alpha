@@ -51,6 +51,11 @@ class ANS100ConceptRelationLearner {
         require(candidate.size <= MAX_RELATIONS)
         frequencies.clear()
         frequencies.putAll(candidate)
+        // Replacing the fact table invalidates all supervised mappings tied to its old terms.
+        relationAliases.clear()
+        reverseRelationPatterns.clear()
+        subjectAliases.clear()
+        objectAliases.clear()
         return frequencies.size
     }
 
@@ -63,6 +68,15 @@ class ANS100ConceptRelationLearner {
             additions[key] = (additions[key] ?: 0) + 1
         }
         require((frequencies.keys + additions.keys).distinct().size <= MAX_RELATIONS)
+        // New canonical terms must not silently shadow previously supervised aliases.
+        additions.keys.forEach { key ->
+            require(subjectAliases[key.first].let { it == null || it == key.first }) {
+                "new canonical subject collides with an existing subject alias"
+            }
+            require(objectAliases[key.third].let { it == null || it == key.third }) {
+                "new canonical object collides with an existing object alias"
+            }
+        }
         additions.forEach { (key, count) ->
             frequencies[key] = ((frequencies[key] ?: 0) + count).coerceAtMost(MAX_EXAMPLES)
         }
