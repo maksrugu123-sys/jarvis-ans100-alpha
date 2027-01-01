@@ -374,7 +374,7 @@ class TypedEvidenceEncoder {
             )
         }
 
-        input.approvedMemory.take(MAX_EXTERNAL_REFERENCES).forEachIndexed { index, memory ->
+        input.approvedMemory.take(MAX_APPROVED_MEMORY_REFERENCES).forEachIndexed { index, memory ->
             add(
                 EvidenceFeature.APPROVED_MEMORY_REFERENCE, EvidenceSourceKind.APPROVED_MEMORY,
                 EvidenceStatus.USER_APPROVED_REFERENCE,
@@ -383,7 +383,7 @@ class TypedEvidenceEncoder {
                 ordinal = index,
             )
         }
-        input.verifiedToolResults.take(MAX_EXTERNAL_REFERENCES).forEachIndexed { index, result ->
+        input.verifiedToolResults.take(MAX_VERIFIED_TOOL_RESULTS).forEachIndexed { index, result ->
             add(
                 EvidenceFeature.VERIFIED_TOOL_RESULT, EvidenceSourceKind.VERIFIED_TOOL_RESULT,
                 EvidenceStatus.VERIFIED_TOOL_OUTPUT,
@@ -400,7 +400,8 @@ class TypedEvidenceEncoder {
         const val MAX_RAW_MESSAGE_CHARS = 2_048
         private const val MAX_CORE_HINTS = 10
         private const val MAX_PLAN_HINTS = 6
-        private const val MAX_EXTERNAL_REFERENCES = 4
+        const val MAX_APPROVED_MEMORY_REFERENCES = 4
+        const val MAX_VERIFIED_TOOL_RESULTS = 4
         private const val DEFAULT_ACTIVATION = 0.5
     }
 }
