@@ -108,4 +108,17 @@ class ANS100ConceptRelationLearnerTest {
         assertTrue(learner.extractFromText("Память сохраняет файлы.").isEmpty())
     }
 
+    @Test
+    fun multipleObjectsAreAllowedUnlessRelationIsDeclaredExclusive() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(
+            listOf(ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные")),
+        )
+
+        val report = learner.learnFromText("Память хранит фотографии.")
+
+        assertTrue(report.conflicts.isEmpty())
+        assertEquals(2, learner.find("память", "хранит").size)
+    }
+
 }
