@@ -641,7 +641,22 @@ class LocalTaskMemoryContextBuilder(
         }
 
         for (executor in candidates) {
-            val attempt = run(executor)
+            // A failing executor must not abort the whole subtask before the router
+            // can try its next registered alternative. Recovery is bounded by the
+            // candidate list (at most the capabilities selected for this operation).
+            val attempt = runCatching { run(executor) }.getOrElse { error ->
+                LocalTaskStepExecutionResult(
+                    subtaskId = subtask.id,
+                    operation = subtask.operation,
+                    status = LocalTaskStepExecutionStatus.VERIFICATION_FAILED,
+                    output = "",
+                    dependencyResultIds = dependencyIds,
+                    evidenceMemoryIds = emptyList(),
+                    verificationNote = "Исполнитель ${executor.name} завершился исключением типа ${error::class.simpleName ?: "Unknown"}; результат отклонён, проверяется следующий доступный способ.",
+                    selectedExecutor = executor,
+                    selectedExecutors = listOf(executor),
+                )
+            }
             attempts += attempt
             // ANALYZE deliberately combines both available evidence paths.
             // Other operations stop at the first successful registered executor.
