@@ -424,7 +424,7 @@ class ANS100ConceptRelationLearner {
             val sentence = normalize(raw).trim()
             if (sentence.isBlank()) return@forEach
             val mentions = entities.entries.flatMap { (surface, canonical) ->
-                Regex("(?<![\\\\p{L}\\\\p{N}])" + Regex.escape(surface) + "(?![\\\\p{L}\\\\p{N}])")
+                Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(surface) + "(?![\\p{L}\\p{N}])")
                     .findAll(sentence).map { Triple(canonical, it.range, surface) }.toList()
             }.distinctBy { Triple(it.first, it.second.first, it.second.last) }
                 .sortedBy { it.second.first }
@@ -434,7 +434,7 @@ class ANS100ConceptRelationLearner {
             val right = mentions[1]
             if (left.second.last >= right.second.first) return@forEach
             val relation = cleanTerm(sentence.substring(left.second.last + 1, right.second.first))
-            if (!isUsableTerm(relation) || relation.split(Regex("\\\\s+")).size > MAX_RELATION_WORDS) return@forEach
+            if (!isUsableTerm(relation) || relation.split(Regex("\\s+")).size > MAX_RELATION_WORDS) return@forEach
             val subject = left.first
             val objectValue = right.first
             val existingObjects = frequencies.keys.asSequence()
