@@ -39,6 +39,26 @@ class ANS100ConceptActivationAdapterTest {
     }
 
     @Test
+    fun groundsCommonRussianInflectionsToTheSameConcept() {
+        val adapter = ANS100ConceptActivationAdapter()
+        val memory = memory()
+        val plural = ANS100NeuralInputAdapter().encode("plural", "Собаки играют")
+        val instrumental = ANS100NeuralInputAdapter().encode("instrumental", "Собакой гуляют")
+        assertTrue(adapter.activate(plural, memory).activations.any { it.conceptId == "dog" })
+        assertTrue(adapter.activate(instrumental, memory).activations.any { it.conceptId == "dog" })
+    }
+
+    @Test
+    fun groundsInflectedMultiwordAliasesButPreservesWordOrder() {
+        val adapter = ANS100ConceptActivationAdapter()
+        val memory = memory()
+        val inflected = ANS100NeuralInputAdapter().encode("inflected", "О солнечной системе")
+        val reversed = ANS100NeuralInputAdapter().encode("reversed-inflected", "О системе солнечной")
+        assertTrue(adapter.activate(inflected, memory).activations.any { it.conceptId == "solar_system" })
+        assertTrue(adapter.activate(reversed, memory).activations.none { it.conceptId == "solar_system" })
+    }
+
+    @Test
     fun doesNotInventSynonymsOrPartialWordMatches() {
         val frame = ANS100NeuralInputAdapter().encode("turn-2", "Пёсик и собачий корм")
         val result = ANS100ConceptActivationAdapter().activate(frame, memory())
