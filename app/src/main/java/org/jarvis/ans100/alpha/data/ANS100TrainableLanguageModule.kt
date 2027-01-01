@@ -341,9 +341,10 @@ class ANS100TrainableLanguageModule(
             it.restoreSnapshot(conceptRelations.exportSnapshot())
         }
         val discoveries = candidate.discoverRelationCandidates(text)
-        val discoveredAccepted = discoveries.filter { proposal ->
+        val confirmedDiscoveries = discoveries.filter { proposal ->
             proposal.isConfirmable && candidate.confirmDiscoveredRelation(proposal)
-        }.map { proposal ->
+        }
+        val discoveredAccepted = confirmedDiscoveries.map { proposal ->
             ANS100ConceptRelationLearner.RelationExample(
                 proposal.subject, proposal.relation, proposal.objectValue,
             )
@@ -368,7 +369,10 @@ class ANS100TrainableLanguageModule(
             extracted = extracted,
             accepted = accepted,
             conflicts = conflicts,
-            rejectedSentenceCount = supervised.rejectedSentenceCount,
+            rejectedSentenceCount = (
+                supervised.rejectedSentenceCount -
+                    confirmedDiscoveries.sumOf { it.evidenceSentences.distinct().size }
+                ).coerceAtLeast(0),
         )
         if (accepted.isNotEmpty()) {
             persistCandidate(decoder, conceptAssociations, candidate)
