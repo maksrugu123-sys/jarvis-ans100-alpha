@@ -65,6 +65,32 @@ class ANS100TrainableSequenceDecoderTest {
     }
 
     @Test
+    fun dialogueTrainingAcceptsContextBeforeCurrentPrompt() {
+        val decoder = ANS100TrainableSequenceDecoder(hiddenSize = 16, seed = 29)
+        val report = decoder.trainDialoguePairs(
+            List(8) {
+                ANS100TrainableSequenceDecoder.DialogueTrainingExample(
+                    context = "[dialogue context] user: привет ans: здравствуй",
+                    prompt = "что ты ответил?",
+                    answer = "я поздоровался.",
+                )
+            },
+            epochs = 30,
+        )
+
+        val generated = decoder.generateWithContext(
+            prompt = "что ты ответил?",
+            context = "[dialogue context] user: привет ans: здравствуй",
+            maxNewTokens = 8,
+        )
+
+        assertEquals(8, report.exampleCount)
+        assertTrue(report.trainingTokenCount > 0)
+        assertEquals(0, generated.unknownPromptTokenCount)
+        assertTrue(generated.tokens.isNotEmpty())
+    }
+
+    @Test
     fun verifiedFineTuneAllowsUnknownPromptPiecesButRejectsUnknownTargets() {
         val decoder = ANS100TrainableSequenceDecoder(hiddenSize = 16, seed = 17)
         decoder.trainPairs(
