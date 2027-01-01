@@ -369,4 +369,60 @@ class ANS100ConceptRelationLearnerTest {
         }
     }
 
+    @Test
+    fun extractsKnownTermsFromSentencesWithModifiersAndAdverbialPhrases() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
+        ))
+        learner.addSubjectAliases("процессор", listOf("процессором"))
+        learner.addObjectAliases("инструкция", listOf("инструкции"))
+
+        val extracted = learner.extractFromText(
+            "Вчера новый процессор очень быстро выполняет инструкции в несколько потоков.",
+        )
+
+        assertEquals(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция")),
+            extracted,
+        )
+    }
+
+    @Test
+    fun extractsKnownTermsFromModifiedReverseOrderClauses() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
+        ))
+        learner.addSubjectAliases("процессор", listOf("процессором"))
+        learner.addObjectAliases("инструкция", listOf("инструкциями"))
+        learner.addReverseRelationPatterns("выполняет", listOf("выполняет"))
+
+        val extracted = learner.extractFromText(
+            "Все инструкции в этом тесте выполняет современный процессор.",
+        )
+
+        assertEquals(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция")),
+            extracted,
+        )
+    }
+
+    @Test
+    fun rejectsClausesContainingMultipleKnownSubjectOrObjectCandidates() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
+            ANS100ConceptRelationLearner.RelationExample("контроллер", "запускает", "задача"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "файл"),
+        ))
+
+        assertTrue(
+            learner.extractFromText("Процессор и контроллер выполняет инструкции.").isEmpty(),
+        )
+        assertTrue(
+            learner.extractFromText("Процессор выполняет инструкции и задачи.").isEmpty(),
+        )
+    }
+
 }
