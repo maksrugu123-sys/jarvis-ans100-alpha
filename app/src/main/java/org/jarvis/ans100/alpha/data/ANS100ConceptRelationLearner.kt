@@ -249,7 +249,7 @@ class ANS100ConceptRelationLearner {
                     if (firstLocal < 0 || secondLocal < 0) return@forEach
                     extractFromClause(
                         firstClause, first.first,
-                        firstLocal.let { firstMatch.range.let { range -> range.first.let { Regex.escape(sentence.substring(it, range.last + 1)) } } }
+                        Regex.escape(sentence.substring(firstMatch.range.first, firstMatch.range.last + 1))
                             .let { Regex(it).find(firstClause) ?: return@forEach },
                         first.third,
                     )?.let(results::add)
