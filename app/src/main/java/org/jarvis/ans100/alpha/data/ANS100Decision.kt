@@ -63,8 +63,6 @@ data class ANS100Decision(
     val decisionProducer: ANS100DecisionProducer = ANS100DecisionProducer.CORE_POLICY_V1,
     val candidates: List<ANS100Candidate>,
     val selectedCandidateId: String? = null,
-    /** Approved workspace records selected through observed ANS-100 evidence propagation. */
-    val selectedMemoryIds: List<String> = emptyList(),
     val abstentionReason: String? = null,
     val uncertainty: Set<ANS100UncertaintyKind> = emptySet(),
     val missingEvidence: List<String> = emptyList(),
@@ -76,6 +74,8 @@ data class ANS100Decision(
     /** This V1 contract has no calibrated neural confidence. */
     val calibrationStatus: String = "UNCALIBRATED",
     val schema: String = SCHEMA_V1,
+    /** Approved workspace records selected through observed ANS-100 evidence propagation. */
+    val selectedMemoryIds: List<String> = emptyList(),
 ) {
     init {
         require(schema == SCHEMA_V1)
