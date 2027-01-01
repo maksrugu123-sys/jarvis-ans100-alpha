@@ -1149,7 +1149,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /** Adds explicit relation triples, then extracts only their known relation phrases from sentences. */
-    fun trainConceptRelationsAsync(triplesText: String, sentencesText: String) {
+    fun trainConceptRelationsAsync(triplesText: String, sentencesText: String, reversePatternsText: String = "") {
         val current = mutableState.value.sequenceTraining
         if (current.busy) return
         val triples = triplesText.lineSequence().mapNotNull { line ->
@@ -1164,8 +1164,22 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             setAnsSequenceTrainingMessage("Добавь хотя бы одну тройку в формате: субъект | отношение | объект.")
             return
         }
-        if (triples.size > 512 || sentencesText.length > 32_000) {
-            setAnsSequenceTrainingMessage("Слишком большой набор отношений или предложений. Лимит: 512 троек и 32 000 символов.")
+        val reversePatterns = reversePatternsText.lineSequence().mapNotNull { line ->
+            val parts = line.split("|", limit = 2).map(String::trim)
+            if (parts.size == 2 && parts.all(String::isNotBlank)) {
+                parts[0] to parts[1].split(",").map(String::trim).filter(String::isNotBlank)
+            } else null
+        }.toList()
+        if (triples.size > 512 || sentencesText.length > 32_000 || reversePatternsText.length > 8_000 ||
+            reversePatterns.any { it.second.isEmpty() || it.second.size > 32 }) {
+            setAnsSequenceTrainingMessage("Слишком большой или некорректный набор. Лимиты: 512 троек, 32 000 символов предложений, 8 000 символов форм.")
+            return
+        }
+        val seededRelations = triples.map { it.relation.lowercase(java.util.Locale.ROOT).replace('ё', 'е') }.toSet()
+        if (reversePatterns.any { (relation, _) ->
+                relation.lowercase(java.util.Locale.ROOT).replace('ё', 'е') !in seededRelations
+            }) {
+            setAnsSequenceTrainingMessage("Каждое обратное правило должно ссылаться на отношение из списка проверенных троек.")
             return
         }
         mutableState.value = mutableState.value.copy(sequenceTraining = current.copy(
@@ -1175,18 +1189,21 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         sequenceTrainingExecutor.execute {
             val result = runCatching {
                 sequenceLanguageModule.addConceptRelations(triples)
+                reversePatterns.forEach { (relation, forms) ->
+                    sequenceLanguageModule.addConceptRelationReversePatterns(relation, forms)
+                }
                 val report = if (sentencesText.isBlank()) null
                     else sequenceLanguageModule.learnConceptRelationsFromText(sentencesText)
-                triples.size to report
+                Triple(triples.size, reversePatterns.sumOf { it.second.size }, report)
             }
             mainHandler.post {
                 val previous = mutableState.value.sequenceTraining
                 mutableState.value = mutableState.value.copy(sequenceTraining = previous.copy(
                     busy = false,
                     message = result.fold(
-                        { (seedCount, report) ->
-                            if (report == null) "Сохранено явных троек: $seedCount. Новые предложения не передавались."
-                            else "Исходных троек: $seedCount; найдено кандидатов: ${report.extracted.size}; добавлено: ${report.accepted.size}; конфликтов: ${report.conflicts.size}; отклонено предложений: ${report.rejectedSentenceCount}. Автоматический разбор использует только заранее обученные фразы отношений."
+                        { (seedCount, reverseCount, report) ->
+                            if (report == null) "Сохранено явных троек: $seedCount; обратных форм порядка слов: $reverseCount. Новые предложения не передавались."
+                            else "Исходных троек: $seedCount; обратных форм порядка слов: $reverseCount; найдено кандидатов: ${report.extracted.size}; добавлено: ${report.accepted.size}; конфликтов: ${report.conflicts.size}; отклонено предложений: ${report.rejectedSentenceCount}. Автоматический разбор использует только явно обученные формы."
                         },
                         { "Ошибка обучения отношений: ${it.message ?: "неизвестная ошибка"}" },
                     ),
