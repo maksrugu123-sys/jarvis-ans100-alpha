@@ -391,6 +391,157 @@ class ANS100NeuralResponseGeneratorTest {
     }
 
     @Test
+    fun hybridAbstentionCannotBeOverriddenByLearnedDecoderOrFallback() {
+        val storage = object : ANS100SequenceModelStorage {
+            override fun readSnapshot(): String? = null
+            override fun writeSnapshot(snapshot: String): Boolean = true
+            override fun clearSnapshot(): Boolean = true
+        }
+        val module = ANS100TrainableLanguageModule(storage)
+        module.trainPairs(
+            List(8) { "объясни квантовую физику" to "квантовая физика изучает материю и энергию." },
+            epochs = 20,
+        )
+        val generator = ANS100NeuralResponseGenerator(module)
+        val reason = "Недостаточно подтверждённых оснований; ответ временно остановлен."
+        val neural = DialogueNeuralAnalysis(
+            networkNeuronCount = 10_000,
+            activeFeatureCount = 3,
+            processedEvents = 20,
+            processedNeuronBatches = 8,
+            outputSpikeCount = 0,
+            pendingEvents = 0,
+            classifierLabel = null,
+            classifierConfidenceMargin = null,
+            classifierTrainedExamples = 0,
+            statePersisted = true,
+            hybridDecision = hybridDecision(ANS100DecisionStatus.ABSTAINED, reason = reason),
+        )
+
+        val reply = generator.respond(
+            "Объясни квантовую физику", emptyList(), emptyList(), null,
+            LocalUnderstandingPipeline().analyze("Объясни квантовую физику"), neural,
+        )
+
+        assertEquals(reason, reply)
+        assertEquals("hybrid_abstained", generator.lastTrace.strategy)
+        assertEquals("ans100_hybrid_decision", generator.lastTrace.source)
+        assertTrue(generator.lastTrace.usedNeuralReadout)
+    }
+
+    @Test
+    fun hybridClarificationCannotBeBypassedByFastPathOrLearnedDecoder() {
+        val generator = ANS100NeuralResponseGenerator()
+        val reason = "Какую именно тему продолжить?"
+        val neural = DialogueNeuralAnalysis(
+            networkNeuronCount = 10_000,
+            activeFeatureCount = 2,
+            processedEvents = 12,
+            processedNeuronBatches = 4,
+            outputSpikeCount = 0,
+            pendingEvents = 0,
+            classifierLabel = null,
+            classifierConfidenceMargin = null,
+            classifierTrainedExamples = 0,
+            statePersisted = true,
+            hybridDecision = hybridDecision(ANS100DecisionStatus.NEEDS_CLARIFICATION, reason = reason),
+        )
+
+        val reply = generator.respond(
+            "Расскажи о себе", emptyList(), emptyList(), null,
+            LocalUnderstandingPipeline().analyze("Расскажи о себе"), neural,
+        )
+
+        assertEquals(reason, reply)
+        assertEquals("hybrid_needs_clarification", generator.lastTrace.strategy)
+    }
+
+    @Test
+    fun hybridSelectedAnswerRouteIsPassedIntoResponseGeneration() {
+        val generator = ANS100NeuralResponseGenerator()
+        val neural = DialogueNeuralAnalysis(
+            networkNeuronCount = 10_000,
+            activeFeatureCount = 4,
+            processedEvents = 24,
+            processedNeuronBatches = 9,
+            outputSpikeCount = 2,
+            pendingEvents = 0,
+            classifierLabel = null,
+            classifierConfidenceMargin = null,
+            classifierTrainedExamples = 0,
+            statePersisted = true,
+            hybridDecision = hybridDecision(ANS100DecisionStatus.SELECTED),
+        )
+        val prompt = "Объясни квантовую физику"
+
+        val reply = generator.respond(
+            prompt, emptyList(), emptyList(), null,
+            LocalUnderstandingPipeline().analyze(prompt), neural,
+        )
+
+        assertTrue(reply.contains("предварительный разбор"))
+        assertEquals("hybrid_selected_answer_plus_core", generator.lastTrace.source)
+        assertTrue(generator.lastTrace.usedNeuralReadout)
+    }
+
+    @Test
+    fun hybridSelectedNonAnswerCandidateIsRejected() {
+        val generator = ANS100NeuralResponseGenerator()
+        val neural = DialogueNeuralAnalysis(
+            networkNeuronCount = 10_000,
+            activeFeatureCount = 2,
+            processedEvents = 12,
+            processedNeuronBatches = 4,
+            outputSpikeCount = 1,
+            pendingEvents = 0,
+            classifierLabel = null,
+            classifierConfidenceMargin = null,
+            classifierTrainedExamples = 0,
+            statePersisted = true,
+            hybridDecision = hybridDecision(
+                ANS100DecisionStatus.SELECTED,
+                selectedCandidateId = ANS100CandidateSlotContract.Slot.CLARIFICATION.candidateId,
+            ),
+        )
+
+        val reply = generator.respond(
+            "Объясни квантовую физику", emptyList(), emptyList(), null,
+            LocalUnderstandingPipeline().analyze("Объясни квантовую физику"), neural,
+        )
+
+        assertTrue(reply.contains("выбрал не маршрут ответа"))
+        assertEquals("hybrid_non_answer_candidate", generator.lastTrace.strategy)
+    }
+
+    private fun hybridDecision(
+        status: ANS100DecisionStatus,
+        reason: String? = null,
+        selectedCandidateId: String? = if (status == ANS100DecisionStatus.SELECTED) {
+            ANS100CandidateSlotContract.Slot.ANSWER.candidateId
+        } else null,
+    ): ANS100Decision = ANS100Decision(
+        turnId = "test-hybrid-turn",
+        topologyVersion = ANS100TopologyVersion.HYBRID_SPARSE_POPULATIONS_V1,
+        decisionProducer = ANS100DecisionProducer.HYBRID_POPULATION_CONTROLLER_V1,
+        status = status,
+        candidates = ANS100CandidateSlotContract.Slot.values().map { slot ->
+            ANS100Candidate(
+                candidateId = slot.candidateId,
+                summary = "test candidate ${slot.name}",
+                supportingEvidenceIds = emptyList(),
+            )
+        },
+        selectedCandidateId = selectedCandidateId,
+        abstentionReason = reason,
+        uncertainty = if (status == ANS100DecisionStatus.SELECTED) {
+            emptySet()
+        } else {
+            setOf(ANS100UncertaintyKind.AMBIGUOUS_REQUEST)
+        },
+        responseGoal = "test response goal",
+    )
+
+    @Test
     fun affirmativeFollowThroughAcceptsThePreviousAssistantOffer() {
         val generator = ANS100NeuralResponseGenerator()
         val history = listOf(
