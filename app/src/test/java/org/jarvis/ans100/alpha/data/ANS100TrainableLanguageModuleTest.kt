@@ -257,4 +257,35 @@ class ANS100TrainableLanguageModuleTest {
     }
 
 
+    @Test
+    fun sentenceRelationLearningPersistsAcceptedFactsAndReportsConflicts() {
+        val storage = MemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        module.trainPairs(List(4) { "память" to "хранит данные" }, epochs = 2)
+        module.trainConceptRelations(
+            listOf(
+                ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+                ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ),
+        )
+
+        val report = module.learnConceptRelationsFromText(
+            "Память хранит файлы. Процессор выполняет команды.",
+        )
+
+        assertEquals(2, report.extracted.size)
+        assertEquals(1, report.accepted.size)
+        assertEquals(1, report.conflicts.size)
+        assertEquals("файлы", module.findConceptRelations("память", "хранит")
+            .first { it.objectValue == "файлы" }.objectValue)
+        assertTrue(module.findConceptRelations("процессор", "выполняет")
+            .none { it.objectValue == "команды" })
+
+        val restored = ANS100TrainableLanguageModule(storage)
+        assertTrue(restored.findConceptRelations("память", "хранит")
+            .any { it.objectValue == "файлы" })
+        assertTrue(restored.findConceptRelations("процессор", "выполняет")
+            .none { it.objectValue == "команды" })
+    }
+
 }
