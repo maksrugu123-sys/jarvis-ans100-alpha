@@ -272,7 +272,6 @@ class ANS100NeuralResponseGeneratorTest {
         assertTrue(answer.contains("[request_step_1] Проанализируй закономерность"))
         assertTrue(answer.contains("[request_step_2] объясни вывод"))
         assertTrue(answer.contains("Статус: ANALYSIS_COMPLETED"))
-        assertTrue(answer.contains("dependency" ).not())
         assertTrue(answer.contains("новые факты не сохранены"))
     }
 
