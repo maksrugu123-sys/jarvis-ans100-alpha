@@ -535,6 +535,95 @@ class ANS100TrainableLanguageModule(
     }
 
     /**
+     * Executes a compact evidence-driven reasoning cycle over stored relations:
+     * gather evidence, generate competing motifs, inspect counterexamples,
+     * rank candidates, and explain the selection. Nothing is learned or persisted.
+     */
+    @Synchronized
+    fun relationReasoningAnswer(prompt: String, minSupport: Int = 2): String? {
+        require(minSupport in 2..5)
+        val requested = Regex("(проанализируй|рассуди|сравни гипотез|что следует из|сделай вывод|обоснуй вывод|проведи рассуждение)", RegexOption.IGNORE_CASE)
+            .containsMatchIn(prompt)
+        if (!requested) return null
+
+        val all = conceptRelations.allRelations()
+        val eligible = all.filter { relation ->
+            val status = conceptRelations.provenanceFor(
+                relation.subject, relation.relation, relation.objectValue,
+            )?.reviewStatus
+            status != "DISPUTED" && status != "SUPERSEDED"
+        }
+        if (eligible.isEmpty()) return "Цикл рассуждения остановлен: в памяти нет пригодных отношений."
+        val conflicts = eligible.groupBy { it.subject to it.relation }
+            .filterValues { values -> values.map { it.objectValue }.distinct().size > 1 }
+        val safe = eligible.filter { (it.subject to it.relation) !in conflicts.keys }
+        val outgoing = safe.groupBy { it.subject }
+        data class Candidate(
+            val signature: Pair<String, String>,
+            val support: List<Pair<ANS100ConceptRelationLearner.LearnedRelation, ANS100ConceptRelationLearner.LearnedRelation>>,
+            val counter: List<ANS100ConceptRelationLearner.LearnedRelation>,
+        )
+        val supportByPattern = LinkedHashMap<Pair<String, String>, MutableList<Pair<ANS100ConceptRelationLearner.LearnedRelation, ANS100ConceptRelationLearner.LearnedRelation>>>()
+        safe.forEach { first ->
+            outgoing[first.objectValue].orEmpty().forEach { second ->
+                if (second.objectValue != first.subject && second.objectValue != first.objectValue) {
+                    supportByPattern.getOrPut(first.relation to second.relation) { mutableListOf() }
+                        .add(first to second)
+                }
+            }
+        }
+        val candidates = supportByPattern.map { (signature, examples) ->
+            val uniqueSupport = examples.distinctBy { it.first.subject to it.first.objectValue }
+            val counter = safe.filter { first ->
+                first.relation == signature.first && outgoing[first.objectValue].orEmpty().isNotEmpty() &&
+                    outgoing[first.objectValue].orEmpty().none { it.relation == signature.second }
+            }.distinctBy { it.subject to it.objectValue }
+            Candidate(signature, uniqueSupport, counter)
+        }.sortedWith(compareByDescending<Candidate> {
+            val total = it.support.size + it.counter.size
+            if (total == 0) 0.0 else it.support.size.toDouble() / total
+        }.thenByDescending { it.support.size }.thenBy { it.signature.first }.thenBy { it.signature.second })
+            .take(5)
+        if (candidates.isEmpty()) {
+            return "Цикл рассуждения завершён: связных двухшаговых свидетельств не найдено. " +
+                "Сохранено отношений: ${eligible.size}; конфликтующих пар субъект-отношение: ${conflicts.size}."
+        }
+        val viable = candidates.filter { it.support.size >= minSupport }
+        val selected = viable.firstOrNull()
+        val candidateLines = candidates.take(3).mapIndexed { index, candidate ->
+            val total = candidate.support.size + candidate.counter.size
+            val ratio = if (total == 0) 0 else (candidate.support.size * 100 / total)
+            val state = when {
+                candidate.support.size < minSupport -> "недостаточно подтверждений"
+                candidate.counter.isNotEmpty() && ratio < 60 -> "отклонена: много контрпримеров"
+                candidate.counter.isNotEmpty() -> "оставлена условной: есть контрпримеры"
+                else -> "лучший доступный кандидат"
+            }
+            "${index + 1}) ${candidate.signature.first} → ${candidate.signature.second}: " +
+                "поддержка ${candidate.support.size}, контрпримеры ${candidate.counter.size}, " +
+                "эвристическая поддержка $ratio%; $state."
+        }
+        val conclusion = when {
+            selected == null -> "Вывод: обоснованную гипотезу выбрать нельзя — ни один кандидат не достиг порога поддержки $minSupport."
+            selected.counter.isNotEmpty() && selected.support.size * 100 / (selected.support.size + selected.counter.size) < 60 ->
+                "Вывод: кандидаты ослаблены контрпримерами; надёжный вывод не выбирается."
+            else -> "Вывод: наиболее обоснованная предварительная гипотеза — «${selected.signature.first} → ${selected.signature.second}». " +
+                "Она лучше остальных по доступной поддержке, но не считается доказанным правилом."
+        }
+        val examples = selected?.support?.take(2)?.joinToString("; ") { (a, b) ->
+            "${a.subject} → ${a.objectValue} → ${b.objectValue}"
+        } ?: "нет"
+        return "Цикл рассуждения:\n" +
+            "1. Сбор знаний: ${eligible.size} отношений; исключено спорных/заменённых: ${all.size - eligible.size}.\n" +
+            "2. Проверка конфликтов: ${conflicts.size} пар субъект-отношение с конкурирующими объектами исключены.\n" +
+            "3. Построение и сравнение кандидатов:\n${candidateLines.joinToString("\\n")}\n" +
+            "4. Проверка свидетельств: примеры лучшего кандидата — $examples.\n" +
+            "5. $conclusion\n" +
+            "Ограничение: проверены только известные записи; отсутствие связи в неполной памяти не является опровержением. " +
+            "Новые факты и гипотезы не сохранены."
+    }
+
+    /**
      * Builds bounded, revisable hypotheses from repeated relation motifs.
      * Negative examples are only observed bridges with other known outgoing
      * relations; absence of a relation is never treated as proof of falsity.
