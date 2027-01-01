@@ -758,4 +758,54 @@ class ANS100ConceptRelationLearnerTest {
         )
     }
 
+    @Test
+    fun learnsUniqueMasculineAndFeminineTermFormsFromAcceptedExamples() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+        ))
+        val learned = learner.learnTermAliasesFromExamples(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессором", "выполняет", "инструкцию"),
+            ANS100ConceptRelationLearner.RelationExample("памяти", "хранит", "данные"),
+        ))
+        assertEquals(2, learned)
+        assertEquals(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция")),
+            learner.extractFromText("Процессором выполняет инструкцию."),
+        )
+    }
+
+    @Test
+    fun doesNotLearnAnInflectionWhenSeveralCanonicalTermsMatch() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
+            ANS100ConceptRelationLearner.RelationExample("контроллер", "выполняет", "задача"),
+        ))
+        assertEquals(
+            0,
+            learner.learnTermAliasesFromExamples(listOf(
+                ANS100ConceptRelationLearner.RelationExample("устройством", "выполняет", "задачу"),
+            )),
+        )
+    }
+
+    @Test
+    fun learnedTermFormsSurviveSnapshotRoundTrip() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
+        ))
+        learner.learnTermAliasesFromExamples(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессором", "выполняет", "инструкцию"),
+        ))
+        val restored = ANS100ConceptRelationLearner()
+        restored.restoreSnapshot(learner.exportSnapshot())
+        assertEquals(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция")),
+            restored.extractFromText("Процессором выполняет инструкцию."),
+        )
+    }
+
 }
