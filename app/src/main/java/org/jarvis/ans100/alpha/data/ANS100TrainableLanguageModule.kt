@@ -547,11 +547,11 @@ class ANS100TrainableLanguageModule(
     @Synchronized
     fun relationPathAnswer(prompt: String, maxDepth: Int = 3): String? {
         require(maxDepth in 2..4)
-        val asksForConnection = Regex("\\\\b(связан|связаны|связь|связать|через|путь)\\\\w*", RegexOption.IGNORE_CASE)
+        val asksForConnection = Regex("\\b(связан|связаны|связь|связать|через|путь)\\w*", RegexOption.IGNORE_CASE)
             .containsMatchIn(prompt)
         if (!asksForConnection) return null
 
-        val terms = Regex("[\\\\p{L}\\\\p{N}]{2,}")
+        val terms = Regex("[\\p{L}\\p{N}]{2,}")
             .findAll(prompt.lowercase(java.util.Locale.ROOT).replace('ё', 'е'))
             .map { it.value }.distinct().take(16).toSet()
         if (terms.size < 2) return null
@@ -577,14 +577,14 @@ class ANS100TrainableLanguageModule(
                     if (edge.objectValue in current.visited) continue
                     val path = current.steps + edge
                     if (path.size >= 2 && edge.objectValue in targets) {
-                        val rendered = path.joinToString("\\n") { step ->
+                        val rendered = path.joinToString("\n") { step ->
                             val source = conceptRelations.provenanceFor(
                                 step.subject, step.relation, step.objectValue,
                             )?.source ?: "UNKNOWN_SOURCE"
                             "• ${step.subject} — ${step.relation} → ${step.objectValue} " +
                                 "(источник: ${source}; примеров: ${step.support})"
                         }
-                        return "В памяти найден связанный путь:\\n$rendered\\n" +
+                        return "В памяти найден связанный путь:\n$rendered\n" +
                             "Это цепочка отдельных обученных связей, а не доказательство прямой связи " +
                             "между начальным и конечным понятиями. Новые факты не создавались."
                     }
