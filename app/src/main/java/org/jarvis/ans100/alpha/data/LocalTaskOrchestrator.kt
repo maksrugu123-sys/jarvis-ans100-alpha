@@ -288,6 +288,26 @@ enum class LocalTaskStepExecutionStatus {
     VERIFICATION_FAILED,
 }
 
+enum class LocalTaskFailureCause {
+    NONE,
+    INSUFFICIENT_EVIDENCE,
+    EVIDENCE_CONFLICT,
+    NO_CAPABILITY,
+    EXECUTOR_FAILURE,
+    DEPENDENCY_BLOCKED,
+    VERIFICATION_FAILURE,
+}
+
+enum class LocalTaskRecoveryAction {
+    CONTINUE,
+    EXPAND_RETRIEVAL_ONCE,
+    REQUIRE_INDEPENDENT_EVIDENCE,
+    STOP_MISSING_CAPABILITY,
+    TRY_REGISTERED_FALLBACK,
+    REPLAN_UNRELATED_STEPS,
+    STOP_UNVERIFIED,
+}
+
 data class LocalTaskStepExecutionResult(
     val subtaskId: String,
     val operation: LocalTaskOperation,
@@ -303,6 +323,36 @@ data class LocalTaskStepExecutionResult(
     val executorOutcomes: Map<LocalTaskExecutorKind, Boolean> = emptyMap(),
 ) {
     val verified: Boolean get() = status == LocalTaskStepExecutionStatus.COMPLETED_VERIFIED && !conflictDetected
+
+    /** Classification is derived only from recorded status, executor outcomes and explicit notes. */
+    val failureCause: LocalTaskFailureCause
+        get() = when {
+            verified -> LocalTaskFailureCause.NONE
+            conflictDetected -> LocalTaskFailureCause.EVIDENCE_CONFLICT
+            status == LocalTaskStepExecutionStatus.NO_RESULT -> LocalTaskFailureCause.INSUFFICIENT_EVIDENCE
+            status == LocalTaskStepExecutionStatus.UNSUPPORTED ||
+                (selectedExecutors.isNotEmpty() && selectedExecutors.all { it == LocalTaskExecutorKind.UNSUPPORTED }) ->
+                LocalTaskFailureCause.NO_CAPABILITY
+            verificationNote.contains("зависимост", ignoreCase = true) ->
+                LocalTaskFailureCause.DEPENDENCY_BLOCKED
+            verificationNote.contains("исполнитель завершился ошибкой", ignoreCase = true) ||
+                verificationNote.contains("ошибк", ignoreCase = true) ->
+                LocalTaskFailureCause.EXECUTOR_FAILURE
+            else -> LocalTaskFailureCause.VERIFICATION_FAILURE
+        }
+
+    val recoveryAction: LocalTaskRecoveryAction
+        get() = when (failureCause) {
+            LocalTaskFailureCause.NONE -> LocalTaskRecoveryAction.CONTINUE
+            LocalTaskFailureCause.INSUFFICIENT_EVIDENCE ->
+                if (retryCount == 0) LocalTaskRecoveryAction.EXPAND_RETRIEVAL_ONCE
+                else LocalTaskRecoveryAction.STOP_UNVERIFIED
+            LocalTaskFailureCause.EVIDENCE_CONFLICT -> LocalTaskRecoveryAction.REQUIRE_INDEPENDENT_EVIDENCE
+            LocalTaskFailureCause.NO_CAPABILITY -> LocalTaskRecoveryAction.STOP_MISSING_CAPABILITY
+            LocalTaskFailureCause.EXECUTOR_FAILURE -> LocalTaskRecoveryAction.TRY_REGISTERED_FALLBACK
+            LocalTaskFailureCause.DEPENDENCY_BLOCKED -> LocalTaskRecoveryAction.REPLAN_UNRELATED_STEPS
+            LocalTaskFailureCause.VERIFICATION_FAILURE -> LocalTaskRecoveryAction.STOP_UNVERIFIED
+        }
 }
 
 data class LocalTaskMemoryContext(
@@ -324,6 +374,7 @@ data class LocalTaskMemoryContext(
         executionPlan?.let { plan ->
             appendLine("ПЛАН выполнения: revision=${plan.revision}; допустим=${plan.isValid}; группы=${plan.parallelGroups}; объяснение=${plan.explanation}")
             if (plan.blockedSubtaskIds.isNotEmpty()) appendLine("Заблокированные шаги: ${plan.blockedSubtaskIds}")
+            if (!plan.isValid) appendLine("КЛАССИФИКАЦИЯ: INVALID_DECOMPOSITION; действие=STOP_UNVERIFIED; исходная декомпозиция отклонена, шаги не запускаются.")
         }
         appendLine("АДАПТИВНЫЙ бюджет: текущий лимит=${currentConcurrencyBudget}; максимум конфигурации=${maxConcurrentTasks}; фактический пик=${maxObservedParallelism}.")
         if (executorHealth.isNotEmpty()) {
@@ -340,6 +391,7 @@ data class LocalTaskMemoryContext(
             appendLine("${index + 1}. ${step.subtaskId}: ${step.objective}")
             resultsById[step.subtaskId]?.let { result ->
                 appendLine("   Выполнение: ${result.status}; операция=${result.operation}; исполнители=${result.selectedExecutors}; повторов=${result.retryCount}; противоречие=${result.conflictDetected}")
+                appendLine("   Диагноз сбоя: ${result.failureCause}; выбранное восстановление: ${result.recoveryAction}")
                 if (result.output.isNotBlank()) appendLine("   Результат: ${result.output.take(600)}")
                 appendLine("   Проверка: ${result.verificationNote}")
                 if (result.dependencyResultIds.isNotEmpty()) {
