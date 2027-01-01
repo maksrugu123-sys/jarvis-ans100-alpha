@@ -31,14 +31,15 @@ class ANS100TrainableLanguageModule(
                 val parts = snapshot.split(MODULE_SNAPSHOT_SEPARATOR, limit = 4)
                 val isV1Snapshot = parts.size == 3 && parts[0] == MODULE_SNAPSHOT_MAGIC_V1
                 val isV2Snapshot = parts.size == 4 && parts[0] == MODULE_SNAPSHOT_MAGIC_V2
-                val isV3Snapshot = parts.size == 4 && parts[0] == MODULE_SNAPSHOT_MAGIC
-                val isModuleSnapshot = isV1Snapshot || isV2Snapshot || isV3Snapshot
+                val isV3Snapshot = parts.size == 4 && parts[0] == MODULE_SNAPSHOT_MAGIC_V3
+                val isV4Snapshot = parts.size == 4 && parts[0] == MODULE_SNAPSHOT_MAGIC
+                val isModuleSnapshot = isV1Snapshot || isV2Snapshot || isV3Snapshot || isV4Snapshot
                 val candidate = newDecoder()
                 candidate.restoreSnapshot(if (isModuleSnapshot) parts[1] else snapshot)
                 val associations = ANS100ConceptAssociationLearner()
                 val relations = ANS100ConceptRelationLearner()
                 if (isModuleSnapshot) associations.restoreSnapshot(parts[2])
-                if (isV2Snapshot || isV3Snapshot) relations.restoreSnapshot(parts[3])
+                if (isV2Snapshot || isV3Snapshot || isV4Snapshot) relations.restoreSnapshot(parts[3])
                 decoder = candidate
                 conceptAssociations = associations
                 conceptRelations = relations
@@ -341,6 +342,20 @@ class ANS100TrainableLanguageModule(
         return count
     }
 
+    /** Registers explicitly supervised object-relation-subject word-order patterns. */
+    @Synchronized
+    fun addConceptRelationReversePatterns(canonicalRelation: String, surfaceForms: List<String>): Int {
+        check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
+        val candidate = ANS100ConceptRelationLearner().also {
+            it.restoreSnapshot(conceptRelations.exportSnapshot())
+        }
+        val count = candidate.addReverseRelationPatterns(canonicalRelation, surfaceForms)
+        persistCandidate(decoder, conceptAssociations, candidate)
+        conceptRelations = candidate
+        storageLoaded = true
+        return count
+    }
+
     /**
      * Finds explicit learned triples whose subject occurs in the prompt.
      * Returned text is evidence retrieval, not decoder output or inferred truth.
@@ -496,7 +511,8 @@ class ANS100TrainableLanguageModule(
         const val MAX_CONTEXT_CHARS = 4_000
         const val MODULE_SNAPSHOT_MAGIC_V1 = "ANS100-MODULE-1"
         const val MODULE_SNAPSHOT_MAGIC_V2 = "ANS100-MODULE-2"
-        const val MODULE_SNAPSHOT_MAGIC = "ANS100-MODULE-3"
+        const val MODULE_SNAPSHOT_MAGIC_V3 = "ANS100-MODULE-3"
+        const val MODULE_SNAPSHOT_MAGIC = "ANS100-MODULE-4"
         const val MODULE_SNAPSHOT_SEPARATOR = "::ANS-PART::"
         const val DEFAULT_VALIDATION_FRACTION = 0.2
         const val DEFAULT_VALIDATION_SEED = 100
