@@ -460,6 +460,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                             events = ui.conversation.terminalEvents,
                             populations = ui.conversation.hybridPopulationActivity,
                             impulseTraces = ui.conversation.hybridImpulseTraces,
+                            activityTimeline = ui.conversation.hybridActivityTimeline,
                             isBusy = ui.conversation.isBusy,
                             backendLabel = ui.conversation.backendLabel,
                             processedEvents = ui.conversation.ans100ProcessedEvents,
@@ -3631,6 +3632,7 @@ private fun JarvisTerminalScreen(
     events: List<JarvisTerminalEvent>,
     populations: List<org.jarvis.ans100.alpha.data.AndroidNeuronPopulationActivity>,
     impulseTraces: List<org.jarvis.ans100.alpha.data.AndroidNeuronImpulseTrace>,
+    activityTimeline: List<JarvisNeuronTimelineSample>,
     isBusy: Boolean,
     backendLabel: String,
     processedEvents: Int,
@@ -3888,6 +3890,57 @@ private fun JarvisTerminalScreen(
                                     style = MaterialTheme.typography.labelSmall)
                             }
                         }
+                    }
+                }
+            }
+
+            Text("ВРЕМЕННАЯ ШКАЛА АКТИВНОСТИ",
+                color = Color(0xFF79D7FF), style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold)
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1A29)),
+                border = BorderStroke(1.dp, Color(0xFF245477))) {
+                Column(Modifier.fillMaxWidth().padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Импульсы, созданные на каждом зафиксированном шаге модели · последние 120 точек",
+                        color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
+                    if (activityTimeline.isEmpty()) {
+                        Text("Шкала появится после первого нейронного прохода.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        val maxTimelineImpulses = activityTimeline.maxOfOrNull { it.impulseCount }
+                            ?.coerceAtLeast(1) ?: 1
+                        Canvas(Modifier.fillMaxWidth().height(116.dp)) {
+                            val left = 2.dp.toPx()
+                            val right = size.width - 2.dp.toPx()
+                            val top = 5.dp.toPx()
+                            val bottom = size.height - 5.dp.toPx()
+                            repeat(4) { line ->
+                                val y = top + (bottom - top) * line / 3f
+                                drawLine(Color(0x334A7894), Offset(left, y), Offset(right, y), 1.dp.toPx())
+                            }
+                            val points = activityTimeline.mapIndexed { index, sample ->
+                                val x = if (activityTimeline.size == 1) (left + right) / 2f
+                                    else left + (right - left) * index / (activityTimeline.size - 1).toFloat()
+                                val y = bottom - (bottom - top) *
+                                    sample.impulseCount.toFloat() / maxTimelineImpulses.toFloat()
+                                Offset(x, y)
+                            }
+                            points.zipWithNext().forEach { (start, end) ->
+                                drawLine(Color(0xFF42BFEF), start, end, 2.dp.toPx())
+                            }
+                            points.forEach { point ->
+                                drawCircle(Color(0xFF79D7FF), 2.dp.toPx(), point)
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("0", color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
+                            Text("макс. $maxTimelineImpulses имп./шаг",
+                                color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
+                        }
+                        val latestSample = activityTimeline.last()
+                        Text("Точек: ${activityTimeline.size} · последний шаг: ${latestSample.timestampNs} нс · импульсов: ${latestSample.impulseCount}",
+                            color = Color(0xFFBDEBFF), style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
