@@ -286,6 +286,25 @@ class ANS100TrainableLanguageModule(
         return count
     }
 
+    /**
+     * Finds explicit learned triples whose subject occurs in the prompt.
+     * Returned text is evidence retrieval, not decoder output or inferred truth.
+     */
+    @Synchronized
+    fun relationContext(prompt: String, limit: Int = 6): String {
+        require(limit in 1..24)
+        val subjects = Regex("[\\p{L}\\p{N}]{2,}")
+            .findAll(prompt.lowercase(java.util.Locale.ROOT).replace('ё', 'е'))
+            .map { it.value }.distinct().take(12).toList()
+        val matches = subjects.flatMap { conceptRelations.find(it, limit = 3) }
+            .distinctBy { Triple(it.subject, it.relation, it.objectValue) }
+            .take(limit)
+        if (matches.isEmpty()) return ""
+        return matches.joinToString(separator = "; ", prefix = "[explicitly learned triples; source examples required] ") {
+            "${it.subject} — ${it.relation} — ${it.objectValue}"
+        }
+    }
+
     /** Retrieves only exact normalized subject/relation matches from supplied training triples. */
     @Synchronized
     fun findConceptRelations(
