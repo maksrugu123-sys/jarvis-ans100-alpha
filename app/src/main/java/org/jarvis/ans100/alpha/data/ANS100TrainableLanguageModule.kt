@@ -534,6 +534,72 @@ class ANS100TrainableLanguageModule(
         return added
     }
 
+    /**
+     * Audits repeated two-edge predicate patterns. Repetition is evidence of a
+     * corpus pattern, not a universal rule; no generalized facts are persisted.
+     */
+    @Synchronized
+    fun relationPatternAnswer(prompt: String, minIndependentExamples: Int = 2): String? {
+        require(minIndependentExamples in 2..5)
+        val asksForPatterns = Regex("(закономерност|закономерност|паттерн|правил|повтор|совпаден)", RegexOption.IGNORE_CASE)
+            .containsMatchIn(prompt)
+        if (!asksForPatterns) return null
+
+        val relations = conceptRelations.allRelations().filter { relation ->
+            val status = conceptRelations.provenanceFor(
+                relation.subject, relation.relation, relation.objectValue,
+            )?.reviewStatus
+            status != "DISPUTED" && status != "SUPERSEDED"
+        }
+        if (relations.isEmpty()) return "В памяти пока недостаточно сохранённых отношений, чтобы искать закономерности."
+
+        val competingKeys = relations.groupBy { it.subject to it.relation }
+            .filterValues { values -> values.map { it.objectValue }.distinct().size > 1 }
+            .keys
+        val outgoing = relations.filter { (it.subject to it.relation) !in competingKeys }
+            .groupBy { it.subject }
+        data class PatternExample(
+            val first: ANS100ConceptRelationLearner.LearnedRelation,
+            val second: ANS100ConceptRelationLearner.LearnedRelation,
+        )
+        val patterns = LinkedHashMap<Pair<String, String>, MutableList<PatternExample>>()
+        relations.forEach { first ->
+            if ((first.subject to first.relation) in competingKeys) return@forEach
+            outgoing[first.objectValue].orEmpty().forEach { second ->
+                if (second.objectValue == first.subject || second.objectValue == first.objectValue) return@forEach
+                val key = first.relation to second.relation
+                patterns.getOrPut(key) { mutableListOf() }.add(PatternExample(first, second))
+            }
+        }
+        val ranked = patterns.mapNotNull { (signature, examples) ->
+            val independentBridges = examples.map { it.first.objectValue }.distinct().size
+            val independentStarts = examples.map { it.first.subject }.distinct().size
+            if (independentBridges < 1) null else Triple(signature, examples, minOf(independentBridges, independentStarts))
+        }.sortedWith(compareByDescending<Triple<Pair<String, String>, List<PatternExample>, Int>> { it.third }
+            .thenBy { it.first.first }.thenBy { it.first.second })
+            .take(3)
+        if (ranked.isEmpty()) return "В сохранённых отношениях пока не найдено повторяющихся двухшаговых сочетаний."
+
+        val conflictCount = competingKeys.size
+        val rendered = ranked.joinToString("\\n") { (signature, examples, independentCount) ->
+            val classification = if (independentCount >= minIndependentExamples) {
+                "повторяется в независимых связках; предварительная закономерность"
+            } else {
+                "единичное наблюдение; совпадение или случайность не исключены"
+            }
+            val samples = examples.distinctBy { it.first.subject to it.first.objectValue }
+                .take(2).joinToString("; ") { sample ->
+                    "${sample.first.subject} → ${sample.first.objectValue} → ${sample.second.objectValue}"
+                }
+            "• ${signature.first} → ${signature.second}: ${independentCount} разных промежуточных понятий; " +
+                "${classification}. Примеры: ${samples}"
+        }
+        val reliability = "Проверка качества: спорные/заменённые записи исключены; " +
+            "отношения с несколькими конкурирующими объектами не использовались (${conflictCount}). " +
+            "Повторяемость в этой памяти не доказывает причинность или универсальное правило."
+        return "Аудит закономерностей в сохранённой памяти:\\n$rendered\\n$reliability"
+    }
+
     private data class RelationPathNode(
         val concept: String,
         val steps: List<ANS100ConceptRelationLearner.LearnedRelation>,
