@@ -314,10 +314,13 @@ class ANS100TrainableSequenceDecoder(
                     val probabilities = softmax(adjustedLogits)
                     val nextIds = probabilities.indices
                         .filter { it != BOS_ID && it != UNK_ID }
+                        .filter { it != EOS_ID || beam.tokenIds.size >= MIN_GENERATION_TOKENS_BEFORE_EOS }
                         .sortedByDescending { probabilities[it] }
                         .take(beamWidth)
                         .toMutableList()
-                    if (EOS_ID !in nextIds) nextIds.add(EOS_ID)
+                    if (beam.tokenIds.size >= MIN_GENERATION_TOKENS_BEFORE_EOS && EOS_ID !in nextIds) {
+                        nextIds.add(EOS_ID)
+                    }
                     nextIds.forEach { nextId ->
                         val probability = probabilities[nextId].coerceAtLeast(MIN_TOKEN_PROBABILITY)
                         val isEnd = nextId == EOS_ID
@@ -808,6 +811,7 @@ class ANS100TrainableSequenceDecoder(
         private const val REPEATED_BIGRAM_LOGIT_PENALTY = 0.65
         private const val MIN_TOKEN_PROBABILITY = 1e-12
         private const val LENGTH_NORMALIZATION_ALPHA = 0.7
+        private const val MIN_GENERATION_TOKENS_BEFORE_EOS = 3
         const val MAX_TRAINING_EXAMPLES = 256
         const val MAX_EXAMPLE_CHARS = 8_000
         const val MAX_TOKENS_PER_EXAMPLE = 64
