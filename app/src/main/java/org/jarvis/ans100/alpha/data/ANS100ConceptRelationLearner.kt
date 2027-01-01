@@ -531,13 +531,17 @@ class ANS100ConceptRelationLearner {
         val subjectPart = if (reversed) right else left
         val objectPart = if (reversed) left else right
         val subject = if (subjectPart in ANAPHORIC_SUBJECT_PRONOUNS) {
-            previousSentenceSubject ?: return null
+            val antecedent = previousSentenceSubject ?: return null
+            if (!isSubjectPronounCompatible(subjectPart, antecedent)) return null
+            antecedent
         } else resolveKnownTerm(subjectPart, isSubject = true) ?: run {
             if (containsKnownTerm(subjectPart, isSubject = true)) return null
             subjectAliases[subjectPart] ?: subjectPart
         }
         val objectValue = if (objectPart in ANAPHORIC_OBJECT_PRONOUNS) {
-            previousSentenceObject ?: return null
+            val antecedent = previousSentenceObject ?: return null
+            if (!isObjectPronounCompatible(objectPart, antecedent)) return null
+            antecedent
         } else resolveKnownTerm(objectPart, isSubject = false) ?: run {
             if (containsKnownTerm(objectPart, isSubject = false)) return null
             objectAliases[objectPart] ?: objectPart
@@ -545,6 +549,61 @@ class ANS100ConceptRelationLearner {
         return if (isUsableTerm(subject) && isUsableTerm(objectValue)) {
             RelationExample(subject, relation, objectValue)
         } else null
+    }
+
+    private enum class GrammaticalGender { MASCULINE, FEMININE, NEUTER }
+    private enum class GrammaticalNumber { SINGULAR, PLURAL }
+
+    /** Infer only high-confidence noun endings; ambiguous forms such as -ь are rejected. */
+    private fun inferGrammaticalProfile(entity: String): Pair<GrammaticalGender, GrammaticalNumber>? {
+        val head = entity.trim().substringAfterLast(' ').lowercase(Locale.ROOT)
+        if (head.isBlank()) return null
+        if (head.endsWith("ы") || head.endsWith("и")) {
+            return GrammaticalGender.FEMININE to GrammaticalNumber.PLURAL
+        }
+        if (head.endsWith("а") || head.endsWith("я")) {
+            return GrammaticalGender.FEMININE to GrammaticalNumber.SINGULAR
+        }
+        if (head.endsWith("о") || head.endsWith("е")) {
+            return GrammaticalGender.NEUTER to GrammaticalNumber.SINGULAR
+        }
+        if (head.last().isLetter() && head.last() !in "ьъ") {
+            return GrammaticalGender.MASCULINE to GrammaticalNumber.SINGULAR
+        }
+        return null
+    }
+
+    private fun isSubjectPronounCompatible(pronoun: String, antecedent: String): Boolean {
+        val profile = inferGrammaticalProfile(antecedent) ?: return false
+        val expected = when (pronoun) {
+            "он", "этот" -> GrammaticalGender.MASCULINE to GrammaticalNumber.SINGULAR
+            "она", "эта" -> GrammaticalGender.FEMININE to GrammaticalNumber.SINGULAR
+            "оно", "это" -> GrammaticalGender.NEUTER to GrammaticalNumber.SINGULAR
+            "они", "эти" -> return profile.second == GrammaticalNumber.PLURAL
+            else -> return false
+        }
+        return profile == expected
+    }
+
+    /**
+     * Object pronouns are accepted only in object position and only when their
+     * gender/number/case form is compatible with a confidently profiled antecedent.
+     * Ambiguous genitive/possessive forms are deliberately conservative.
+     */
+    private fun isObjectPronounCompatible(pronoun: String, antecedent: String): Boolean {
+        val profile = inferGrammaticalProfile(antecedent) ?: return false
+        val gender = profile.first
+        val number = profile.second
+        return when (pronoun) {
+            "его", "него", "ему", "нему" ->
+                number == GrammaticalNumber.SINGULAR &&
+                    gender in setOf(GrammaticalGender.MASCULINE, GrammaticalGender.NEUTER)
+            "ее", "неё", "нее", "ей", "ней" ->
+                number == GrammaticalNumber.SINGULAR && gender == GrammaticalGender.FEMININE
+            "их", "них", "ими", "ними" -> number == GrammaticalNumber.PLURAL
+            "им" -> number == GrammaticalNumber.PLURAL
+            else -> false
+        }
     }
 
     private fun uniqueAntecedent(
