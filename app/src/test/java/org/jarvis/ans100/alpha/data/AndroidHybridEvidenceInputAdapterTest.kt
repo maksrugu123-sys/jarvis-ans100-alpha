@@ -82,8 +82,8 @@ class AndroidHybridEvidenceInputAdapterTest {
         val concepts = ANS100ConceptNeuralInputAdapter().createBatch(activations, memory, 40L)
         val merged = ANS100ConceptNeuralInputAdapter().merge(base, concepts)
 
-        assertEquals(2, merged.events.size)
-        assertEquals(1, merged.trace.size)
+        assertEquals(merged.trace.size + merged.conceptTrace.size, merged.events.size)
+        assertTrue(merged.trace.size > 1)
         assertEquals(1, merged.conceptTrace.size)
         assertEquals("dog", merged.conceptTrace.single().conceptId)
         assertEquals(ANS100ConceptMemory.NEURAL_INPUT_START, merged.conceptTrace.single().neuronId)
@@ -148,12 +148,16 @@ class AndroidHybridEvidenceInputAdapterTest {
 
         assertEquals(first, second)
         assertEquals("turn-input-1", first.turnId)
-        assertEquals(2, first.events.size)
+        assertTrue(first.events.size > 2)
         assertTrue(first.events.all { it.timeNs == 10L && it.strength == 1.0 })
-        assertEquals(
-            listOf(false, true),
-            first.events.map { it.coreTainted },
-        )
+        assertEquals(listOf(false, true), first.events.take(2).map { it.coreTainted })
+        assertTrue(first.events.drop(2).all { !it.coreTainted })
+        assertTrue(first.trace.drop(2).all {
+            it.source == EvidenceSourceKind.USER_MESSAGE &&
+                it.status == EvidenceStatus.USER_PROVIDED &&
+                it.featureId.startsWith("user.lexical.")
+        })
+        assertTrue(first.trace.drop(2).all { it.neuronId in 2..46 && it.neuronId % 2 == 0 })
         assertEquals(first.events.map { it.targetNeuronId }, first.trace.map { it.neuronId })
         assertEquals(EvidenceStatus.USER_PROVIDED, first.trace.first().status)
         assertEquals("turn:turn-input-1:user.message.text", first.trace.first().provenanceRef)
@@ -164,6 +168,45 @@ class AndroidHybridEvidenceInputAdapterTest {
         )
         val secondTurnBatch = AndroidHybridEvidenceInputAdapter.createBatch(secondTurn, 10L)
         assertNotEquals(first.events.first().eventId, secondTurnBatch.events.first().eventId)
+    }
+
+    @Test
+    fun lexicalProjectionIsDeterministicUnicodeAwareAndContentSensitive() {
+        val russian = AndroidHybridEvidenceInputAdapter.lexicalBuckets("Кошка сидит на окне")
+        val repeated = AndroidHybridEvidenceInputAdapter.lexicalBuckets("Кошка сидит на окне")
+        val changed = AndroidHybridEvidenceInputAdapter.lexicalBuckets("Собака бежит по улице")
+
+        assertEquals(russian, repeated)
+        assertTrue(russian.isNotEmpty())
+        assertNotEquals(russian.map { it.first }, changed.map { it.first })
+        assertTrue(russian.size <= 23)
+        assertTrue(russian.all { it.first in 0 until 23 })
+        assertTrue(russian.any { it.second == "user.lexical.char_trigram" })
+    }
+
+    @Test
+    fun lexicalPulsesUseOnlyUnusedUserMessageSlotsNotConceptMemoryRange() {
+        val batch = AndroidHybridEvidenceInputAdapter.createBatch(
+            TypedEvidenceBundle(
+                turnId = "turn-input-1",
+                records = listOf(record(
+                    EvidenceFeature.USER_MESSAGE_TEXT,
+                    source = EvidenceSourceKind.USER_MESSAGE,
+                    status = EvidenceStatus.USER_PROVIDED,
+                    value = EvidenceValue.Text("Нейронная сеть обрабатывает слова"),
+                )),
+            ),
+            50L,
+        )
+        val lexicalIds = batch.trace.filter { it.featureId.startsWith("user.lexical.") }
+            .map { it.neuronId }
+
+        assertTrue(lexicalIds.isNotEmpty())
+        assertTrue(lexicalIds.all { it in 2..46 && it % 2 == 0 })
+        assertTrue(lexicalIds.none {
+            it in ANS100ConceptMemory.NEURAL_INPUT_START until
+                ANS100ConceptMemory.NEURAL_INPUT_START + ANS100ConceptMemory.MAX_NEURAL_INPUT_SLOTS
+        })
     }
 
     @Test
