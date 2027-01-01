@@ -55,6 +55,7 @@ import org.jarvis.ans100.alpha.data.AndroidHybridTopologyV2
 import org.jarvis.ans100.alpha.data.AndroidHybridEvidenceInputAdapter
 import org.jarvis.ans100.alpha.data.TypedEvidenceEncoder
 import org.jarvis.ans100.alpha.data.TypedEvidenceInput
+import org.jarvis.ans100.alpha.data.ApprovedMemoryEvidence
 import org.jarvis.ans100.alpha.data.ANS100HybridPopulationController
 import org.jarvis.ans100.alpha.data.ANS100CandidateSlotContract
 import org.jarvis.ans100.alpha.data.LocalUnderstandingPipeline
@@ -2665,11 +2666,23 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         message,
                         recentHistory.takeLast(8),
                     )
+                    val approvedMemoryEvidence = workspaceMemoryCache.snapshot().records
+                        .asSequence()
+                        .filter { it.userApproved && it.supersededById == null && it.content.isNotBlank() }
+                        .take(TypedEvidenceBundle.MAX_APPROVED_MEMORY_REFERENCES)
+                        .map { memory ->
+                            ApprovedMemoryEvidence(
+                                referenceId = memory.id,
+                                category = memory.category,
+                            )
+                        }
+                        .toList()
                     val evidence = TypedEvidenceEncoder().encode(
                         TypedEvidenceInput(
                             turnId = turnId,
                             rawUserMessage = message,
                             understanding = understanding,
+                            approvedMemory = approvedMemoryEvidence,
                         ),
                     )
                     val evidenceBatch = AndroidHybridEvidenceInputAdapter.createBatch(
@@ -2872,6 +2885,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         understanding = understanding,
                         telemetry = telemetry,
                         emittedSpikeNeuronIds = emittedSpikeNeuronIds,
+                        activatedConnectionIds = activatedConnectionIds,
                         processedEventCount = totalProcessedEvents,
                         pendingEvents = result.pendingEvents,
                         budgetExhausted = result.budgetExhausted,
