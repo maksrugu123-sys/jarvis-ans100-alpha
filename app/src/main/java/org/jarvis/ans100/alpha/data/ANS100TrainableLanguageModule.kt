@@ -18,6 +18,7 @@ class ANS100TrainableLanguageModule(
     )
 
     private var decoder = newDecoder()
+    private var conceptAssociations = ANS100ConceptAssociationLearner()
     private var storageLoaded = false
     private var storageError: String? = null
     private var requiresOpenVocabularyUpgrade = false
@@ -26,9 +27,14 @@ class ANS100TrainableLanguageModule(
         try {
             val snapshot = storage.readSnapshot()
             if (snapshot != null) {
+                val parts = snapshot.split(MODULE_SNAPSHOT_SEPARATOR, limit = 3)
+                val isModuleSnapshot = parts.size == 3 && parts[0] == MODULE_SNAPSHOT_MAGIC
                 val candidate = newDecoder()
-                candidate.restoreSnapshot(snapshot)
+                candidate.restoreSnapshot(if (isModuleSnapshot) parts[1] else snapshot)
+                val associations = ANS100ConceptAssociationLearner()
+                if (isModuleSnapshot) associations.restoreSnapshot(parts[2])
                 decoder = candidate
+                conceptAssociations = associations
                 storageLoaded = true
                 requiresOpenVocabularyUpgrade = candidate.requiresOpenVocabularyUpgrade
             }
@@ -46,8 +52,10 @@ class ANS100TrainableLanguageModule(
         check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
         val candidate = newDecoder()
         val report = candidate.train(examples, epochs, learningRate)
-        persistCandidate(candidate)
+        val associations = trainAssociations(examples)
+        persistCandidate(candidate, associations)
         decoder = candidate
+        conceptAssociations = associations
         storageLoaded = true
         storageError = null
         requiresOpenVocabularyUpgrade = false
@@ -63,8 +71,10 @@ class ANS100TrainableLanguageModule(
         check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
         val candidate = newDecoder()
         val report = candidate.trainPairs(examples, epochs, learningRate)
-        persistCandidate(candidate)
+        val associations = trainAssociations(examples.flatMap { listOf(it.first, it.second) })
+        persistCandidate(candidate, associations)
         decoder = candidate
+        conceptAssociations = associations
         storageLoaded = true
         storageError = null
         requiresOpenVocabularyUpgrade = false
@@ -85,8 +95,10 @@ class ANS100TrainableLanguageModule(
         check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
         val candidate = newDecoder()
         val report = candidate.trainDialoguePairs(examples, epochs, learningRate)
-        persistCandidate(candidate)
+        val associations = trainAssociations(examples.flatMap { listOf(it.context, it.prompt, it.answer) }.filter { it.isNotBlank() })
+        persistCandidate(candidate, associations)
         decoder = candidate
+        conceptAssociations = associations
         storageLoaded = true
         storageError = null
         requiresOpenVocabularyUpgrade = false
@@ -144,6 +156,7 @@ class ANS100TrainableLanguageModule(
 
         val candidate = newDecoder()
         val trainingReport = candidate.trainPairs(training, epochs, learningRate)
+        val associations = trainAssociations(training.flatMap { listOf(it.first, it.second) })
         var exactMatches = 0
         var overlapTotal = 0.0
         heldOut.forEach { (prompt, expected) ->
@@ -161,8 +174,9 @@ class ANS100TrainableLanguageModule(
             val denominator = actualTokens.size + expectedTokens.size
             overlapTotal += if (denominator == 0) 0.0 else 2.0 * common / denominator
         }
-        persistCandidate(candidate)
+        persistCandidate(candidate, associations)
         decoder = candidate
+        conceptAssociations = associations
         storageLoaded = true
         storageError = null
         requiresOpenVocabularyUpgrade = false
@@ -206,6 +220,7 @@ class ANS100TrainableLanguageModule(
 
         val candidate = newDecoder()
         val trainingReport = candidate.trainDialoguePairs(trainingExamples, epochs, learningRate)
+        val associations = trainAssociations(trainingExamples.flatMap { listOf(it.context, it.prompt, it.answer) }.filter { it.isNotBlank() })
         var exactMatches = 0
         var overlapTotal = 0.0
         heldOutExamples.forEach { example ->
@@ -222,8 +237,9 @@ class ANS100TrainableLanguageModule(
             val denominator = actualTokens.size + expectedTokens.size
             overlapTotal += if (denominator == 0) 0.0 else 2.0 * common / denominator
         }
-        persistCandidate(candidate)
+        persistCandidate(candidate, associations)
         decoder = candidate
+        conceptAssociations = associations
         storageLoaded = true
         storageError = null
         requiresOpenVocabularyUpgrade = false
@@ -247,6 +263,31 @@ class ANS100TrainableLanguageModule(
     private fun validationTokens(value: String): List<String> =
         normalizeValidationText(value).split(Regex("\\s+")).filter { it.isNotBlank() }
 
+    /** Statistical co-occurrence suggestions; these are hints, not verified facts. */
+    @Synchronized
+    fun relatedConcepts(concept: String, limit: Int = 6): List<ANS100ConceptAssociationLearner.Association> =
+        conceptAssociations.relatedConcepts(concept, limit)
+
+    @Synchronized
+    fun associationContext(prompt: String, limit: Int = 6): String {
+        val terms = Regex("[\\\\p{L}\\\\p{N}]{2,}")
+            .findAll(prompt.lowercase(java.util.Locale.ROOT).replace('ё', 'е'))
+            .map { it.value }.distinct().take(8).toList()
+        val associations = terms.flatMap { conceptAssociations.relatedConcepts(it, 3) }
+            .distinctBy { it.relatedConcept }
+            .sortedWith(compareByDescending<ANS100ConceptAssociationLearner.Association> { it.score }.thenByDescending { it.support })
+            .take(limit)
+        if (associations.isEmpty()) return ""
+        return associations.joinToString(separator = "; ", prefix = "[learned co-occurrence hints; not verified facts] ") {
+            it.concept + " ~ " + it.relatedConcept
+        }
+    }
+
+    private fun trainAssociations(documents: List<String>): ANS100ConceptAssociationLearner {
+        val learner = ANS100ConceptAssociationLearner()
+        learner.train(documents.filter { it.isNotBlank() }.distinct())
+        return learner
+    }
     @Synchronized
     fun generate(prompt: String): ANS100TrainableSequenceDecoder.Generation? =
         if (decoder.isTrained && !requiresOpenVocabularyUpgrade) decoder.generate(prompt) else null
@@ -285,7 +326,7 @@ class ANS100TrainableLanguageModule(
         val candidate = newDecoder()
         candidate.restoreSnapshot(decoder.exportSnapshot())
         val report = feedbackTrainer.apply(candidate, feedback, epochs, learningRate) ?: return null
-        persistCandidate(candidate)
+        persistCandidate(candidate, conceptAssociations)
         decoder = candidate
         storageLoaded = true
         storageError = null
@@ -301,6 +342,7 @@ class ANS100TrainableLanguageModule(
         check(storageError != null) { "there is no storage error to recover from" }
         check(storage.clearSnapshot()) { "Не удалось удалить повреждённый ANS checkpoint." }
         decoder = newDecoder()
+        conceptAssociations = ANS100ConceptAssociationLearner()
         storageLoaded = false
         storageError = null
         requiresOpenVocabularyUpgrade = false
@@ -315,8 +357,8 @@ class ANS100TrainableLanguageModule(
         storageError = storageError,
     )
 
-    private fun persistCandidate(candidate: ANS100TrainableSequenceDecoder) {
-        val snapshot = candidate.exportSnapshot()
+    private fun persistCandidate(candidate: ANS100TrainableSequenceDecoder, associations: ANS100ConceptAssociationLearner) {
+        val snapshot = listOf(MODULE_SNAPSHOT_MAGIC, candidate.exportSnapshot(), associations.exportSnapshot()).joinToString(MODULE_SNAPSHOT_SEPARATOR)
         if (!storage.writeSnapshot(snapshot)) {
             throw IllegalStateException(
                 "Не удалось сохранить веса ANS. Предыдущая активная модель не заменена.",
@@ -331,6 +373,8 @@ class ANS100TrainableLanguageModule(
 
     private companion object {
         const val MAX_CONTEXT_CHARS = 4_000
+        const val MODULE_SNAPSHOT_MAGIC = "ANS100-MODULE-1"
+        const val MODULE_SNAPSHOT_SEPARATOR = "::ANS-PART::"
         const val DEFAULT_VALIDATION_FRACTION = 0.2
         const val DEFAULT_VALIDATION_SEED = 100
         const val MIN_VALIDATION_FRACTION = 0.1
