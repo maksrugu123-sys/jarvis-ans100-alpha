@@ -150,8 +150,7 @@ class ANS100HybridPopulationController {
             goalRecord?.recordId,
             candidateSignals.getValue(ANS100CandidateSlotContract.Slot.ANSWER)
                 .getValue(ANS100CandidateSlotContract.Polarity.SUPPORT).recordId,
-        ).plus(selectedMemoryRecords.map { it.recordId })
-            .distinct().take(ANS100Candidate.MAX_EVIDENCE_REFS)
+        ).distinct().take(ANS100Candidate.MAX_EVIDENCE_REFS)
         val answerConflict = listOf(
             candidateSignals.getValue(ANS100CandidateSlotContract.Slot.ANSWER)
                 .getValue(ANS100CandidateSlotContract.Polarity.CONFLICT).recordId,
@@ -204,17 +203,6 @@ class ANS100HybridPopulationController {
             .sortedWith(compareByDescending<Pair<TypedEvidenceRecord, Int>> { it.second }
                 .thenBy { it.first.recordId })
             .toList()
-        val topMemoryScore = memoryPropagationScores.firstOrNull()?.second ?: 0
-        val topMemoryWinners = memoryPropagationScores.filter { it.second == topMemoryScore }
-        val selectedMemoryRecords = if (
-            status == ANS100DecisionStatus.SELECTED &&
-            topMemoryScore > 0 &&
-            topMemoryWinners.size == 1
-        ) topMemoryWinners.take(ANS100Decision.MAX_SELECTED_MEMORIES).map { it.first }
-        else emptyList()
-        val selectedMemoryIds = selectedMemoryRecords.mapNotNull {
-            (it.value as? EvidenceValue.Reference)?.value
-        }
 
         val candidates = listOf(
             ANS100Candidate(
@@ -300,6 +288,27 @@ class ANS100HybridPopulationController {
                 ANS100DecisionStatus.NEEDS_CLARIFICATION
             else -> ANS100DecisionStatus.ABSTAINED
         }
+        val topMemoryScore = memoryPropagationScores.firstOrNull()?.second ?: 0
+        val topMemoryWinners = memoryPropagationScores.filter { it.second == topMemoryScore }
+        val selectedMemoryRecords = if (
+            status == ANS100DecisionStatus.SELECTED &&
+            topMemoryScore > 0 &&
+            topMemoryWinners.size == 1
+        ) topMemoryWinners.take(ANS100Decision.MAX_SELECTED_MEMORIES).map { it.first }
+        else emptyList()
+        val selectedMemoryIds = selectedMemoryRecords.mapNotNull {
+            (it.value as? EvidenceValue.Reference)?.value
+        }
+
+        val finalCandidates = scoredCandidates.map { candidate ->
+            if (candidate.candidateId == ANS100CandidateSlotContract.Slot.ANSWER.candidateId) {
+                candidate.copy(
+                    supportingEvidenceIds = (candidate.supportingEvidenceIds + selectedMemoryRecords.map { it.recordId })
+                        .distinct().take(ANS100Candidate.MAX_EVIDENCE_REFS),
+                )
+            } else candidate
+        }
+
         val abstentionReason = when {
             exhausted -> "Ограниченный вычислительный бюджет исчерпан; обработка запроса не завершена."
             missingPopulations.isNotEmpty() ->
@@ -322,7 +331,7 @@ class ANS100HybridPopulationController {
             topologyVersion = ANS100TopologyVersion.HYBRID_SPARSE_POPULATIONS_V1,
             decisionProducer = ANS100DecisionProducer.HYBRID_POPULATION_CONTROLLER_V1,
             status = status,
-            candidates = scoredCandidates,
+            candidates = finalCandidates,
             selectedCandidateId = if (status == ANS100DecisionStatus.SELECTED) selectedId else null,
             selectedMemoryIds = selectedMemoryIds,
             abstentionReason = abstentionReason,
