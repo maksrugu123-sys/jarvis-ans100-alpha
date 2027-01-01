@@ -420,4 +420,18 @@ class ANS100TrainableLanguageModuleTest {
         ))
         assertEquals("TRAINING_DATA", module.conceptRelationProvenance("процессор", "выполняет", "инструкции")?.source)
     }
+    @Test
+    fun rejectedRelationCandidateHistoryPersistsThroughModuleStorage() {
+        val storage = MemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+        ))
+        val candidate = module.discoverConceptRelationCandidates("Процессор контролирует память.").single()
+        assertTrue(module.recordRejectedConceptRelationCandidate(candidate, "not enough evidence"))
+        assertTrue(module.findConceptRelations("процессор", "контролирует").isEmpty())
+        val restored = ANS100TrainableLanguageModule(storage)
+        assertEquals(1, restored.rejectedConceptRelationDiscoveries().size)
+    }
 }
