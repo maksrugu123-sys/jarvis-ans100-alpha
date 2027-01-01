@@ -584,7 +584,7 @@ class ANS100TrainableLanguageModule(
         val conflictCount = competingKeys.size
         val rendered = ranked.joinToString("\n") { (signature, examples, independentCount) ->
             val classification = if (independentCount >= minIndependentExamples) {
-                "повторяется в независимых связках; предварительная закономерность"
+                "повторяется в нескольких разных связках; предварительная закономерность"
             } else {
                 "единичное наблюдение; совпадение или случайность не исключены"
             }
