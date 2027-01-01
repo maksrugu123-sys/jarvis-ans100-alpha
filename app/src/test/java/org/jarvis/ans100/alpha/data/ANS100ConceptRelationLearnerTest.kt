@@ -981,4 +981,24 @@ class ANS100ConceptRelationLearnerTest {
         learner.add(listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции")))
         assertEquals("TRAINING_DATA_MERGE", learner.provenanceFor("процессор", "выполняет", "инструкции")?.source)
     }
+    @Test
+    fun reviewMarksExistingFactDisputedAndResolutionKeepsBothFactsAuditable() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("столица", "страна", "факт а"),
+        ))
+        val conflicts = learner.reviewStoredRelations(
+            listOf(ANS100ConceptRelationLearner.RelationExample("столица", "страна", "факт б")),
+            setOf("страна"),
+        )
+        assertEquals(1, conflicts.size)
+        assertEquals("DISPUTED", learner.provenanceFor("столица", "страна", "факт а")?.reviewStatus)
+        learner.add(listOf(ANS100ConceptRelationLearner.RelationExample("столица", "страна", "факт б")))
+        assertTrue(learner.resolveRelationReview("столица", "страна", "факт б", "new evidence reviewed"))
+        assertEquals("CONFIRMED", learner.provenanceFor("столица", "страна", "факт б")?.reviewStatus)
+        assertEquals("SUPERSEDED", learner.provenanceFor("столица", "страна", "факт а")?.reviewStatus)
+        val restored = ANS100ConceptRelationLearner().also { it.restoreSnapshot(learner.exportSnapshot()) }
+        assertEquals("SUPERSEDED", restored.provenanceFor("столица", "страна", "факт а")?.reviewStatus)
+    }
+
 }
