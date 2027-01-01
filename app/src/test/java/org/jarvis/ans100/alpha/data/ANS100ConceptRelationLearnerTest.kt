@@ -427,6 +427,64 @@ class ANS100ConceptRelationLearnerTest {
         )
     }
 
+        @Test
+    fun resolvesPronounToUniqueSubjectFromImmediatelyPreviousSentence() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("процессор", "управляет", "вычислениями"),
+        ))
+
+        val extracted = learner.extractFromText(
+            "Процессор выполняет инструкции. Он управляет вычислениями.",
+        )
+
+        assertEquals(
+            listOf(
+                ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+                ANS100ConceptRelationLearner.RelationExample("процессор", "управляет", "вычислениями"),
+            ),
+            extracted,
+        )
+    }
+
+    @Test
+    fun doesNotResolvePronounWhenPreviousSentenceHasNoUniqueRelationSubject() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ANS100ConceptRelationLearner.RelationExample("контроллер", "запускает", "задачи"),
+        ))
+
+        assertTrue(
+            learner.extractFromText(
+                "Процессор выполняет инструкции, а память хранит данные. Он запускает задачи.",
+            ).isEmpty(),
+        )
+        assertTrue(
+            learner.extractFromText(
+                "Неизвестный объект работает. Он запускает задачи.",
+            ).isEmpty(),
+        )
+    }
+
+    @Test
+    fun pronounResolutionDoesNotCrossAnUnrelatedSentence() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("процессор", "управляет", "вычислениями"),
+        ))
+
+        assertEquals(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции")),
+            learner.extractFromText(
+                "Процессор выполняет инструкции. Погода сегодня хорошая. Он управляет вычислениями.",
+            ),
+        )
+    }
+
     @Test
     fun extractsTwoRelationsFromExplicitlyCoordinatedClauses() {
         val learner = ANS100ConceptRelationLearner()
