@@ -214,10 +214,12 @@ class ANS100ConceptRelationLearner {
         if (forwardSurfaces.isEmpty() && reverseSurfaces.isEmpty()) return emptyList()
         val results = LinkedHashSet<RelationExample>()
         var previousSentenceSubject: String? = null
+        var previousSentenceObject: String? = null
         text.split(SENTENCE_BOUNDARY).take(MAX_SENTENCES).forEach { rawSentence ->
             val sentence = normalize(rawSentence).trim()
             if (sentence.isBlank()) {
                 previousSentenceSubject = null
+                previousSentenceObject = null
                 return@forEach
             }
             val sentenceResults = LinkedHashSet<RelationExample>()
@@ -234,7 +236,7 @@ class ANS100ConceptRelationLearner {
             when (matches.size) {
                 1 -> {
                     val (relation, match, reversed) = matches.single()
-                    extractFromClause(sentence, relation, match, reversed, previousSentenceSubject)?.let(sentenceResults::add)
+                    extractFromClause(sentence, relation, match, reversed, previousSentenceSubject, previousSentenceObject)?.let(sentenceResults::add)
                 }
                 2 -> {
                     val first = matches[0]
@@ -265,7 +267,7 @@ class ANS100ConceptRelationLearner {
                                 previousSentenceSubject = null
                                 return@forEach
                             } },
-                        first.third, previousSentenceSubject,
+                        first.third, previousSentenceSubject, previousSentenceObject,
                     )?.let(sentenceResults::add)
                     extractFromClause(
                         secondClause, second.first,
@@ -274,15 +276,16 @@ class ANS100ConceptRelationLearner {
                                 previousSentenceSubject = null
                                 return@forEach
                             } },
-                        second.third, previousSentenceSubject,
+                        second.third, previousSentenceSubject, previousSentenceObject,
                     )?.let(sentenceResults::add)
                 }
                 else -> Unit
             }
             results.addAll(sentenceResults)
-            // Carry an antecedent only when the immediately preceding sentence
-            // yielded exactly one unambiguous relation subject.
-            previousSentenceSubject = sentenceResults.singleOrNull()?.subject
+            // Carry each role independently only when all extracted facts agree
+            // on one canonical entity. Multiple predicates may share one subject.
+            previousSentenceSubject = sentenceResults.map { it.subject }.distinct().singleOrNull()
+            previousSentenceObject = sentenceResults.map { it.objectValue }.distinct().singleOrNull()
         }
         return results.take(MAX_EXTRACTED_EXAMPLES)
     }
@@ -504,6 +507,7 @@ class ANS100ConceptRelationLearner {
         match: MatchResult,
         reversed: Boolean,
         previousSentenceSubject: String? = null,
+        previousSentenceObject: String? = null,
     ): RelationExample? {
         val left = cleanTerm(sentence.substring(0, match.range.first))
         val right = cleanTerm(sentence.substring(match.range.last + 1))
@@ -515,7 +519,9 @@ class ANS100ConceptRelationLearner {
             if (containsKnownTerm(subjectPart, isSubject = true)) return null
             subjectAliases[subjectPart] ?: subjectPart
         }
-        val objectValue = resolveKnownTerm(objectPart, isSubject = false) ?: run {
+        val objectValue = if (objectPart in ANAPHORIC_OBJECT_PRONOUNS) {
+            previousSentenceObject ?: return null
+        } else resolveKnownTerm(objectPart, isSubject = false) ?: run {
             if (containsKnownTerm(objectPart, isSubject = false)) return null
             objectAliases[objectPart] ?: objectPart
         }
@@ -608,5 +614,6 @@ class ANS100ConceptRelationLearner {
         val TRAILING_PUNCTUATION = Regex("[,.:!?]+$")
         val FILLER_TERMS = setOf("это", "также", "затем", "однако")
         val ANAPHORIC_SUBJECT_PRONOUNS = setOf("он", "она", "оно", "они", "этот", "эта", "это", "эти")
+        val ANAPHORIC_OBJECT_PRONOUNS = setOf("его", "ее", "её", "их", "ему", "ей", "им", "ими", "него", "нее", "неё", "них", "нему", "ней", "ними")
     }
 }
