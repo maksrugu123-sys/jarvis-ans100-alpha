@@ -35,6 +35,13 @@ class ANS100TrainableSequenceDecoder(
         val finalMeanLoss: Double,
     )
 
+    /** A supervised answer paired with the same recent-history text used at inference. */
+    data class DialogueTrainingExample(
+        val context: String,
+        val prompt: String,
+        val answer: String,
+    )
+
     data class Generation(
         val text: String,
         val tokens: List<String>,
@@ -199,6 +206,35 @@ class ANS100TrainableSequenceDecoder(
             epochsCompleted = epochs,
             finalMeanLoss = finalLoss,
         )
+    }
+
+    /**
+     * Trains on multi-turn examples using the exact context-before-prompt order
+     * used by generateWithContext. Context is conditioning input; only answer
+     * tokens contribute to the supervised loss.
+     */
+    fun trainDialoguePairs(
+        examples: List<DialogueTrainingExample>,
+        epochs: Int = DEFAULT_EPOCHS,
+        learningRate: Double = DEFAULT_LEARNING_RATE,
+    ): TrainingReport {
+        require(examples.isNotEmpty() && examples.size <= MAX_TRAINING_EXAMPLES)
+        require(examples.all { example ->
+            example.prompt.isNotBlank() && example.answer.isNotBlank() &&
+                example.context.length <= MAX_EXAMPLE_CHARS &&
+                example.prompt.length <= MAX_EXAMPLE_CHARS &&
+                example.answer.length <= MAX_EXAMPLE_CHARS
+        }) { "each dialogue example needs a bounded context, prompt and answer" }
+        val pairs = examples.map { example ->
+            val combinedPrompt = listOf(example.context.trim(), example.prompt.trim())
+                .filter { it.isNotEmpty() }
+                .joinToString(" ")
+            combinedPrompt to example.answer
+        }
+        require(pairs.all { (prompt, _) -> prompt.length <= MAX_EXAMPLE_CHARS }) {
+            "combined dialogue context and prompt exceed the model input limit"
+        }
+        return trainPairs(pairs, epochs, learningRate)
     }
 
     /**
