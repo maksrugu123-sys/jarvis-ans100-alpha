@@ -42,7 +42,13 @@ class ANS100ConceptActivationAdapter(
             val aliases = (concept.aliases + concept.label).distinct().sorted()
             var best: Activation? = null
             for (alias in aliases) {
-                val required = encoder.encode(alias).map { it.id }.distinct()
+                // Match normalized lemma tokens and their adjacent normalized bigrams.
+                // Raw surface tokens remain available to associative learning and trace.
+                val required = encoder.encode(alias)
+                    .filter { it.kind == ANS100LexicalFeature.Kind.LEMMA ||
+                        it.kind == ANS100LexicalFeature.Kind.LEMMA_BIGRAM }
+                    .map { it.id }
+                    .distinct()
                 if (required.isEmpty() || required.any { it !in observed }) continue
                 val strength = required.minOf { observed.getValue(it).activation }
                 val candidate = Activation(
