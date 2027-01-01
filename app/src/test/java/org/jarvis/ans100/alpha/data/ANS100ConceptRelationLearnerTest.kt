@@ -92,8 +92,8 @@ class ANS100ConceptRelationLearnerTest {
         )
 
         assertEquals(1, report.conflicts.size)
-        assertEquals(listOf("инструкции"), report.conflicts.single().existingObjects)
-        assertEquals(listOf("команды"), report.conflicts.single().proposedObjects)
+        assertEquals(listOf("устройством"), report.conflicts.single().existingObjects)
+        assertEquals(listOf("программой"), report.conflicts.single().proposedObjects)
         assertTrue(report.accepted.isEmpty())
         assertEquals("устройством", learner.find("процессор", "является").single().objectValue)
     }
