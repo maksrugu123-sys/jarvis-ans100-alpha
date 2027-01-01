@@ -530,4 +530,43 @@ class ANS100TrainableLanguageModuleTest {
         }
     }
 
+    @Test
+    fun approvedMemoryAuditFindsExplicitlyExclusiveRelationConflictWithoutLearningIt() {
+        val module = ANS100TrainableLanguageModule(MemoryStorage())
+        module.trainConceptRelations(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "имеет статус", "активен")),
+        )
+
+        val result = module.auditApprovedMemoryAgainstRequest(
+            memoryTexts = listOf("memory-1" to "Процессор имеет статус активен."),
+            requestText = "Процессор имеет статус остановлен.",
+            exclusivePredicates = setOf("имеет статус"),
+        )
+
+        assertTrue(result.hasConflict)
+        assertEquals(1, result.comparedMemoryClaims)
+        assertEquals(1, result.comparedRequestClaims)
+        assertTrue(module.findConceptRelations("процессор", "имеет статус").none {
+            it.objectValue == "остановлен"
+        })
+    }
+
+    @Test
+    fun approvedMemoryAuditDoesNotAssumeEveryRelationIsSingleValued() {
+        val module = ANS100TrainableLanguageModule(MemoryStorage())
+        module.trainConceptRelations(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции")),
+        )
+
+        val result = module.auditApprovedMemoryAgainstRequest(
+            memoryTexts = listOf("memory-1" to "Процессор выполняет инструкции."),
+            requestText = "Процессор выполняет команды.",
+        )
+
+        assertTrue(!result.hasConflict)
+        assertTrue(module.findConceptRelations("процессор", "выполняет").none {
+            it.objectValue == "команды"
+        })
+    }
+
 }
