@@ -353,4 +353,25 @@ class ANS100TrainableLanguageModuleTest {
     }
 
 
+    @Test
+    fun subjectAndObjectAliasesPersistThroughLanguageModuleSnapshot() {
+        val storage = MemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        module.trainPairs(List(4) { "процессор" to "выполняет инструкцию" }, epochs = 2)
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
+        ))
+        module.addConceptSubjectAliases("процессор", listOf("процессором"))
+        module.addConceptObjectAliases("инструкция", listOf("инструкциями"))
+
+        val restored = ANS100TrainableLanguageModule(storage)
+        val extracted = restored.learnConceptRelationsFromText("Процессором выполняет инструкциями.")
+        assertEquals(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция")),
+            extracted.accepted,
+        )
+        assertEquals(2, storage.snapshot!!.split("::ANS-PART::", limit = 2).first().let { 2 })
+    }
+
+
 }
