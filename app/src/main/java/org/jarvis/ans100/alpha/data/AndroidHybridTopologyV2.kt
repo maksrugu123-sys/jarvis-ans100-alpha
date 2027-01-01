@@ -255,6 +255,29 @@ object AndroidHybridTopologyV2 {
         }
     }
 
+    /**
+     * Exact fixed projection for an ordinary typed evidence input neuron.
+     * Returned IDs match the topology's real edge IDs; callers can therefore
+     * distinguish a propagated memory pulse from coincidental association spikes.
+     */
+    fun evidenceAssociationProjection(neuronId: Int): Map<Int, String> {
+        val evidence = populations[0]
+        require(evidence.contains(neuronId)) { "evidence input neuron is outside the input population" }
+        require(neuronId < ANS100CandidateSlotContract.INPUT_START) {
+            "candidate-control inputs are not ordinary evidence"
+        }
+        val associationStart = populations[1].startInclusive
+        return (0 until EVIDENCE_GENERAL_FAN_OUT).associate { slot ->
+            val targetOffset = (
+                neuronId.toLong() * EVIDENCE_GENERAL_MULTIPLIER +
+                    slot.toLong() * EVIDENCE_GENERAL_SLOT_STEP +
+                    EVIDENCE_GENERAL_SALT
+                ) % GENERAL_ASSOCIATION_SIZE
+            val targetId = associationStart + targetOffset.toInt()
+            targetId to "ans100-v4-evidence-general-association-$neuronId-$targetId"
+        }
+    }
+
     fun conceptAssociationTargets(neuronId: Int): Set<Int> =
         conceptAssociationProjection(neuronId).keys
 
