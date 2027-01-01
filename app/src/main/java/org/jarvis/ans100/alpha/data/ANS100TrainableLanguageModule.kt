@@ -399,7 +399,7 @@ class ANS100TrainableLanguageModule(
         return count
     }
 
-    /** Returns uncommitted relation proposals; each includes its source sentence. */
+    /** Returns proposals with distinct evidence and detected competing objects. */
     @Synchronized
     fun discoverConceptRelationCandidates(
         text: String,
