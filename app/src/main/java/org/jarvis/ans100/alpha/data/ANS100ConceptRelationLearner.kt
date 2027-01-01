@@ -61,14 +61,17 @@ class ANS100ConceptRelationLearner {
         text.split(SENTENCE_BOUNDARY).take(MAX_SENTENCES).forEach { rawSentence ->
             val sentence = normalize(rawSentence).trim()
             if (sentence.isBlank()) return@forEach
-            knownRelations.forEach { relation ->
+            val matches = knownRelations.flatMap { relation ->
                 val pattern = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(relation) + "(?![\\p{L}\\p{N}])")
-                val match = pattern.find(sentence) ?: return@forEach
-                val subject = cleanTerm(sentence.substring(0, match.range.first))
-                val objectValue = cleanTerm(sentence.substring(match.range.last + 1))
-                if (isUsableTerm(subject) && isUsableTerm(objectValue)) {
-                    results += RelationExample(subject, relation, objectValue)
-                }
+                pattern.findAll(sentence).map { relation to it }.toList()
+            }
+            // Avoid fabricating a single subject/object pair from coordinated clauses.
+            if (matches.size != 1) return@forEach
+            val (relation, match) = matches.single()
+            val subject = cleanTerm(sentence.substring(0, match.range.first))
+            val objectValue = cleanTerm(sentence.substring(match.range.last + 1))
+            if (isUsableTerm(subject) && isUsableTerm(objectValue)) {
+                results += RelationExample(subject, relation, objectValue)
             }
         }
         return results.take(MAX_EXTRACTED_EXAMPLES)
