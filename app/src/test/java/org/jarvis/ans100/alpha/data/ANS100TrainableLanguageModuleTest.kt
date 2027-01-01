@@ -412,6 +412,7 @@ class ANS100TrainableLanguageModuleTest {
             listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "контролирует", "память")),
             report.accepted,
         )
+        assertEquals(0, report.rejectedSentenceCount)
         assertEquals("DISCOVERED_FROM_TEXT", module.conceptRelationProvenance(
             "процессор", "контролирует", "память",
         )?.source)
@@ -432,6 +433,7 @@ class ANS100TrainableLanguageModuleTest {
             "Процессор контролирует память.",
         )
         assertTrue(report.accepted.isEmpty())
+        assertEquals(1, report.rejectedSentenceCount)
         assertTrue(module.findConceptRelations("процессор", "контролирует").isEmpty())
     }
 
