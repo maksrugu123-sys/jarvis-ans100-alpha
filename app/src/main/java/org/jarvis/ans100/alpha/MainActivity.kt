@@ -3790,7 +3790,9 @@ private fun JarvisTerminalScreen(
                                     color = if (audit.isolatedNeuronCount == 0) Color(0xFF6BE3B0) else Color(0xFFFFC46B),
                                     style = MaterialTheme.typography.labelSmall)
                             }
-                            Text("Входящих синапсов: ${audit.incomingConnectionCount} · исходящих: ${audit.outgoingConnectionCount} · реально сработало: ${activity?.uniqueSpikingNeurons ?: 0}",
+                            Text("Входящие нейроны: ${audit.neuronsWithIncoming}/${audit.neuronCount} · исходящие: ${audit.neuronsWithOutgoing}/${audit.neuronCount}",
+                                color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
+                            Text("Синапсы: вход ${audit.incomingConnectionCount} · выход ${audit.outgoingConnectionCount} · сработало нейронов: ${activity?.uniqueSpikingNeurons ?: 0}",
                                 color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
                         }
                     }
