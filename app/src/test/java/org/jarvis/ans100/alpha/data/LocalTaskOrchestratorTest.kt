@@ -112,4 +112,80 @@ class LocalTaskOrchestratorTest {
         assertTrue(result.verificationNote.contains("пересмотр"))
     }
 
+    @Test
+    fun failureClassifierSelectsCauseSpecificBoundedRecovery() {
+        fun result(
+            status: LocalTaskStepExecutionStatus,
+            note: String,
+            conflict: Boolean = false,
+            executor: LocalTaskExecutorKind = LocalTaskExecutorKind.LOCAL_SUMMARIZER,
+            retries: Int = 0,
+        ) = LocalTaskStepExecutionResult(
+            subtaskId = "step",
+            operation = LocalTaskOperation.SUMMARIZE,
+            status = status,
+            output = "",
+            dependencyResultIds = emptyList(),
+            evidenceMemoryIds = emptyList(),
+            verificationNote = note,
+            selectedExecutor = executor,
+            selectedExecutors = listOf(executor),
+            retryCount = retries,
+            conflictDetected = conflict,
+        )
+
+        val insufficient = result(LocalTaskStepExecutionStatus.NO_RESULT, "Нет данных")
+        assertEquals(LocalTaskFailureCause.INSUFFICIENT_EVIDENCE, insufficient.failureCause)
+        assertEquals(LocalTaskRecoveryAction.EXPAND_RETRIEVAL_ONCE, insufficient.recoveryAction)
+        val exhausted = result(LocalTaskStepExecutionStatus.NO_RESULT, "Нет данных", retries = 1)
+        assertEquals(LocalTaskRecoveryAction.STOP_UNVERIFIED, exhausted.recoveryAction)
+
+        val conflict = result(
+            LocalTaskStepExecutionStatus.VERIFICATION_FAILED,
+            "Противоположные утверждения",
+            conflict = true,
+        )
+        assertEquals(LocalTaskFailureCause.EVIDENCE_CONFLICT, conflict.failureCause)
+        assertEquals(LocalTaskRecoveryAction.REQUIRE_INDEPENDENT_EVIDENCE, conflict.recoveryAction)
+
+        val unsupported = result(
+            LocalTaskStepExecutionStatus.UNSUPPORTED,
+            "Операция не поддерживается",
+            executor = LocalTaskExecutorKind.UNSUPPORTED,
+        )
+        assertEquals(LocalTaskFailureCause.NO_CAPABILITY, unsupported.failureCause)
+        assertEquals(LocalTaskRecoveryAction.STOP_MISSING_CAPABILITY, unsupported.recoveryAction)
+
+        val executorFailure = result(
+            LocalTaskStepExecutionStatus.VERIFICATION_FAILED,
+            "Локальный исполнитель завершился ошибкой типа IllegalStateException",
+        )
+        assertEquals(LocalTaskFailureCause.EXECUTOR_FAILURE, executorFailure.failureCause)
+        assertEquals(LocalTaskRecoveryAction.TRY_REGISTERED_FALLBACK, executorFailure.recoveryAction)
+
+        val dependencyFailure = result(
+            LocalTaskStepExecutionStatus.VERIFICATION_FAILED,
+            "Шаг заблокирован: зависимость analysis не прошла локальную проверку.",
+            executor = LocalTaskExecutorKind.UNSUPPORTED,
+        )
+        assertEquals(LocalTaskFailureCause.DEPENDENCY_BLOCKED, dependencyFailure.failureCause)
+        assertEquals(LocalTaskRecoveryAction.REPLAN_UNRELATED_STEPS, dependencyFailure.recoveryAction)
+    }
+
+    @Test
+    fun verifiedResultHasNoFailureAndContinuesNormally() {
+        val result = LocalTaskStepExecutionResult(
+            subtaskId = "step",
+            operation = LocalTaskOperation.SUMMARIZE,
+            status = LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+            output = "Готово",
+            dependencyResultIds = emptyList(),
+            evidenceMemoryIds = emptyList(),
+            verificationNote = "Проверено",
+            selectedExecutor = LocalTaskExecutorKind.LOCAL_SUMMARIZER,
+        )
+        assertEquals(LocalTaskFailureCause.NONE, result.failureCause)
+        assertEquals(LocalTaskRecoveryAction.CONTINUE, result.recoveryAction)
+    }
+
 }
