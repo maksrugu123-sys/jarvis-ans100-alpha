@@ -1882,6 +1882,36 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         mutableState.value = current.copy(conversation = current.conversation.copy(terminalEvents = emptyList()))
     }
 
+    private fun publishTerminalPopulationActivity(
+        activity: org.jarvis.ans100.alpha.data.AndroidNeuronPopulationActivity,
+    ) {
+        mainHandler.post {
+            val current = mutableState.value
+            val updatedPopulations = current.conversation.hybridPopulationActivity
+                .filterNot { it.populationId == activity.populationId } + activity
+            val event = JarvisTerminalEvent(
+                timestamp = System.currentTimeMillis(),
+                stage = "ПОПУЛЯЦИЯ ${activity.populationId}",
+                detail = "Получено: ${activity.receivedEventCount}; обработано нейронов: ${activity.uniqueNeuronsProcessed}; активировалось: ${activity.uniqueSpikingNeurons}; импульсов: ${activity.spikeCount}; исходящих событий: ${activity.outgoingEventCount}.",
+            )
+            mutableState.value = current.copy(
+                conversation = current.conversation.copy(
+                    hybridPopulationActivity = updatedPopulations,
+                    terminalEvents = (current.conversation.terminalEvents + event).takeLast(300),
+                ),
+            )
+        }
+    }
+
+    private fun resetTerminalPopulationActivity() {
+        mainHandler.post {
+            val current = mutableState.value
+            mutableState.value = current.copy(
+                conversation = current.conversation.copy(hybridPopulationActivity = emptyList()),
+            )
+        }
+    }
+
     fun sendConversationMessage(value: String) {
         val clean = value.trim()
         if (clean.isEmpty()) return
@@ -2046,11 +2076,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                             "Нейронов: ${stats.neuronCount}; связей: ${stats.connectionCount}; ожидающих событий: ${stats.pendingEvents}.",
                         )
                     }
+                    resetTerminalPopulationActivity()
                     analysis.hybridPopulationActivity.forEach { activity ->
-                        appendTerminalEvent(
-                            "ПОПУЛЯЦИЯ ${activity.populationId}",
-                            "Получено: ${activity.receivedEventCount}; обработано нейронов: ${activity.uniqueNeuronsProcessed}; активировалось: ${activity.uniqueSpikingNeurons}; импульсов: ${activity.spikeCount}; исходящих событий: ${activity.outgoingEventCount}.",
-                        )
+                        publishTerminalPopulationActivity(activity)
                     }
                     appendTerminalEvent("НЕЙРОННЫЙ СЛЕД", analysis.hybridTelemetrySummary
                         ?.split("; ")
