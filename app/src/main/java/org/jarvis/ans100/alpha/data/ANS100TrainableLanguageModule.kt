@@ -189,13 +189,6 @@ class ANS100TrainableLanguageModule(
     ): HeldOutTrainingReport {
         check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
         require(examples.size >= MIN_VALIDATION_EXAMPLES)
-        val normalized = examples.map { example ->
-            require(example.prompt.isNotBlank() && example.answer.isNotBlank())
-            val context = example.context.trim()
-            val prompt = example.prompt.trim()
-            val combinedPrompt = listOf(context, prompt).filter { it.isNotEmpty() }.joinToString(" ")
-            combinedPrompt to example.answer.trim()
-        }
         // Prompt groups use the current user turn, not its preceding context, so
         // repeated questions with different history cannot leak across partitions.
         val groups = examples.groupBy { normalizePromptForSplit(it.prompt) }.entries
