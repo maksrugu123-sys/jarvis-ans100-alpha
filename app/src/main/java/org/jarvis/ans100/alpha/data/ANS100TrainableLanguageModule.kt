@@ -175,6 +175,78 @@ class ANS100TrainableLanguageModule(
         )
     }
 
+    /**
+     * Splits complete prompt groups before training, then learns the retained
+     * multi-turn examples with the same context/prompt order used at inference.
+     */
+    @Synchronized
+    fun trainDialoguePairsWithHeldOutValidation(
+        examples: List<ANS100TrainableSequenceDecoder.DialogueTrainingExample>,
+        validationFraction: Double = DEFAULT_VALIDATION_FRACTION,
+        splitSeed: Int = DEFAULT_VALIDATION_SEED,
+        epochs: Int = ANS100TrainableSequenceDecoder.DEFAULT_EPOCHS,
+        learningRate: Double = ANS100TrainableSequenceDecoder.DEFAULT_LEARNING_RATE,
+    ): HeldOutTrainingReport {
+        check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
+        require(examples.size >= MIN_VALIDATION_EXAMPLES)
+        val normalized = examples.map { example ->
+            require(example.prompt.isNotBlank() && example.answer.isNotBlank())
+            val context = example.context.trim()
+            val prompt = example.prompt.trim()
+            val combinedPrompt = listOf(context, prompt).filter { it.isNotEmpty() }.joinToString(" ")
+            combinedPrompt to example.answer.trim()
+        }
+        // Prompt groups use the current user turn, not its preceding context, so
+        // repeated questions with different history cannot leak across partitions.
+        val groups = examples.groupBy { normalizePromptForSplit(it.prompt) }.entries
+        require(groups.size >= MIN_VALIDATION_PROMPT_GROUPS) {
+            "held-out dialogue validation requires at least three distinct current prompts"
+        }
+        require(validationFraction in MIN_VALIDATION_FRACTION..MAX_VALIDATION_FRACTION)
+        val heldOutGroupCount = (groups.size * validationFraction).toInt()
+            .coerceIn(1, groups.size - 1)
+        val heldOutKeys = groups.map { it.key }.shuffled(kotlin.random.Random(splitSeed))
+            .take(heldOutGroupCount).toSet()
+        val trainingExamples = examples.filterNot { normalizePromptForSplit(it.prompt) in heldOutKeys }
+        val heldOutExamples = examples.filter { normalizePromptForSplit(it.prompt) in heldOutKeys }
+        check(trainingExamples.isNotEmpty() && heldOutExamples.isNotEmpty())
+
+        val candidate = newDecoder()
+        val trainingReport = candidate.trainDialoguePairs(trainingExamples, epochs, learningRate)
+        var exactMatches = 0
+        var overlapTotal = 0.0
+        heldOutExamples.forEach { example ->
+            val generated = candidate.generateWithContext(example.prompt, example.context).text
+            val actualTokens = validationTokens(generated)
+            val expectedTokens = validationTokens(example.answer)
+            if (normalizeValidationText(generated) == normalizeValidationText(example.answer)) {
+                exactMatches += 1
+            }
+            val actualCounts = actualTokens.groupingBy { it }.eachCount()
+            val common = expectedTokens.groupingBy { it }.eachCount().entries.sumOf { (token, count) ->
+                minOf(count, actualCounts[token] ?: 0)
+            }
+            val denominator = actualTokens.size + expectedTokens.size
+            overlapTotal += if (denominator == 0) 0.0 else 2.0 * common / denominator
+        }
+        persistCandidate(candidate)
+        decoder = candidate
+        storageLoaded = true
+        storageError = null
+        requiresOpenVocabularyUpgrade = false
+        return HeldOutTrainingReport(
+            training = trainingReport,
+            trainingExampleCount = trainingExamples.size,
+            heldOutExampleCount = heldOutExamples.size,
+            exactMatchCount = exactMatches,
+            meanTokenOverlap = overlapTotal / heldOutExamples.size,
+        )
+    }
+
+    private fun normalizePromptForSplit(value: String): String =
+        value.lowercase(java.util.Locale.ROOT).replace('ё', 'е')
+            .replace(Regex("\\s+"), " ").trim()
+
     private fun normalizeValidationText(value: String): String =
         value.lowercase(java.util.Locale.ROOT).replace('ё', 'е')
             .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
