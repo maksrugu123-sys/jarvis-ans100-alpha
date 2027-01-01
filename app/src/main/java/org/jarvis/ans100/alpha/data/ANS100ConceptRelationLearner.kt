@@ -69,6 +69,34 @@ class ANS100ConceptRelationLearner {
      * Example: after learning relation "выполняет", "Процессор выполняет инструкции."
      * can yield (процессор, выполняет, инструкции). Unknown verbs are not guessed.
      */
+    /**
+     * Registers observed inflected/spelling variants for an existing canonical relation.
+     * Variants are exact token sequences; no stemming or automatic morphology is guessed.
+     */
+    fun addRelationAliases(canonicalRelation: String, surfaceForms: List<String>): Int {
+        val canonical = normalize(canonicalRelation)
+        require(canonical.isNotBlank() && canonical.length <= MAX_TERM_CHARS)
+        require(frequencies.keys.any { it.second == canonical }) {
+            "canonical relation must exist in explicit training triples"
+        }
+        require(surfaceForms.isNotEmpty() && surfaceForms.size <= MAX_ALIASES_PER_CALL)
+        val candidate = LinkedHashMap(relationAliases)
+        surfaceForms.forEach { raw ->
+            val surface = normalize(raw)
+            require(surface.isNotBlank() && surface.length <= MAX_TERM_CHARS)
+            require(surface.split(Regex("\\s+")).size <= MAX_RELATION_WORDS)
+            val previous = candidate[surface]
+            require(previous == null || previous == canonical) {
+                "surface form is already assigned to another relation"
+            }
+            candidate[surface] = canonical
+        }
+        require(candidate.size <= MAX_RELATION_ALIASES)
+        relationAliases.clear()
+        relationAliases.putAll(candidate)
+        return relationAliases.size
+    }
+
     fun extractFromText(text: String): List<RelationExample> {
         require(text.isNotBlank() && text.length <= MAX_TEXT_CHARS)
         val knownRelations = (frequencies.keys.map { it.second } + relationAliases.keys)
