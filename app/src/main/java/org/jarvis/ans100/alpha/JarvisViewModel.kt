@@ -1152,10 +1152,15 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         val current = mutableState.value.sequenceTraining
         if (current.busy) return
         mutableState.value = mutableState.value.copy(sequenceTraining = current.copy(
-            busy = true, message = "Обучение ответов на вопросы выполняется локально…",
+            busy = true, message = "Обучение и независимая проверка выполняются локально…",
         ))
         sequenceTrainingExecutor.execute {
-            val result = runCatching { trainAnsSequencePairs(examples, epochs) }
+            val result = runCatching {
+                sequenceLanguageModule.trainPairsWithHeldOutValidation(
+                    examples = examples,
+                    epochs = epochs,
+                )
+            }
             mainHandler.post {
                 val previous = mutableState.value.sequenceTraining
                 val status = sequenceLanguageModule.status()
@@ -1168,8 +1173,12 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     busy = false,
                     status = statusLabel,
                     message = result.fold(
-                        { "Готово: ${it.exampleCount} пар вопрос-ответ, ${it.trainingTokenCount} целевых токенов ответа, ${it.epochsCompleted} эпох; средняя loss = ${"%.4f".format(java.util.Locale.ROOT, it.finalMeanLoss)}. Вопросы использовались как контекст, обучение ошибки считалось только на ответах." },
-                        { "Ошибка обучения: ${it.message ?: "неизвестная ошибка"}" },
+                        {
+                            "Обучение завершено: ${it.trainingExampleCount} пар использовано для обучения, ${it.heldOutExampleCount} отложено для проверки; эпох: ${it.training.epochsCompleted}, loss: ${"%.4f".format(java.util.Locale.ROOT, it.training.finalMeanLoss)}. " +
+                                "Проверка: точное совпадение ${it.exactMatchCount}/${it.heldOutExampleCount} (${"%.1f".format(java.util.Locale.ROOT, it.exactMatchRate * 100.0)}%), средний token-overlap F1: ${"%.3f".format(java.util.Locale.ROOT, it.meanTokenOverlap)}. " +
+                                "Отложенные ответы не участвовали в обучении. Эти метрики не доказывают понимание смысла."
+                        },
+                        { "Ошибка обучения/проверки: ${it.message ?: "неизвестная ошибка"}" },
                     ),
                 ))
             }
