@@ -443,12 +443,6 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                             onOpenNeural = { selectedTab = 3; settingsCategory = "neural" },
                         )
                         0 -> {
-                            ChatTitleBar(
-                                backendLabel = ui.conversation.backendLabel,
-                                isBusy = ui.conversation.isBusy,
-                                glowEnabled = glowEnabled,
-                                onOpenSettings = { selectedTab = 3; settingsCategory = "model" },
-                            )
                             ConversationPanel(
                                 state = ui.conversation,
                                 onClear = viewModel::clearConversation,
@@ -3568,6 +3562,7 @@ private fun ConversationComposer(
                 onValueChange = onInputChange,
                 modifier = Modifier.weight(1f),
                 placeholder = { Text("Сообщение JARVIS…") },
+                minLines = 1,
                 maxLines = 4,
                 enabled = !isBusy,
             )
