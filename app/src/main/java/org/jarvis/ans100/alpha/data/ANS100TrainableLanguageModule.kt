@@ -952,6 +952,48 @@ class ANS100TrainableLanguageModule(
     ): List<ANS100ConceptRelationLearner.LearnedRelation> =
         conceptRelations.find(subject, relation, limit)
 
+    /**
+     * Compares claims extracted from approved memory text with claims explicitly
+     * stated in the current request. Extraction uses only supervised relation
+     * phrases already present in the relation store; this method never learns
+     * from the request or mutates stored knowledge.
+     */
+    @Synchronized
+    fun auditApprovedMemoryAgainstRequest(
+        memoryTexts: List<Pair<String, String>>,
+        requestText: String,
+        exclusivePredicates: Set<String> = emptySet(),
+    ): ANS100MemorySemanticComparator.Result {
+        require(memoryTexts.size <= MAX_MEMORY_AUDIT_RECORDS)
+        require(memoryTexts.all { (id, text) ->
+            id.isNotBlank() && id.length <= TypedEvidenceRecord.MAX_ID_CHARS &&
+                text.length <= MAX_MEMORY_AUDIT_TEXT_CHARS
+        })
+        require(requestText.length <= MAX_MEMORY_AUDIT_TEXT_CHARS)
+
+        val memoryClaims = memoryTexts.flatMap { (memoryId, text) ->
+            conceptRelations.extractFromText(text).map { relation ->
+                ANS100MemorySemanticComparator.Claim(
+                    subject = relation.subject,
+                    predicate = relation.relation,
+                    objectValue = relation.objectValue,
+                    source = ANS100MemorySemanticComparator.Source.APPROVED_MEMORY,
+                    evidenceRef = "memory:$memoryId",
+                )
+            }
+        }.take(ANS100MemorySemanticComparator.MAX_CLAIMS_PER_SIDE)
+        val requestClaims = conceptRelations.extractFromText(requestText).map { relation ->
+            ANS100MemorySemanticComparator.Claim(
+                subject = relation.subject,
+                predicate = relation.relation,
+                objectValue = relation.objectValue,
+                source = ANS100MemorySemanticComparator.Source.CURRENT_USER_REQUEST,
+                evidenceRef = "current_request",
+            )
+        }.take(ANS100MemorySemanticComparator.MAX_CLAIMS_PER_SIDE)
+        return ANS100MemorySemanticComparator().compare(memoryClaims, requestClaims, exclusivePredicates)
+    }
+
     /** Statistical co-occurrence suggestions; these are hints, not verified facts. */
     @Synchronized
     fun relatedConcepts(concept: String, limit: Int = 6): List<ANS100ConceptAssociationLearner.Association> =
