@@ -507,6 +507,7 @@ class ANS100ConceptRelationLearner {
     fun recordRejectedDiscovery(candidate: DiscoveredRelationCandidate, reason: String): Boolean {
         require(reason.isNotBlank() && reason.length <= MAX_PROVENANCE_TEXT_CHARS - 10)
         require(candidate.evidenceSentences.size <= MAX_DISCOVERY_EVIDENCE_SENTENCES)
+        require(candidate.evidenceSentences.all { it.length <= MAX_PROVENANCE_TEXT_CHARS })
         val entry = RelationProvenance(normalize(candidate.subject), normalize(candidate.relation), normalize(candidate.objectValue),
             "DISCOVERED_FROM_TEXT", "REJECTED: $reason", candidate.evidenceSentences.map(::normalize).distinct(),
             candidate.conflictingObjects.map(::normalize).distinct().take(MAX_PROVENANCE_ITEMS))
