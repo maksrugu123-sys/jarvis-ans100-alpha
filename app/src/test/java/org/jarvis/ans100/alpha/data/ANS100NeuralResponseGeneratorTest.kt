@@ -819,14 +819,16 @@ class ANS100NeuralResponseGeneratorTest {
         )
 
         val decisionContext = generator.buildHybridDecisionContext(decision)
-        assertTrue(decisionContext.contains("Объяснить механизм"))
+        val generationContext = generator.buildGenerationContext(emptyList(), decisionContext)
+        assertTrue(generationContext.contains("[ANS-100 selected response route]"))
+        assertTrue(generationContext.contains("Объяснить механизм"))
         assertTrue(decisionContext.contains("evidence_user_message"))
         assertTrue(decisionContext.contains("Отделять обученные связи"))
         assertEquals(ANS100CandidateSlotContract.Slot.ANSWER.candidateId,
             generator.lastTrace.selectedDecisionCandidateId)
         assertEquals(listOf("evidence_user_message", "evidence_goal"),
             generator.lastTrace.selectedDecisionEvidenceIds)
-        assertTrue(generator.lastTrace.decisionContextInjected)
+        assertTrue(generator.lastTrace.decisionContextPrepared)
     }
 
     @Test
