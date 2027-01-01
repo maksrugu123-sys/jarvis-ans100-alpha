@@ -118,6 +118,9 @@ class ANS100ConceptRelationLearner {
         }
         additions.forEach { (key, count) ->
             frequencies[key] = ((frequencies[key] ?: 0) + count).coerceAtMost(MAX_EXAMPLES)
+            val previous = provenance[key]
+            provenance[key] = previous?.copy(source = "TRAINING_DATA_MERGE")
+                ?: RelationProvenance(key.first, key.second, key.third, "TRAINING_DATA_MERGE", "ACCEPTED", emptyList(), emptyList())
         }
         return frequencies.size
     }
@@ -502,11 +505,11 @@ class ANS100ConceptRelationLearner {
     }
 
     fun recordRejectedDiscovery(candidate: DiscoveredRelationCandidate, reason: String): Boolean {
-        require(reason.isNotBlank() && reason.length <= MAX_PROVENANCE_TEXT_CHARS)
+        require(reason.isNotBlank() && reason.length <= MAX_PROVENANCE_TEXT_CHARS - 10)
         require(candidate.evidenceSentences.size <= MAX_DISCOVERY_EVIDENCE_SENTENCES)
         val entry = RelationProvenance(normalize(candidate.subject), normalize(candidate.relation), normalize(candidate.objectValue),
             "DISCOVERED_FROM_TEXT", "REJECTED: $reason", candidate.evidenceSentences.map(::normalize).distinct(),
-            candidate.conflictingObjects.map(::normalize).distinct())
+            candidate.conflictingObjects.map(::normalize).distinct().take(MAX_PROVENANCE_ITEMS))
         if (rejectedDiscoveryHistory.contains(entry)) return false
         require(rejectedDiscoveryHistory.size < MAX_REJECTED_HISTORY)
         rejectedDiscoveryHistory.add(entry)
