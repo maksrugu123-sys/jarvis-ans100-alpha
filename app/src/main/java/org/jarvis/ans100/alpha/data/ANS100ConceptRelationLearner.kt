@@ -225,7 +225,7 @@ class ANS100ConceptRelationLearner {
                     val pattern = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(surface) + "(?![\\p{L}\\p{N}])")
                     pattern.findAll(sentence).forEach { add(Triple(reverseRelationPatterns.getValue(surface), it, true)) }
                 }
-            }
+            }.sortedBy { it.second.range.first }
             when (matches.size) {
                 1 -> {
                     val (relation, match, reversed) = matches.single()
