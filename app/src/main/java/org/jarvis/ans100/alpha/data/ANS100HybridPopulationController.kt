@@ -179,7 +179,7 @@ class ANS100HybridPopulationController {
         // Select an approved memory only when its own fixed input projection
         // propagated through activated edges to neurons that actually spiked.
         // This is a bounded association signal, not a claim of semantic relevance.
-        val memoryPropagationScores = evidence.records.asSequence()
+        val memorySignals = evidence.records.asSequence()
             .filter {
                 it.feature == EvidenceFeature.APPROVED_MEMORY_REFERENCE &&
                     it.source == EvidenceSourceKind.APPROVED_MEMORY &&
@@ -198,12 +198,12 @@ class ANS100HybridPopulationController {
                         connectionId in activatedConnectionIds &&
                             targetId in emittedSpikeNeuronIds
                     }
-                record to propagatedTargets.size
+                    .keys
+                    .toSet()
+                ANS100MemoryEvidenceSelector.Signal(record, propagatedTargets)
             }
-            .filter { it.second > 0 }
-            .sortedWith(compareByDescending<Pair<TypedEvidenceRecord, Int>> { it.second }
-                .thenBy { it.first.recordId })
             .toList()
+        val memorySelection = ANS100MemoryEvidenceSelector().select(memorySignals)
 
         val candidates = listOf(
             ANS100Candidate(
@@ -289,14 +289,9 @@ class ANS100HybridPopulationController {
                 ANS100DecisionStatus.NEEDS_CLARIFICATION
             else -> ANS100DecisionStatus.ABSTAINED
         }
-        val topMemoryScore = memoryPropagationScores.firstOrNull()?.second ?: 0
-        val topMemoryWinners = memoryPropagationScores.filter { it.second == topMemoryScore }
-        val selectedMemoryRecords = if (
-            status == ANS100DecisionStatus.SELECTED &&
-            topMemoryScore > 0 &&
-            topMemoryWinners.size == 1
-        ) topMemoryWinners.take(ANS100Decision.MAX_SELECTED_MEMORIES).map { it.first }
-        else emptyList()
+        val selectedMemoryRecords = if (status == ANS100DecisionStatus.SELECTED) {
+            memorySelection.selected
+        } else emptyList()
         val selectedMemoryIds = selectedMemoryRecords.mapNotNull {
             (it.value as? EvidenceValue.Reference)?.value
         }
