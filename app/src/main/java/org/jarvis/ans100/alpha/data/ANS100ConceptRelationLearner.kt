@@ -14,6 +14,9 @@ import java.util.Locale
  */
 class ANS100ConceptRelationLearner {
     data class RelationExample(val subject: String, val relation: String, val objectValue: String)
+    data class PolarityRelationExample(
+        val subject: String, val relation: String, val objectValue: String, val denied: Boolean,
+    )
     data class RelationProvenance(
         val subject: String, val relation: String, val objectValue: String,
         val source: String, val decision: String,
@@ -522,6 +525,35 @@ class ANS100ConceptRelationLearner {
         provenance[normalizedKey(RelationExample(subject, relation, objectValue))]
 
     fun rejectedDiscoveryRecords(): List<RelationProvenance> = rejectedDiscoveryHistory.toList()
+
+    /**
+     * Extracts the same supervised relation patterns while preserving a narrow,
+     * explicit negation signal immediately before the matched relation phrase.
+     * This is lexical polarity detection, not general negation or scope parsing.
+     */
+    fun extractWithPolarityFromText(text: String): List<PolarityRelationExample> {
+        val relations = extractFromText(text)
+        if (relations.isEmpty()) return emptyList()
+        val sentences = text.split(SENTENCE_BOUNDARY).take(MAX_SENTENCES).map(::normalize)
+        return relations.mapNotNull { relation ->
+            val candidates = sentences.filter { sentence ->
+                sentence.contains(relation.subject) && sentence.contains(relation.objectValue)
+            }
+            val sentence = candidates.singleOrNull() ?: return@mapNotNull null
+            val surfaces = (listOf(relation.relation) + relationAliases.filterValues {
+                it == relation.relation
+            }.keys + reverseRelationPatterns.filterValues { it == relation.relation }.keys)
+                .distinct().sortedByDescending { it.length }
+            val match = surfaces.mapNotNull { surface ->
+                Regex("(?<![\\\\p{L}\\\\p{N}])" + Regex.escape(surface) + "(?![\\\\p{L}\\\\p{N}])")
+                    .find(sentence)
+            }.minByOrNull { it.range.first } ?: return@mapNotNull null
+            val prefix = sentence.substring(0, match.range.first)
+            val denied = Regex("(?:^|\\\\s)(?:не|not|never)\\\\s+$", RegexOption.IGNORE_CASE)
+                .containsMatchIn(prefix)
+            PolarityRelationExample(relation.subject, relation.relation, relation.objectValue, denied)
+        }.distinct()
+    }
 
     fun extractFromText(text: String): List<RelationExample> {
         require(text.isNotBlank() && text.length <= MAX_TEXT_CHARS)
