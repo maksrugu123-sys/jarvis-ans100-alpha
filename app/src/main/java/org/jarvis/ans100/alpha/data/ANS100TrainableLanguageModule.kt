@@ -560,14 +560,14 @@ class ANS100TrainableLanguageModule(
                 .thenBy { it.subject }.thenBy { it.relation })
             .take(limit)
         if (matches.isEmpty()) return null
-        val facts = matches.joinToString(separator = "\\n") { relation ->
+        val facts = matches.joinToString(separator = "\n") { relation ->
             val source = conceptRelations.provenanceFor(
                 relation.subject, relation.relation, relation.objectValue,
             )?.source ?: "UNKNOWN_SOURCE"
             "• ${relation.subject} — ${relation.relation} — ${relation.objectValue} " +
                 "(источник: $source; примеров: ${relation.support})"
         }
-        return "В моей сохранённой памяти найдены подходящие записи:\\n$facts\\n" +
+        return "В моей сохранённой памяти найдены подходящие записи:\n$facts\n" +
             "Это сведения из обучающих данных или текстовых наблюдений, а не независимо проверенные факты."
     }
 
