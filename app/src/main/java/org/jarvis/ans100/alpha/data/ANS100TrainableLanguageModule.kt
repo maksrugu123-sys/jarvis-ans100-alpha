@@ -286,6 +286,37 @@ class ANS100TrainableLanguageModule(
         return count
     }
 
+    /** Adds explicit triples without discarding previously learned relations. */
+    @Synchronized
+    fun addConceptRelations(
+        examples: List<ANS100ConceptRelationLearner.RelationExample>,
+    ): Int {
+        check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
+        require(examples.isNotEmpty())
+        val candidate = ANS100ConceptRelationLearner().also {
+            it.restoreSnapshot(conceptRelations.exportSnapshot())
+        }
+        val merged = buildList {
+            // Preserve prior support counts by repeating each stored triple only up to a safe cap.
+            conceptRelations.exportSnapshot().let { snapshot ->
+                val restored = ANS100ConceptRelationLearner().also { learner -> learner.restoreSnapshot(snapshot) }
+                restored.allRelations().forEach { relation ->
+                    repeat(relation.support.coerceAtMost(64)) {
+                        add(ANS100ConceptRelationLearner.RelationExample(
+                            relation.subject, relation.relation, relation.objectValue,
+                        ))
+                    }
+                }
+            }
+            addAll(examples)
+        }
+        candidate.train(merged)
+        persistCandidate(decoder, conceptAssociations, candidate)
+        conceptRelations = candidate
+        storageLoaded = true
+        return candidate.relationCount
+    }
+
     /**
      * Extracts relation candidates from ordinary sentences using only relation
      * phrases already learned from explicit triples. Conflicts are reported and
