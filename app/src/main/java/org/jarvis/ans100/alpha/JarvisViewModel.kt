@@ -1882,21 +1882,22 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         mutableState.value = current.copy(conversation = current.conversation.copy(terminalEvents = emptyList()))
     }
 
-    private fun publishTerminalPopulationActivity(
-        activity: org.jarvis.ans100.alpha.data.AndroidNeuronPopulationActivity,
+    private fun publishTerminalPopulationSnapshot(
+        populations: List<org.jarvis.ans100.alpha.data.AndroidNeuronPopulationActivity>,
     ) {
         mainHandler.post {
             val current = mutableState.value
-            val updatedPopulations = current.conversation.hybridPopulationActivity
-                .filterNot { it.populationId == activity.populationId } + activity
+            val summary = populations.joinToString(" · ") {
+                "${it.populationId}: ${it.spikeCount} имп."
+            }
             val event = JarvisTerminalEvent(
                 timestamp = System.currentTimeMillis(),
-                stage = "ПОПУЛЯЦИЯ ${activity.populationId}",
-                detail = "Получено: ${activity.receivedEventCount}; обработано нейронов: ${activity.uniqueNeuronsProcessed}; активировалось: ${activity.uniqueSpikingNeurons}; импульсов: ${activity.spikeCount}; исходящих событий: ${activity.outgoingEventCount}.",
+                stage = "ПОТОК ИМПУЛЬСОВ",
+                detail = summary.ifBlank { "Нейронный проход пока не зарегистрировал активность." },
             )
             mutableState.value = current.copy(
                 conversation = current.conversation.copy(
-                    hybridPopulationActivity = updatedPopulations,
+                    hybridPopulationActivity = populations,
                     terminalEvents = (current.conversation.terminalEvents + event).takeLast(300),
                 ),
             )
@@ -2076,10 +2077,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                             "Нейронов: ${stats.neuronCount}; связей: ${stats.connectionCount}; ожидающих событий: ${stats.pendingEvents}.",
                         )
                     }
-                    resetTerminalPopulationActivity()
-                    analysis.hybridPopulationActivity.forEach { activity ->
-                        publishTerminalPopulationActivity(activity)
-                    }
+                    publishTerminalPopulationSnapshot(analysis.hybridPopulationActivity)
                     appendTerminalEvent("НЕЙРОННЫЙ СЛЕД", analysis.hybridTelemetrySummary
                         ?.split("; ")
                         ?.filter { it.startsWith("neural_association_") || it.startsWith("neural_hypotheses") || it.startsWith("canonical_readout_status=") }
@@ -2608,6 +2606,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             hybridNetworkExecutor.submit<DialogueNeuralAnalysis?> {
                 val neuralPassStartedAtNs = System.nanoTime()
                 try {
+                    hybridNeuronNetwork.setHybridTelemetryListener { telemetry ->
+                        publishTerminalPopulationSnapshot(telemetry.populations)
+                    }
                     var prior = hybridNeuronNetwork.stats()
                     // Drain a legacy V4 queue before the V4->V5 migration. Queued
                     // legacy events may still target the range now reserved for
