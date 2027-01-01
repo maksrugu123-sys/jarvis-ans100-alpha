@@ -547,7 +547,7 @@ class ANS100TrainableLanguageModule(
     @Synchronized
     fun relationPathAnswer(prompt: String, maxDepth: Int = 3): String? {
         require(maxDepth in 2..4)
-        val asksForConnection = Regex("\\b(связан|связаны|связь|связать|через|путь)\\w*", RegexOption.IGNORE_CASE)
+        val asksForConnection = Regex("(связан|связь|связать|через|путь)", RegexOption.IGNORE_CASE)
             .containsMatchIn(prompt)
         if (!asksForConnection) return null
 
