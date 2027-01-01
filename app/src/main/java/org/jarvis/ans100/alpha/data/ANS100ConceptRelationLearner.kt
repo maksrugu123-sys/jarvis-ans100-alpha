@@ -172,6 +172,10 @@ class ANS100ConceptRelationLearner {
             val surface = normalize(raw)
             require(surface.isNotBlank() && surface.length <= MAX_TERM_CHARS)
             require(surface.split(Regex("\\s+")).size <= MAX_TERM_WORDS)
+            require(frequencies.keys.none { key ->
+                val existingCanonical = if (isSubject) key.first else key.third
+                existingCanonical == surface && existingCanonical != canonical
+            }) { "surface form is already an explicitly trained canonical term" }
             val previous = candidate[surface]
             require(previous == null || previous == canonical) {
                 "surface form is already assigned to another canonical term"
@@ -426,6 +430,10 @@ class ANS100ConceptRelationLearner {
             require(surface.split(Regex("\\s+")).size <= MAX_TERM_WORDS)
             require(candidate.keys.any { key ->
                 if (isSubject) key.first == canonical else key.third == canonical
+            })
+            require(candidate.keys.none { key ->
+                val existingCanonical = if (isSubject) key.first else key.third
+                existingCanonical == surface && existingCanonical != canonical
             })
             require(aliases.put(surface, canonical) == null)
         }
