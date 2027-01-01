@@ -32,14 +32,15 @@ class ANS100TrainableLanguageModule(
                 val isV1Snapshot = parts.size == 3 && parts[0] == MODULE_SNAPSHOT_MAGIC_V1
                 val isV2Snapshot = parts.size == 4 && parts[0] == MODULE_SNAPSHOT_MAGIC_V2
                 val isV3Snapshot = parts.size == 4 && parts[0] == MODULE_SNAPSHOT_MAGIC_V3
-                val isV4Snapshot = parts.size == 4 && parts[0] == MODULE_SNAPSHOT_MAGIC
-                val isModuleSnapshot = isV1Snapshot || isV2Snapshot || isV3Snapshot || isV4Snapshot
+                val isV4Snapshot = parts.size == 4 && parts[0] == MODULE_SNAPSHOT_MAGIC_V4
+                val isV5Snapshot = parts.size == 4 && parts[0] == MODULE_SNAPSHOT_MAGIC
+                val isModuleSnapshot = isV1Snapshot || isV2Snapshot || isV3Snapshot || isV4Snapshot || isV5Snapshot
                 val candidate = newDecoder()
                 candidate.restoreSnapshot(if (isModuleSnapshot) parts[1] else snapshot)
                 val associations = ANS100ConceptAssociationLearner()
                 val relations = ANS100ConceptRelationLearner()
                 if (isModuleSnapshot) associations.restoreSnapshot(parts[2])
-                if (isV2Snapshot || isV3Snapshot || isV4Snapshot) relations.restoreSnapshot(parts[3])
+                if (isV2Snapshot || isV3Snapshot || isV4Snapshot || isV5Snapshot) relations.restoreSnapshot(parts[3])
                 decoder = candidate
                 conceptAssociations = associations
                 conceptRelations = relations
@@ -356,6 +357,34 @@ class ANS100TrainableLanguageModule(
         return count
     }
 
+    /** Adds explicitly supervised grammatical forms for a canonical subject. */
+    @Synchronized
+    fun addConceptSubjectAliases(canonicalSubject: String, surfaceForms: List<String>): Int {
+        check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
+        val candidate = ANS100ConceptRelationLearner().also {
+            it.restoreSnapshot(conceptRelations.exportSnapshot())
+        }
+        val count = candidate.addSubjectAliases(canonicalSubject, surfaceForms)
+        persistCandidate(decoder, conceptAssociations, candidate)
+        conceptRelations = candidate
+        storageLoaded = true
+        return count
+    }
+
+    /** Adds explicitly supervised grammatical forms for a canonical object. */
+    @Synchronized
+    fun addConceptObjectAliases(canonicalObject: String, surfaceForms: List<String>): Int {
+        check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
+        val candidate = ANS100ConceptRelationLearner().also {
+            it.restoreSnapshot(conceptRelations.exportSnapshot())
+        }
+        val count = candidate.addObjectAliases(canonicalObject, surfaceForms)
+        persistCandidate(decoder, conceptAssociations, candidate)
+        conceptRelations = candidate
+        storageLoaded = true
+        return count
+    }
+
     /**
      * Finds explicit learned triples whose subject occurs in the prompt.
      * Returned text is evidence retrieval, not decoder output or inferred truth.
@@ -512,7 +541,8 @@ class ANS100TrainableLanguageModule(
         const val MODULE_SNAPSHOT_MAGIC_V1 = "ANS100-MODULE-1"
         const val MODULE_SNAPSHOT_MAGIC_V2 = "ANS100-MODULE-2"
         const val MODULE_SNAPSHOT_MAGIC_V3 = "ANS100-MODULE-3"
-        const val MODULE_SNAPSHOT_MAGIC = "ANS100-MODULE-4"
+        const val MODULE_SNAPSHOT_MAGIC_V4 = "ANS100-MODULE-4"
+        const val MODULE_SNAPSHOT_MAGIC = "ANS100-MODULE-5"
         const val MODULE_SNAPSHOT_SEPARATOR = "::ANS-PART::"
         const val DEFAULT_VALIDATION_FRACTION = 0.2
         const val DEFAULT_VALIDATION_SEED = 100
