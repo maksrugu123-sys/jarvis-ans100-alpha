@@ -29,18 +29,13 @@ class ANS100TrainableLanguageModule(
             val snapshot = storage.readSnapshot()
             if (snapshot != null) {
                 val parts = snapshot.split(MODULE_SNAPSHOT_SEPARATOR, limit = 4)
-                val isV1Snapshot = parts.size == 3 && parts[0] == MODULE_SNAPSHOT_MAGIC_V1
-                val isV2Snapshot = parts.size == 4 && parts[0] == MODULE_SNAPSHOT_MAGIC_V2
-                val isV3Snapshot = parts.size == 4 && parts[0] == MODULE_SNAPSHOT_MAGIC_V3
-                val isV4Snapshot = parts.size == 4 && parts[0] == MODULE_SNAPSHOT_MAGIC_V4
-                val isV5Snapshot = parts.size == 4 && parts[0] == MODULE_SNAPSHOT_MAGIC
-                val isModuleSnapshot = isV1Snapshot || isV2Snapshot || isV3Snapshot || isV4Snapshot || isV5Snapshot
+                require(parts.size == 4 && parts[0] == MODULE_SNAPSHOT_MAGIC) {
+                    "Unsupported module snapshot version; reset or re-import using the current format"
+                }
                 val candidate = newDecoder()
-                candidate.restoreSnapshot(if (isModuleSnapshot) parts[1] else snapshot)
-                val associations = ANS100ConceptAssociationLearner()
-                val relations = ANS100ConceptRelationLearner()
-                if (isModuleSnapshot) associations.restoreSnapshot(parts[2])
-                if (isV2Snapshot || isV3Snapshot || isV4Snapshot || isV5Snapshot) relations.restoreSnapshot(parts[3])
+                candidate.restoreSnapshot(parts[1])
+                val associations = ANS100ConceptAssociationLearner().also { it.restoreSnapshot(parts[2]) }
+                val relations = ANS100ConceptRelationLearner().also { it.restoreSnapshot(parts[3]) }
                 decoder = candidate
                 conceptAssociations = associations
                 conceptRelations = relations
@@ -400,6 +395,37 @@ class ANS100TrainableLanguageModule(
     }
 
     @Synchronized
+    fun reviewConceptRelations(
+        proposals: List<ANS100ConceptRelationLearner.RelationExample>,
+        exclusiveRelations: Set<String>,
+    ): List<ANS100ConceptRelationLearner.RelationConflict> {
+        val updated = ANS100ConceptRelationLearner().also { it.restoreSnapshot(conceptRelations.exportSnapshot()) }
+        val conflicts = updated.reviewStoredRelations(proposals, exclusiveRelations)
+        if (conflicts.isNotEmpty()) {
+            persistCandidate(decoder, conceptAssociations, updated)
+            conceptRelations = updated
+            storageLoaded = true
+        }
+        return conflicts
+    }
+
+    @Synchronized
+    fun resolveConceptRelationReview(subject: String, relation: String, selectedObject: String, reason: String): Boolean {
+        val updated = ANS100ConceptRelationLearner().also { it.restoreSnapshot(conceptRelations.exportSnapshot()) }
+        val resolved = updated.resolveRelationReview(subject, relation, selectedObject, reason)
+        if (resolved) {
+            persistCandidate(decoder, conceptAssociations, updated)
+            conceptRelations = updated
+            storageLoaded = true
+        }
+        return resolved
+    }
+
+    @Synchronized
+    fun conceptRelationConfidence(subject: String, relation: String, objectValue: String): Double? =
+        conceptRelations.relationConfidence(subject, relation, objectValue)
+
+    @Synchronized
     fun conceptRelationProvenance(subject: String, relation: String, objectValue: String) =
         conceptRelations.provenanceFor(subject, relation, objectValue)
 
@@ -600,11 +626,11 @@ class ANS100TrainableLanguageModule(
 
     private companion object {
         const val MAX_CONTEXT_CHARS = 4_000
-        const val MODULE_SNAPSHOT_MAGIC_V1 = "ANS100-MODULE-1"
-        const val MODULE_SNAPSHOT_MAGIC_V2 = "ANS100-MODULE-2"
-        const val MODULE_SNAPSHOT_MAGIC_V3 = "ANS100-MODULE-3"
-        const val MODULE_SNAPSHOT_MAGIC_V4 = "ANS100-MODULE-4"
-        const val MODULE_SNAPSHOT_MAGIC = "ANS100-MODULE-5"
+        const val MODULE_SNAPSHOT_MAGIC = "ANS100-MODULE-6"
+        
+        
+        
+        
         const val MODULE_SNAPSHOT_SEPARATOR = "::ANS-PART::"
         const val DEFAULT_VALIDATION_FRACTION = 0.2
         const val DEFAULT_VALIDATION_SEED = 100
