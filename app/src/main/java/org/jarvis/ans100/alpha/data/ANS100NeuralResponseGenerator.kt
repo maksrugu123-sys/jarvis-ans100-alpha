@@ -98,6 +98,68 @@ class ANS100NeuralResponseGenerator(
         require(clean.isNotEmpty() && clean.length <= LocalConversationRepository.MAX_MESSAGE_CHARS)
         val normalized = normalize(clean)
         val parsed = understanding ?: LocalUnderstandingPipeline().analyze(clean, history)
+        // A completed hybrid decision is a hard response contract, not optional context.
+        // Never let a learned sequence or symbolic fallback override clarification/abstention.
+        val suppliedHybridDecision = neural?.hybridDecision
+        val hybridDecision = suppliedHybridDecision?.takeIf {
+            it.decisionProducer == ANS100DecisionProducer.HYBRID_POPULATION_CONTROLLER_V1 &&
+                it.topologyVersion == ANS100TopologyVersion.HYBRID_SPARSE_POPULATIONS_V1
+        }
+        if (suppliedHybridDecision != null && hybridDecision == null) {
+            val reason = "Решение ANS-100 не прошло проверку версии и происхождения; ответ не сформирован."
+            lastTrace = GenerationTrace(
+                strategy = "hybrid_decision_rejected",
+                source = "invalid_hybrid_decision",
+                usedMemoryIds = emptyList(),
+                usedTransferRepresentationIds = emptyList(),
+                usedNeuralReadout = true,
+                confidence = 0.0,
+            )
+            return reason
+        }
+        when (hybridDecision?.status) {
+            ANS100DecisionStatus.NEEDS_CLARIFICATION -> {
+                val answer = hybridDecision.abstentionReason
+                    ?: "Нужно уточнить недостающий контекст."
+                lastTrace = GenerationTrace(
+                    strategy = "hybrid_needs_clarification",
+                    source = "ans100_hybrid_decision",
+                    usedMemoryIds = emptyList(),
+                    usedTransferRepresentationIds = emptyList(),
+                    usedNeuralReadout = true,
+                    confidence = 0.0,
+                )
+                return answer.take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+            }
+            ANS100DecisionStatus.ABSTAINED -> {
+                val answer = hybridDecision.abstentionReason
+                    ?: "ANS-100 не получил достаточной опоры для ответа."
+                lastTrace = GenerationTrace(
+                    strategy = "hybrid_abstained",
+                    source = "ans100_hybrid_decision",
+                    usedMemoryIds = emptyList(),
+                    usedTransferRepresentationIds = emptyList(),
+                    usedNeuralReadout = true,
+                    confidence = 0.0,
+                )
+                return answer.take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+            }
+            ANS100DecisionStatus.SELECTED -> {
+                if (hybridDecision.selectedCandidateId != ANS100CandidateSlotContract.Slot.ANSWER.candidateId) {
+                    val reason = "ANS-100 выбрал не маршрут ответа; генерация текста остановлена."
+                    lastTrace = GenerationTrace(
+                        strategy = "hybrid_non_answer_candidate",
+                        source = "ans100_hybrid_decision",
+                        usedMemoryIds = emptyList(),
+                        usedTransferRepresentationIds = emptyList(),
+                        usedNeuralReadout = true,
+                        confidence = 0.0,
+                    )
+                    return reason
+                }
+            }
+            null -> Unit
+        }
         val queryTerms = terms(clean)
         // Retrieval produces candidates only. Applicability is assessed after intent
         // classification; lexical similarity alone never authorizes reuse.
@@ -181,7 +243,11 @@ class ANS100NeuralResponseGenerator(
             if (learned != null && isEligibleLearnedGeneration(learned)) {
                 lastTrace = GenerationTrace(
                     strategy = "learned_sequence_generation",
-                    source = "trained_ans100_recurrent_decoder",
+                    source = if (hybridDecision != null) {
+                        "trained_ans100_recurrent_decoder+hybrid_selected_answer"
+                    } else {
+                        "trained_ans100_recurrent_decoder"
+                    },
                     usedMemoryIds = emptyList(),
                     usedTransferRepresentationIds = emptyList(),
                     usedNeuralReadout = true,
@@ -191,6 +257,7 @@ class ANS100NeuralResponseGenerator(
             }
         }
         val source = when {
+            hybridDecision != null -> "hybrid_selected_answer_plus_core"
             intent == neuralIntent -> "trained_neural_readout_plus_core"
             selectedMemories.isNotEmpty() -> "approved_memory_plus_core"
             transferredExamples.isNotEmpty() -> "cross_task_correction_examples_plus_core"
