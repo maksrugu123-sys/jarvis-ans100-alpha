@@ -259,4 +259,67 @@ class ANS100ConceptRelationLearnerTest {
     }
 
 
+    @Test
+    fun explicitlyLearnedSubjectAndObjectInflectionsNormalizeToCanonicalTerms() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
+        ))
+        learner.addSubjectAliases("процессор", listOf("процессора", "процессором"))
+        learner.addObjectAliases("инструкция", listOf("инструкции", "инструкциями"))
+
+        val extracted = learner.extractFromText(
+            "Процессором выполняет инструкции. Процессора выполняет инструкциями.",
+        )
+
+        assertEquals(2, extracted.size)
+        assertTrue(extracted.all {
+            it == ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция")
+        })
+    }
+
+    @Test
+    fun termAliasesSurviveSnapshotAndRejectCrossCanonicalAmbiguity() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
+            ANS100ConceptRelationLearner.RelationExample("контроллер", "запускает", "задача"),
+        ))
+        learner.addSubjectAliases("процессор", listOf("процессором"))
+        learner.addObjectAliases("инструкция", listOf("инструкциями"))
+        val restored = ANS100ConceptRelationLearner()
+        restored.restoreSnapshot(learner.exportSnapshot())
+
+        assertEquals(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция")),
+            restored.extractFromText("Процессором выполняет инструкциями."),
+        )
+        try {
+            restored.addSubjectAliases("контроллер", listOf("процессором"))
+            throw AssertionError("one surface form cannot map to two canonical subjects")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+    }
+
+    @Test
+    fun termAliasesRequireCanonicalTermsInTheCorrectTripleRole() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
+        ))
+        try {
+            learner.addSubjectAliases("инструкция", listOf("инструкции"))
+            throw AssertionError("object terms cannot be registered as subject canonicals")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+        try {
+            learner.addObjectAliases("процессор", listOf("процессором"))
+            throw AssertionError("subject terms cannot be registered as object canonicals")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+    }
+
 }
