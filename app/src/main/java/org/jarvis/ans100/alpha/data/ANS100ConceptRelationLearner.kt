@@ -317,7 +317,7 @@ class ANS100ConceptRelationLearner {
             val observations = LinkedHashSet<String>()
             repeat(observationCount) {
                 val observation = input.readUTF()
-                require(observation.isNotBlank() && observation.length <= MAX_TERM_CHARS * 3)
+                require(observation.isNotBlank() && observation.length <= MAX_TERM_CHARS * 3 + 2)
                 require(observations.add(observation))
             }
             require(evidence.put(surface, AliasEvidence(canonical, observations)) == null)
