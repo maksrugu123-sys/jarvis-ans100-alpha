@@ -701,4 +701,64 @@ class ANS100ConceptRelationLearnerTest {
         )
     }
 
+    @Test
+    fun rejectsSubjectPronounsWithMismatchedGrammaticalGender() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("процессор", "управляет", "вычислениями"),
+        ))
+        assertEquals(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции")),
+            learner.extractFromText("Процессор выполняет инструкции. Она управляет вычислениями."),
+        )
+    }
+
+    @Test
+    fun resolvesSubjectPronounsWhenGenderAndNumberAgree() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ANS100ConceptRelationLearner.RelationExample("память", "обрабатывает", "запросы"),
+            ANS100ConceptRelationLearner.RelationExample("процессоры", "выполняют", "задачи"),
+            ANS100ConceptRelationLearner.RelationExample("процессоры", "контролируют", "потоки"),
+        ))
+        assertEquals(
+            listOf(
+                ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+                ANS100ConceptRelationLearner.RelationExample("процессоры", "выполняют", "задачи"),
+                ANS100ConceptRelationLearner.RelationExample("процессоры", "контролируют", "потоки"),
+            ),
+            learner.extractFromText(
+                "Память хранит данные. Процессоры выполняют задачи. Они контролируют потоки.",
+            ),
+        )
+    }
+
+    @Test
+    fun rejectsObjectPronounWithIncompatibleNumber() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("процессор", "проверяет", "инструкции"),
+        ))
+        assertEquals(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции")),
+            learner.extractFromText("Процессор выполняет инструкции. Процессор проверяет его."),
+        )
+    }
+
+    @Test
+    fun rejectsPronounResolutionForGrammaticallyAmbiguousAntecedent() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ANS100ConceptRelationLearner.RelationExample("память", "использует", "ресурсы"),
+        ))
+        assertEquals(
+            listOf(ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные")),
+            learner.extractFromText("Память хранит данные. Она использует ресурсы."),
+        )
+    }
+
 }
