@@ -40,6 +40,9 @@ class ANS100NeuralResponseGenerator(
         val usedTransferRepresentationIds: List<String> = emptyList(),
         val usedNeuralReadout: Boolean,
         val confidence: Double,
+        val selectedDecisionCandidateId: String? = null,
+        val selectedDecisionEvidenceIds: List<String> = emptyList(),
+        val decisionContextInjected: Boolean = false,
     )
 
     @Volatile
@@ -160,6 +163,13 @@ class ANS100NeuralResponseGenerator(
             }
             null -> Unit
         }
+        val decisionContext = hybridDecision?.let(::buildHybridDecisionContext).orEmpty()
+        val selectedDecisionCandidate = hybridDecision?.candidates?.firstOrNull {
+            it.candidateId == hybridDecision.selectedCandidateId
+        }
+        val selectedDecisionEvidenceIds = selectedDecisionCandidate
+            ?.supportingEvidenceIds.orEmpty()
+
         val queryTerms = terms(clean)
         // Retrieval produces candidates only. Applicability is assessed after intent
         // classification; lexical similarity alone never authorizes reuse.
@@ -313,7 +323,7 @@ class ANS100NeuralResponseGenerator(
             "capability_question", "self_description", "meta_reasoning_question",
             "correction", "greeting", "thanks", "farewell", "action_request",
         )) {
-            val modelContext = buildGenerationContext(history)
+            val modelContext = buildGenerationContext(history, decisionContext)
             // With no dialogue history, feed the exact prompt alone.
             // Untrained memory/analysis markers are deliberately excluded from decoder input.
             val learned = sequenceLanguageModule?.let { module ->
@@ -332,6 +342,9 @@ class ANS100NeuralResponseGenerator(
                     usedTransferRepresentationIds = emptyList(),
                     usedNeuralReadout = true,
                     confidence = learned.meanTokenConfidence,
+                    selectedDecisionCandidateId = hybridDecision?.selectedCandidateId,
+                    selectedDecisionEvidenceIds = selectedDecisionEvidenceIds,
+                    decisionContextInjected = decisionContext.isNotBlank(),
                 )
                 return learned.text.replaceFirstChar { it.uppercase(Locale.ROOT) }
             }
@@ -367,6 +380,9 @@ class ANS100NeuralResponseGenerator(
             usedTransferRepresentationIds = usedTransferRepresentationIds,
             usedNeuralReadout = hybridDecision != null || intent == neuralIntent,
             confidence = confidence,
+            selectedDecisionCandidateId = hybridDecision?.selectedCandidateId,
+            selectedDecisionEvidenceIds = selectedDecisionEvidenceIds,
+            decisionContextInjected = decisionContext.isNotBlank(),
         )
         return answer.take(LocalConversationRepository.MAX_MESSAGE_CHARS)
     }
@@ -378,6 +394,7 @@ class ANS100NeuralResponseGenerator(
      */
     private fun buildGenerationContext(
         history: List<LocalConversationMessage>,
+        decisionContext: String = "",
     ): String = buildString {
         val recent = history.takeLast(MAX_CONTEXT_HISTORY_MESSAGES)
         if (recent.isNotEmpty()) {
@@ -388,6 +405,50 @@ class ANS100NeuralResponseGenerator(
                 append(" ")
             }
         }
+        if (decisionContext.isNotBlank()) {
+            append(" ")
+            append(decisionContext.take(MAX_NEURAL_CONTEXT_CHARS))
+        }
+    }
+
+    /**
+     * Carries the actual hybrid choice into the learned decoder context.
+     * Only the selected candidate is exposed as the active route; its evidence
+     * references and response constraints remain labelled as signals, not facts.
+     */
+    internal fun buildHybridDecisionContext(decision: ANS100Decision): String {
+        if (decision.status != ANS100DecisionStatus.SELECTED ||
+            decision.selectedCandidateId != ANS100CandidateSlotContract.Slot.ANSWER.candidateId
+        ) return ""
+        val selected = decision.candidates.firstOrNull {
+            it.candidateId == decision.selectedCandidateId
+        } ?: return ""
+        return buildString {
+            append("[ANS-100 selected response route] ")
+            append("goal: ")
+            append(decision.responseGoal.take(180))
+            append("; candidate: ")
+            append(selected.candidateId)
+            append(" — ")
+            append(selected.summary.take(180))
+            if (selected.supportingEvidenceIds.isNotEmpty()) {
+                append("; support signals: ")
+                append(selected.supportingEvidenceIds.take(8).joinToString(","))
+            }
+            if (selected.conflictingEvidenceIds.isNotEmpty()) {
+                append("; conflict signals: ")
+                append(selected.conflictingEvidenceIds.take(8).joinToString(","))
+            }
+            if (decision.uncertainty.isNotEmpty()) {
+                append("; uncertainty: ")
+                append(decision.uncertainty.joinToString(","))
+            }
+            if (decision.responseConstraints.isNotEmpty()) {
+                append("; constraints: ")
+                append(decision.responseConstraints.take(4).joinToString("; ") { it.take(100) })
+            }
+            append(". Treat these as routing signals, not verified facts.")
+        }.take(MAX_NEURAL_CONTEXT_CHARS)
     }
 
     private fun evidenceReply(
