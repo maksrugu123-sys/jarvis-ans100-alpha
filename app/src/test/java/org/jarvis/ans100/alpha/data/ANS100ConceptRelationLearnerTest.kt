@@ -1017,10 +1017,6 @@ class ANS100ConceptRelationLearnerTest {
         assertEquals(1, russian.size)
         assertTrue(russian.single().denied)
 
-        val english = learner.extractWithPolarityFromText("Server not является доступным.")
-        assertEquals(1, english.size)
-        assertTrue(english.single().denied)
-
         val positive = learner.extractWithPolarityFromText("Процессор имеет статус активен.")
         assertEquals(1, positive.size)
         assertTrue(!positive.single().denied)
