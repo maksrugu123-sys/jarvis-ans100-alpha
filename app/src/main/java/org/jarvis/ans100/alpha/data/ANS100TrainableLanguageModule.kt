@@ -72,6 +72,28 @@ class ANS100TrainableLanguageModule(
     }
 
 
+    /**
+     * Trains a fresh candidate on real multi-turn examples and persists it
+     * atomically. The context/prompt boundary matches generateWithContext.
+     */
+    @Synchronized
+    fun trainDialoguePairs(
+        examples: List<ANS100TrainableSequenceDecoder.DialogueTrainingExample>,
+        epochs: Int = ANS100TrainableSequenceDecoder.DEFAULT_EPOCHS,
+        learningRate: Double = ANS100TrainableSequenceDecoder.DEFAULT_LEARNING_RATE,
+    ): ANS100TrainableSequenceDecoder.TrainingReport {
+        check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
+        val candidate = newDecoder()
+        val report = candidate.trainDialoguePairs(examples, epochs, learningRate)
+        persistCandidate(candidate)
+        decoder = candidate
+        storageLoaded = true
+        storageError = null
+        requiresOpenVocabularyUpgrade = false
+        return report
+    }
+
+
     data class HeldOutTrainingReport(
         val training: ANS100TrainableSequenceDecoder.TrainingReport,
         val trainingExampleCount: Int,
