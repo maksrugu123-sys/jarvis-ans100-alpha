@@ -1233,7 +1233,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     sequenceLanguageModule.addConceptObjectAliases(canonical, forms)
                 }
                 val report = if (sentencesText.isBlank()) null
-                    else sequenceLanguageModule.learnConceptRelationsFromText(sentencesText)
+                    else sequenceLanguageModule.learnConceptRelationsFromTextWithDiscovery(sentencesText)
                 Triple(
                     Pair(triples.size, reversePatterns.sumOf { it.second.size }),
                     Pair(subjectAliasCount, objectAliasCount),
