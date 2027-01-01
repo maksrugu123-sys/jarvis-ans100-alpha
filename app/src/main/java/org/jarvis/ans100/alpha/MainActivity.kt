@@ -133,6 +133,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
     var sequenceTrainingExamples by rememberSaveable { mutableStateOf("") }
     var sequenceRelationTriples by rememberSaveable { mutableStateOf("") }
     var sequenceRelationSentences by rememberSaveable { mutableStateOf("") }
+    var sequenceReverseRelationPatterns by rememberSaveable { mutableStateOf("") }
     var sequenceEvaluationCases by rememberSaveable { mutableStateOf("") }
     var sequenceCorrectionPrompt by rememberSaveable { mutableStateOf("") }
     var sequenceCorrectionText by rememberSaveable { mutableStateOf("") }
@@ -564,7 +565,9 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                             onRelationTriplesChange = { sequenceRelationTriples = it.take(16_000) },
                             relationSentences = sequenceRelationSentences,
                             onRelationSentencesChange = { sequenceRelationSentences = it.take(32_000) },
-                            onTrainRelations = { viewModel.trainConceptRelationsAsync(sequenceRelationTriples, sequenceRelationSentences) },
+                            reverseRelationPatterns = sequenceReverseRelationPatterns,
+                            onReverseRelationPatternsChange = { sequenceReverseRelationPatterns = it.take(8_000) },
+                            onTrainRelations = { viewModel.trainConceptRelationsAsync(sequenceRelationTriples, sequenceRelationSentences, sequenceReverseRelationPatterns) },
                             evaluationCases = sequenceEvaluationCases,
                             onEvaluationCasesChange = { sequenceEvaluationCases = it.take(16_000) },
                             correctionPrompt = sequenceCorrectionPrompt,
@@ -4384,6 +4387,8 @@ private fun AnsSequenceTrainingPanel(
     onRelationTriplesChange: (String) -> Unit,
     relationSentences: String,
     onRelationSentencesChange: (String) -> Unit,
+    reverseRelationPatterns: String,
+    onReverseRelationPatternsChange: (String) -> Unit,
     onTrainRelations: () -> Unit,
     evaluationCases: String,
     onEvaluationCasesChange: (String) -> Unit,
@@ -4546,9 +4551,9 @@ private fun AnsSequenceTrainingPanel(
         }
         Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                SectionHeading("C19 · Обучение отношениям", "субъект | отношение | объект")
+                SectionHeading("C21 · Отношения и порядок слов", "субъект | отношение | объект")
                 Text(
-                    "Сначала укажи проверенные тройки. Затем можно добавить обычные предложения: JARVIS найдёт только уже знакомые фразы отношений. Это ограниченный лексический разбор, не полноценное понимание грамматики. Конфликты автоматически блокируются только для отношений, явно объявленных однозначными в программном API.",
+                    "Укажи проверенные тройки и, при необходимости, обратные формы порядка слов. Для обратной конструкции укажи каноническое отношение и точные фразы через запятую. Например: выполняет | выполняет. Такая фраза будет разбираться только как «объект — отношение — субъект»; обычный прямой разбор этой же фразы отключается, чтобы не гадать о ролях. Это обучаемое правило, а не полноценный морфологический или синтаксический анализ.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -4560,6 +4565,16 @@ private fun AnsSequenceTrainingPanel(
                     placeholder = { Text("процессор | выполняет | инструкции\nпамять | хранит | данные") },
                     minLines = 3,
                     maxLines = 6,
+                    enabled = !state.busy,
+                )
+                OutlinedTextField(
+                    value = reverseRelationPatterns,
+                    onValueChange = onReverseRelationPatternsChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Обратные формы: отношение | фразы через запятую") },
+                    placeholder = { Text("выполняет | выполняет\nхранит | хранится") },
+                    minLines = 2,
+                    maxLines = 4,
                     enabled = !state.busy,
                 )
                 OutlinedTextField(
