@@ -36,7 +36,9 @@ class ANS100ConceptRelationLearner {
     /** Exact, supervised inflections mapped to canonical subjects and objects. */
     private val subjectAliases = LinkedHashMap<String, String>()
     private val objectAliases = LinkedHashMap<String, String>()
-    private data class AliasEvidence(val canonical: String, val confirmations: Int)
+    private data class AliasEvidence(val canonical: String, val observations: Set<String>) {
+        val confirmations: Int get() = observations.size
+    }
     private val subjectAliasEvidence = LinkedHashMap<String, AliasEvidence>()
     private val objectAliasEvidence = LinkedHashMap<String, AliasEvidence>()
     private val blockedSubjectAliases = LinkedHashSet<String>()
@@ -226,13 +228,18 @@ class ANS100ConceptRelationLearner {
         require(examples.isNotEmpty() && examples.size <= MAX_EXAMPLES)
         val subjectTerms = frequencies.keys.map { it.first }.distinct()
         val objectTerms = frequencies.keys.map { it.third }.distinct()
-        val subjectObserved = LinkedHashMap<String, String>()
-        val objectObserved = LinkedHashMap<String, String>()
+        val subjectObserved = LinkedHashMap<String, Pair<String, String>>()
+        val objectObserved = LinkedHashMap<String, Pair<String, String>>()
         examples.forEach { raw ->
             val example = normalizedKey(raw)
             if (frequencies.keys.none { it.second == example.second }) return@forEach
-            inferUniqueInflection(example.first, subjectTerms)?.let { subjectObserved[example.first] = it }
-            inferUniqueInflection(example.third, objectTerms)?.let { objectObserved[example.third] = it }
+            val observationId = listOf(example.subject, example.relation, example.objectValue).joinToString("|")
+            inferUniqueInflection(example.first, subjectTerms)?.let {
+                subjectObserved[example.first] = it to observationId
+            }
+            inferUniqueInflection(example.third, objectTerms)?.let {
+                objectObserved[example.third] = it to observationId
+            }
         }
         val before = subjectAliases.size + objectAliases.size
         observeAliasBatch(subjectObserved, subjectAliasEvidence, subjectAliases, blockedSubjectAliases, subjectTerms)
@@ -241,13 +248,15 @@ class ANS100ConceptRelationLearner {
     }
 
     private fun observeAliasBatch(
-        observed: Map<String, String>,
+        observed: Map<String, Pair<String, String>>,
         evidence: MutableMap<String, AliasEvidence>,
         active: MutableMap<String, String>,
         blocked: MutableSet<String>,
         canonicalTerms: List<String>,
     ) {
-        observed.forEach { (surface, canonical) ->
+        observed.forEach { (surface, observation) ->
+            val canonical = observation.first
+            val observationId = observation.second
             if (surface in blocked) return@forEach
             if (canonicalTerms.any { it == surface && it != canonical }) {
                 blocked.add(surface)
@@ -262,9 +271,9 @@ class ANS100ConceptRelationLearner {
                 active.remove(surface)
                 return@forEach
             }
-            val nextCount = ((previous?.confirmations ?: 0) + 1).coerceAtMost(MAX_ALIAS_CONFIRMATIONS)
-            evidence[surface] = AliasEvidence(canonical, nextCount)
-            if (nextCount >= MIN_ALIAS_CONFIRMATIONS) {
+            val observations = (previous?.observations.orEmpty() + observationId).take(MAX_ALIAS_CONFIRMATIONS).toSet()
+            evidence[surface] = AliasEvidence(canonical, observations)
+            if (observations.size >= MIN_ALIAS_CONFIRMATIONS) {
                 val existing = active[surface]
                 if (existing == null || existing == canonical) active[surface] = canonical
                 else {
@@ -285,7 +294,8 @@ class ANS100ConceptRelationLearner {
         evidence.toSortedMap().forEach { (surface, item) ->
             output.writeUTF(surface)
             output.writeUTF(item.canonical)
-            output.writeInt(item.confirmations)
+            output.writeInt(item.observations.size)
+            item.observations.sorted().forEach { output.writeUTF(it) }
         }
         output.writeInt(blocked.size)
         blocked.toSortedSet().forEach { output.writeUTF(it) }
@@ -301,17 +311,23 @@ class ANS100ConceptRelationLearner {
         repeat(count) {
             val surface = input.readUTF()
             val canonical = input.readUTF()
-            val confirmations = input.readInt()
-            require(surface.isNotBlank() && canonical in canonicalTerms)
-            require(confirmations in 1..MAX_ALIAS_CONFIRMATIONS)
-            require(evidence.put(surface, AliasEvidence(canonical, confirmations)) == null)
+            val observationCount = input.readInt()
+            require(surface.isNotBlank() && surface.length <= MAX_TERM_CHARS && canonical in canonicalTerms)
+            require(observationCount in 1..MAX_ALIAS_CONFIRMATIONS)
+            val observations = LinkedHashSet<String>()
+            repeat(observationCount) {
+                val observation = input.readUTF()
+                require(observation.isNotBlank() && observation.length <= MAX_TERM_CHARS * 3)
+                require(observations.add(observation))
+            }
+            require(evidence.put(surface, AliasEvidence(canonical, observations)) == null)
         }
         val blocked = LinkedHashSet<String>()
         val blockedCount = input.readInt()
         require(blockedCount in 0..MAX_TERM_ALIASES)
         repeat(blockedCount) {
             val surface = input.readUTF()
-            require(surface.isNotBlank() && surface !in evidence && blocked.add(surface))
+            require(surface.isNotBlank() && surface.length <= MAX_TERM_CHARS && surface !in evidence && blocked.add(surface))
         }
         return evidence to blocked
     }
