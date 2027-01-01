@@ -237,7 +237,7 @@ class ANS100TrainableLanguageModuleTest {
         module.trainPairs(List(4) { "процессор" to "выполняет инструкции" }, epochs = 2)
         val count = module.trainConceptRelations(
             listOf(
-                ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+                ANS100ConceptRelationLearner.RelationExample("процессор", "является", "устройством"),
                 ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
             ),
         )
@@ -270,7 +270,8 @@ class ANS100TrainableLanguageModuleTest {
         )
 
         val report = module.learnConceptRelationsFromText(
-            "Память хранит файлы. Процессор выполняет команды.",
+            "Память хранит файлы. Процессор является программой.",
+            exclusiveRelations = setOf("является"),
         )
 
         assertEquals(2, report.extracted.size)
@@ -278,14 +279,14 @@ class ANS100TrainableLanguageModuleTest {
         assertEquals(1, report.conflicts.size)
         assertEquals("файлы", module.findConceptRelations("память", "хранит")
             .first { it.objectValue == "файлы" }.objectValue)
-        assertTrue(module.findConceptRelations("процессор", "выполняет")
-            .none { it.objectValue == "команды" })
+        assertTrue(module.findConceptRelations("процессор", "является")
+            .none { it.objectValue == "программой" })
 
         val restored = ANS100TrainableLanguageModule(storage)
         assertTrue(restored.findConceptRelations("память", "хранит")
             .any { it.objectValue == "файлы" })
-        assertTrue(restored.findConceptRelations("процессор", "выполняет")
-            .none { it.objectValue == "команды" })
+        assertTrue(restored.findConceptRelations("процессор", "является")
+            .none { it.objectValue == "программой" })
     }
 
 }
