@@ -374,4 +374,25 @@ class ANS100TrainableLanguageModuleTest {
     }
 
 
+    @Test
+    fun termFormConfidencePersistsAcrossModuleReload() {
+        val storage = MemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
+        ))
+        val observation = listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессором", "выполняет", "инструкцию"),
+        )
+        assertEquals(0, module.observeConceptTermForms(observation))
+        assertEquals(2, module.observeConceptTermForms(observation))
+        val restored = ANS100TrainableLanguageModule(storage)
+        val report = restored.learnConceptRelationsFromText("Процессором выполняет инструкцию.")
+        assertEquals(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция")),
+            report.accepted,
+        )
+    }
+
+
 }
