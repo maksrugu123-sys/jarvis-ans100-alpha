@@ -213,9 +213,14 @@ class ANS100ConceptRelationLearner {
         val reverseSurfaces = reverseRelationPatterns.keys.sortedByDescending { it.length }
         if (forwardSurfaces.isEmpty() && reverseSurfaces.isEmpty()) return emptyList()
         val results = LinkedHashSet<RelationExample>()
+        var previousSentenceSubject: String? = null
         text.split(SENTENCE_BOUNDARY).take(MAX_SENTENCES).forEach { rawSentence ->
             val sentence = normalize(rawSentence).trim()
-            if (sentence.isBlank()) return@forEach
+            if (sentence.isBlank()) {
+                previousSentenceSubject = null
+                return@forEach
+            }
+            val sentenceResults = LinkedHashSet<RelationExample>()
             val matches = buildList {
                 forwardSurfaces.forEach { surface ->
                     val pattern = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(surface) + "(?![\\p{L}\\p{N}])")
@@ -229,7 +234,7 @@ class ANS100ConceptRelationLearner {
             when (matches.size) {
                 1 -> {
                     val (relation, match, reversed) = matches.single()
-                    extractFromClause(sentence, relation, match, reversed)?.let(results::add)
+                    extractFromClause(sentence, relation, match, reversed, previousSentenceSubject)?.let(sentenceResults::add)
                 }
                 2 -> {
                     val first = matches[0]
@@ -252,16 +257,20 @@ class ANS100ConceptRelationLearner {
                         Regex.escape(sentence.substring(firstMatch.range.first, firstMatch.range.last + 1))
                             .let { Regex(it).find(firstClause) ?: return@forEach },
                         first.third,
-                    )?.let(results::add)
+                    , previousSentenceSubject)?.let(sentenceResults::add)
                     extractFromClause(
                         secondClause, second.first,
                         Regex.escape(sentence.substring(secondMatch.range.first, secondMatch.range.last + 1))
                             .let { Regex(it).find(secondClause) ?: return@forEach },
-                        second.third,
-                    )?.let(results::add)
+                        second.third, previousSentenceSubject,
+                    )?.let(sentenceResults::add)
                 }
-                else -> return@forEach
+                else -> Unit
             }
+            results.addAll(sentenceResults)
+            // Carry an antecedent only when the immediately preceding sentence
+            // yielded exactly one unambiguous relation subject.
+            previousSentenceSubject = sentenceResults.singleOrNull()?.subject
         }
         return results.take(MAX_EXTRACTED_EXAMPLES)
     }
@@ -482,12 +491,15 @@ class ANS100ConceptRelationLearner {
         relation: String,
         match: MatchResult,
         reversed: Boolean,
+        previousSentenceSubject: String? = null,
     ): RelationExample? {
         val left = cleanTerm(sentence.substring(0, match.range.first))
         val right = cleanTerm(sentence.substring(match.range.last + 1))
         val subjectPart = if (reversed) right else left
         val objectPart = if (reversed) left else right
-        val subject = resolveKnownTerm(subjectPart, isSubject = true) ?: run {
+        val subject = if (subjectPart in ANAPHORIC_SUBJECT_PRONOUNS) {
+            previousSentenceSubject ?: return null
+        } else resolveKnownTerm(subjectPart, isSubject = true) ?: run {
             if (containsKnownTerm(subjectPart, isSubject = true)) return null
             subjectAliases[subjectPart] ?: subjectPart
         }
@@ -583,5 +595,6 @@ class ANS100ConceptRelationLearner {
         val LEADING_FILLER = Regex("^(?:это|также|затем|однако|система|устройство)\\s+")
         val TRAILING_PUNCTUATION = Regex("[,.:!?]+$")
         val FILLER_TERMS = setOf("это", "также", "затем", "однако")
+        val ANAPHORIC_SUBJECT_PRONOUNS = setOf("он", "она", "оно", "они", "этот", "эта", "это", "эти")
     }
 }
