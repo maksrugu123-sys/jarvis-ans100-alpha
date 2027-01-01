@@ -8,12 +8,25 @@ import java.util.Base64
 import java.util.Locale
 
 /**
- * Learns explicit subject-relation-object facts supplied by trusted training data.
- * It never infers factual relations from co-occurrence.
+ * Learns explicit subject-relation-object facts and conservatively extracts
+ * further examples from sentences using relation phrases already supplied
+ * by training data. Extraction is lexical and never claims full parsing.
  */
 class ANS100ConceptRelationLearner {
     data class RelationExample(val subject: String, val relation: String, val objectValue: String)
     data class LearnedRelation(val subject: String, val relation: String, val objectValue: String, val support: Int)
+    data class ExtractionReport(
+        val extracted: List<RelationExample>,
+        val accepted: List<RelationExample>,
+        val conflicts: List<RelationConflict>,
+        val rejectedSentenceCount: Int,
+    )
+    data class RelationConflict(
+        val subject: String,
+        val relation: String,
+        val existingObjects: List<String>,
+        val proposedObjects: List<String>,
+    )
 
     private val frequencies = LinkedHashMap<Triple<String, String, String>, Int>()
 
@@ -25,19 +38,85 @@ class ANS100ConceptRelationLearner {
         require(examples.isNotEmpty() && examples.size <= MAX_EXAMPLES)
         val candidate = LinkedHashMap<Triple<String, String, String>, Int>()
         examples.forEach { example ->
-            val subject = normalize(example.subject)
-            val relation = normalize(example.relation)
-            val objectValue = normalize(example.objectValue)
-            require(subject.isNotBlank() && relation.isNotBlank() && objectValue.isNotBlank())
-            require(subject.length <= MAX_TERM_CHARS && relation.length <= MAX_TERM_CHARS &&
-                objectValue.length <= MAX_TERM_CHARS)
-            val key = Triple(subject, relation, objectValue)
+            val key = normalizedKey(example)
             candidate[key] = (candidate[key] ?: 0) + 1
         }
         require(candidate.size <= MAX_RELATIONS)
         frequencies.clear()
         frequencies.putAll(candidate)
         return frequencies.size
+    }
+
+    /**
+     * Extracts sentences around relation phrases learned from explicit triples.
+     * Example: after learning relation "выполняет", "Процессор выполняет инструкции."
+     * can yield (процессор, выполняет, инструкции). Unknown verbs are not guessed.
+     */
+    fun extractFromText(text: String): List<RelationExample> {
+        require(text.isNotBlank() && text.length <= MAX_TEXT_CHARS)
+        val knownRelations = frequencies.keys.map { it.second }.distinct()
+            .sortedByDescending { it.length }
+        if (knownRelations.isEmpty()) return emptyList()
+        val results = LinkedHashSet<RelationExample>()
+        text.split(SENTENCE_BOUNDARY).take(MAX_SENTENCES).forEach { rawSentence ->
+            val sentence = normalize(rawSentence).trim()
+            if (sentence.isBlank()) return@forEach
+            knownRelations.forEach { relation ->
+                val pattern = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(relation) + "(?![\\p{L}\\p{N}])")
+                val match = pattern.find(sentence) ?: return@forEach
+                val subject = cleanTerm(sentence.substring(0, match.range.first))
+                val objectValue = cleanTerm(sentence.substring(match.range.last + 1))
+                if (isUsableTerm(subject) && isUsableTerm(objectValue)) {
+                    results += RelationExample(subject, relation, objectValue)
+                }
+            }
+        }
+        return results.take(MAX_EXTRACTED_EXAMPLES)
+    }
+
+    /**
+     * Compares proposals against stored subject/relation pairs. Different objects
+     * are surfaced as conflicts; no existing fact is silently overwritten.
+     */
+    fun checkContradictions(proposals: List<RelationExample>): List<RelationConflict> {
+        require(proposals.size <= MAX_EXTRACTED_EXAMPLES)
+        val normalized = proposals.map(::normalizedKey)
+        val groups = normalized.groupBy { it.first to it.second }
+        return groups.mapNotNull { (key, proposed) ->
+            val existingObjects = frequencies.keys.asSequence()
+                .filter { it.first == key.first && it.second == key.second }
+                .map { it.third }.distinct().toList()
+            val proposedObjects = proposed.map { it.third }.distinct()
+            val allObjects = (existingObjects + proposedObjects).distinct()
+            if (allObjects.size > 1) {
+                RelationConflict(key.first, key.second, existingObjects, proposedObjects)
+            } else null
+        }
+    }
+
+    /**
+     * Extracts text and adds only triples that do not conflict with existing
+     * knowledge or another proposal in the same batch. Conflicts are returned
+     * for review and never automatically overwrite prior entries.
+     */
+    fun learnFromText(text: String): ExtractionReport {
+        val extracted = extractFromText(text)
+        val conflicts = checkContradictions(extracted)
+        val conflictKeys = conflicts.map { it.subject to it.relation }.toSet()
+        val accepted = extracted.filter { example ->
+            val key = normalizedKey(example)
+            key.first to key.second !in conflictKeys
+        }
+        accepted.forEach { example ->
+            val key = normalizedKey(example)
+            frequencies[key] = ((frequencies[key] ?: 0) + 1).coerceAtMost(MAX_EXAMPLES)
+        }
+        return ExtractionReport(
+            extracted = extracted,
+            accepted = accepted,
+            conflicts = conflicts,
+            rejectedSentenceCount = (text.split(SENTENCE_BOUNDARY).size - extracted.size).coerceAtLeast(0),
+        )
     }
 
     /** Exact normalized subject/relation lookup; returns only explicitly trained triples. */
@@ -101,6 +180,26 @@ class ANS100ConceptRelationLearner {
         frequencies.putAll(candidate)
     }
 
+    private fun normalizedKey(example: RelationExample): Triple<String, String, String> {
+        val subject = normalize(example.subject)
+        val relation = normalize(example.relation)
+        val objectValue = normalize(example.objectValue)
+        require(subject.isNotBlank() && relation.isNotBlank() && objectValue.isNotBlank())
+        require(subject.length <= MAX_TERM_CHARS && relation.length <= MAX_TERM_CHARS &&
+            objectValue.length <= MAX_TERM_CHARS)
+        return Triple(subject, relation, objectValue)
+    }
+
+    private fun cleanTerm(value: String): String = normalize(value)
+        .replace(LEADING_FILLER, "")
+        .replace(TRAILING_PUNCTUATION, "")
+        .trim()
+
+    private fun isUsableTerm(value: String): Boolean =
+        value.isNotBlank() && value.length <= MAX_TERM_CHARS &&
+            value.split(Regex("\\s+")).size <= MAX_TERM_WORDS &&
+            value !in FILLER_TERMS
+
     private fun normalize(value: String): String =
         value.lowercase(Locale.ROOT).replace('ё', 'е').replace(Regex("\\s+"), " ").trim()
 
@@ -112,5 +211,13 @@ class ANS100ConceptRelationLearner {
         const val MAX_SNAPSHOT_CHARS = 2 * 1024 * 1024
         const val DEFAULT_LIMIT = 8
         const val MAX_LIMIT = 32
+        const val MAX_TEXT_CHARS = 64_000
+        const val MAX_SENTENCES = 512
+        const val MAX_EXTRACTED_EXAMPLES = 1_024
+        const val MAX_TERM_WORDS = 12
+        val SENTENCE_BOUNDARY = Regex("[.!?;\\n]+")
+        val LEADING_FILLER = Regex("^(?:это|также|затем|однако|система|устройство)\\s+")
+        val TRAILING_PUNCTUATION = Regex("[,.:!?]+$")
+        val FILLER_TERMS = setOf("это", "также", "затем", "однако")
     }
 }
