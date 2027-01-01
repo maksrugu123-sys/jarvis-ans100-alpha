@@ -763,11 +763,11 @@ class ANS100ConceptRelationLearnerTest {
         val learner = ANS100ConceptRelationLearner()
         learner.train(listOf(
             ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
-            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ANS100ConceptRelationLearner.RelationExample("система", "хранит", "данные"),
         ))
         val learned = learner.learnTermAliasesFromExamples(listOf(
             ANS100ConceptRelationLearner.RelationExample("процессором", "выполняет", "инструкцию"),
-            ANS100ConceptRelationLearner.RelationExample("памяти", "хранит", "данные"),
+            ANS100ConceptRelationLearner.RelationExample("системы", "хранит", "данные"),
         ))
         assertEquals(2, learned)
         assertEquals(
