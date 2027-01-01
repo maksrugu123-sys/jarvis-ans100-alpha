@@ -389,8 +389,8 @@ class ANS100ConceptRelationLearner {
                     require(reversePatterns.put(surface, canonical) == null)
                 }
             }
-            val restoredSubjects = if (magic == SNAPSHOT_MAGIC_V4) readTermAliases(input, candidate, isSubject = true) else LinkedHashMap()
-            val restoredObjects = if (magic == SNAPSHOT_MAGIC_V4) readTermAliases(input, candidate, isSubject = false) else LinkedHashMap()
+            val restoredSubjects = if (magic == SNAPSHOT_MAGIC_V4) readTermAliases(input, candidate, isSubject = true) else LinkedHashMap<String, String>()
+            val restoredObjects = if (magic == SNAPSHOT_MAGIC_V4) readTermAliases(input, candidate, isSubject = false) else LinkedHashMap<String, String>()
             require(input.available() == 0)
             frequencies.clear()
             frequencies.putAll(candidate)
