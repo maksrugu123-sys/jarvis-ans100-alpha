@@ -136,6 +136,63 @@ class ANS100NeuralResponseGeneratorTest {
     }
 
     @Test
+    fun relationHypothesisReportsSupportAndObservedCounterexamples() {
+        val module = ANS100TrainableLanguageModule(RelationMemoryStorage())
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("альфа", "содержит", "бета"),
+            ANS100ConceptRelationLearner.RelationExample("бета", "обрабатывает", "гамма"),
+            ANS100ConceptRelationLearner.RelationExample("дельта", "содержит", "эпсилон"),
+            ANS100ConceptRelationLearner.RelationExample("эпсилон", "обрабатывает", "дзета"),
+            ANS100ConceptRelationLearner.RelationExample("омега", "содержит", "тета"),
+            ANS100ConceptRelationLearner.RelationExample("тета", "хранит", "йота"),
+        ))
+
+        val answer = module.relationHypothesisAnswer("Построй гипотезу и проверь её")
+
+        assertTrue(answer != null)
+        assertTrue(answer!!.contains("Гипотеза: после отношения «содержит» часто встречается «обрабатывает»"))
+        assertTrue(answer.contains("Поддержка: 2"))
+        assertTrue(answer.contains("наблюдаемые контрпримеры: 1"))
+        assertTrue(answer.contains("эвристическая доля поддержки: 66%"))
+        assertTrue(answer.contains("не сохранены как факты"))
+    }
+
+    @Test
+    fun relationHypothesisDoesNotPromoteSingleExampleToHypothesis() {
+        val module = ANS100TrainableLanguageModule(RelationMemoryStorage())
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("альфа", "содержит", "бета"),
+            ANS100ConceptRelationLearner.RelationExample("бета", "обрабатывает", "гамма"),
+        ))
+
+        val answer = module.relationHypothesisAnswer("Проверь гипотезу")
+
+        assertTrue(answer != null)
+        assertTrue(answer!!.contains("нет гипотез с минимумом 2 подтверждающих примеров"))
+    }
+
+    @Test
+    fun generatorUsesEvidenceAuditForHypothesisQuestions() {
+        val module = ANS100TrainableLanguageModule(RelationMemoryStorage())
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("альфа", "содержит", "бета"),
+            ANS100ConceptRelationLearner.RelationExample("бета", "обрабатывает", "гамма"),
+            ANS100ConceptRelationLearner.RelationExample("дельта", "содержит", "эпсилон"),
+            ANS100ConceptRelationLearner.RelationExample("эпсилон", "обрабатывает", "дзета"),
+        ))
+        val generator = ANS100NeuralResponseGenerator(sequenceLanguageModule = module)
+        val prompt = "Построй гипотезу по памяти"
+        val reply = generator.respond(
+            prompt, emptyList(), emptyList(), null,
+            LocalUnderstandingPipeline().analyze(prompt), null,
+        )
+
+        assertTrue(reply.contains("Предварительные гипотезы"))
+        assertEquals("audited_relation_hypotheses", generator.lastTrace.strategy)
+        assertEquals("persistent_relation_hypothesis_audit_with_counterexamples", generator.lastTrace.source)
+    }
+
+    @Test
     fun responseIsGeneratedWithoutAnyLanguageModel() {
         val generator = ANS100NeuralResponseGenerator()
         val reply = generator.respond(
