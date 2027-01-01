@@ -71,6 +71,95 @@ class ANS100TrainableLanguageModule(
         return report
     }
 
+
+    data class HeldOutTrainingReport(
+        val training: ANS100TrainableSequenceDecoder.TrainingReport,
+        val trainingExampleCount: Int,
+        val heldOutExampleCount: Int,
+        val exactMatchCount: Int,
+        val meanTokenOverlap: Double,
+    ) {
+        val exactMatchRate: Double
+            get() = if (heldOutExampleCount == 0) 0.0 else exactMatchCount.toDouble() / heldOutExampleCount
+    }
+
+    /**
+     * Deterministically reserves whole prompt groups for validation. A prompt
+     * and all of its answers stay on one side, preventing prompt leakage.
+     * Held-out answers are never used for gradient updates.
+     */
+    @Synchronized
+    fun trainPairsWithHeldOutValidation(
+        examples: List<Pair<String, String>>,
+        validationFraction: Double = DEFAULT_VALIDATION_FRACTION,
+        splitSeed: Int = DEFAULT_VALIDATION_SEED,
+        epochs: Int = ANS100TrainableSequenceDecoder.DEFAULT_EPOCHS,
+        learningRate: Double = ANS100TrainableSequenceDecoder.DEFAULT_LEARNING_RATE,
+    ): HeldOutTrainingReport {
+        check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
+        require(examples.size >= MIN_VALIDATION_EXAMPLES)
+        require(validationFraction in MIN_VALIDATION_FRACTION..MAX_VALIDATION_FRACTION)
+        require(examples.all { (prompt, answer) ->
+            prompt.isNotBlank() && answer.isNotBlank()
+        })
+
+        fun normalizePrompt(value: String): String = value.lowercase(java.util.Locale.ROOT)
+            .replace('ё', 'е')
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
+        val groups = examples.groupBy { normalizePrompt(it.first) }.entries
+        require(groups.size >= MIN_VALIDATION_PROMPT_GROUPS) {
+            "held-out validation requires at least three distinct prompts"
+        }
+        val heldOutGroupCount = (groups.size * validationFraction).toInt()
+            .coerceIn(1, groups.size - 1)
+        val heldOutKeys = groups.map { it.key }.shuffled(kotlin.random.Random(splitSeed))
+            .take(heldOutGroupCount).toSet()
+        val training = examples.filterNot { normalizePrompt(it.first) in heldOutKeys }
+        val heldOut = examples.filter { normalizePrompt(it.first) in heldOutKeys }
+        check(training.isNotEmpty() && heldOut.isNotEmpty())
+
+        val candidate = newDecoder()
+        val trainingReport = candidate.trainPairs(training, epochs, learningRate)
+        var exactMatches = 0
+        var overlapTotal = 0.0
+        heldOut.forEach { (prompt, expected) ->
+            val generated = candidate.generate(prompt).text
+            val actualTokens = validationTokens(generated)
+            val expectedTokens = validationTokens(expected)
+            if (normalizeValidationText(generated) == normalizeValidationText(expected)) {
+                exactMatches += 1
+            }
+            val common = actualTokens.groupingBy { it }.eachCount().let { actualCounts ->
+                expectedTokens.groupingBy { it }.eachCount().entries.sumOf { (token, count) ->
+                    minOf(count, actualCounts[token] ?: 0)
+                }
+            }
+            val denominator = actualTokens.size + expectedTokens.size
+            overlapTotal += if (denominator == 0) 0.0 else 2.0 * common / denominator
+        }
+        persistCandidate(candidate)
+        decoder = candidate
+        storageLoaded = true
+        storageError = null
+        requiresOpenVocabularyUpgrade = false
+        return HeldOutTrainingReport(
+            training = trainingReport,
+            trainingExampleCount = training.size,
+            heldOutExampleCount = heldOut.size,
+            exactMatchCount = exactMatches,
+            meanTokenOverlap = overlapTotal / heldOut.size,
+        )
+    }
+
+    private fun normalizeValidationText(value: String): String =
+        value.lowercase(java.util.Locale.ROOT).replace('ё', 'е')
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+
+    private fun validationTokens(value: String): List<String> =
+        normalizeValidationText(value).split(Regex("\\s+")).filter { it.isNotBlank() }
+
     @Synchronized
     fun generate(prompt: String): ANS100TrainableSequenceDecoder.Generation? =
         if (decoder.isTrained && !requiresOpenVocabularyUpgrade) decoder.generate(prompt) else null
@@ -155,6 +244,12 @@ class ANS100TrainableLanguageModule(
 
     private companion object {
         const val MAX_CONTEXT_CHARS = 4_000
+        const val DEFAULT_VALIDATION_FRACTION = 0.2
+        const val DEFAULT_VALIDATION_SEED = 100
+        const val MIN_VALIDATION_FRACTION = 0.1
+        const val MAX_VALIDATION_FRACTION = 0.4
+        const val MIN_VALIDATION_EXAMPLES = 4
+        const val MIN_VALIDATION_PROMPT_GROUPS = 3
         const val DEFAULT_HIDDEN_SIZE = ANS100TrainableSequenceDecoder.DEFAULT_HIDDEN_SIZE
         const val DEFAULT_MAX_VOCABULARY = ANS100TrainableSequenceDecoder.DEFAULT_MAX_VOCABULARY
     }
