@@ -708,7 +708,7 @@ class ANS100ConceptRelationLearner {
     fun exportSnapshot(): String {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { output ->
-            output.writeInt(SNAPSHOT_MAGIC_V5)
+            output.writeInt(SNAPSHOT_MAGIC_V6)
             output.writeInt(frequencies.size)
             frequencies.toSortedMap(compareBy<Triple<String, String, String>>({ it.first }, { it.second }, { it.third }))
                 .forEach { (key, support) ->
@@ -731,6 +731,10 @@ class ANS100ConceptRelationLearner {
             writeTermAliases(output, objectAliases)
             writeAliasEvidence(output, subjectAliasEvidence, blockedSubjectAliases)
             writeAliasEvidence(output, objectAliasEvidence, blockedObjectAliases)
+            output.writeInt(provenance.size)
+            provenance.values.forEach { writeProvenance(output, it) }
+            output.writeInt(rejectedDiscoveryHistory.size)
+            rejectedDiscoveryHistory.forEach { writeProvenance(output, it) }
         }
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray())
     }
@@ -742,7 +746,7 @@ class ANS100ConceptRelationLearner {
         val candidate = LinkedHashMap<Triple<String, String, String>, Int>()
         DataInputStream(ByteArrayInputStream(decoded)).use { input ->
             val magic = input.readInt()
-            require(magic == SNAPSHOT_MAGIC_V1 || magic == SNAPSHOT_MAGIC_V2 || magic == SNAPSHOT_MAGIC_V3 || magic == SNAPSHOT_MAGIC_V4 || magic == SNAPSHOT_MAGIC_V5)
+            require(magic == SNAPSHOT_MAGIC_V1 || magic == SNAPSHOT_MAGIC_V2 || magic == SNAPSHOT_MAGIC_V3 || magic == SNAPSHOT_MAGIC_V4 || magic == SNAPSHOT_MAGIC_V5 || magic == SNAPSHOT_MAGIC_V6)
             val count = input.readInt()
             require(count in 0..MAX_RELATIONS)
             repeat(count) {
@@ -756,7 +760,7 @@ class ANS100ConceptRelationLearner {
                 require(candidate.put(Triple(subject, relation, objectValue), support) == null)
             }
             val aliases = LinkedHashMap<String, String>()
-            if (magic == SNAPSHOT_MAGIC_V2 || magic == SNAPSHOT_MAGIC_V3 || magic == SNAPSHOT_MAGIC_V4 || magic == SNAPSHOT_MAGIC_V5) {
+            if (magic == SNAPSHOT_MAGIC_V2 || magic == SNAPSHOT_MAGIC_V3 || magic == SNAPSHOT_MAGIC_V4 || magic == SNAPSHOT_MAGIC_V5 || magic == SNAPSHOT_MAGIC_V6) {
                 val aliasCount = input.readInt()
                 require(aliasCount in 0..MAX_RELATION_ALIASES)
                 repeat(aliasCount) {
@@ -770,7 +774,7 @@ class ANS100ConceptRelationLearner {
                 }
             }
             val reversePatterns = LinkedHashMap<String, String>()
-            if (magic == SNAPSHOT_MAGIC_V3 || magic == SNAPSHOT_MAGIC_V4 || magic == SNAPSHOT_MAGIC_V5) {
+            if (magic == SNAPSHOT_MAGIC_V3 || magic == SNAPSHOT_MAGIC_V4 || magic == SNAPSHOT_MAGIC_V5 || magic == SNAPSHOT_MAGIC_V6) {
                 val reverseCount = input.readInt()
                 require(reverseCount in 0..MAX_RELATION_ALIASES)
                 repeat(reverseCount) {
@@ -785,17 +789,38 @@ class ANS100ConceptRelationLearner {
                     require(reversePatterns.put(surface, canonical) == null)
                 }
             }
-            val restoredSubjects = if (magic == SNAPSHOT_MAGIC_V4 || magic == SNAPSHOT_MAGIC_V5) readTermAliases(input, candidate, isSubject = true) else LinkedHashMap<String, String>()
-            val restoredObjects = if (magic == SNAPSHOT_MAGIC_V4 || magic == SNAPSHOT_MAGIC_V5) readTermAliases(input, candidate, isSubject = false) else LinkedHashMap<String, String>()
-            val subjectEvidenceState = if (magic == SNAPSHOT_MAGIC_V5) {
+            val restoredSubjects = if (magic == SNAPSHOT_MAGIC_V4 || magic == SNAPSHOT_MAGIC_V5 || magic == SNAPSHOT_MAGIC_V6) readTermAliases(input, candidate, isSubject = true) else LinkedHashMap<String, String>()
+            val restoredObjects = if (magic == SNAPSHOT_MAGIC_V4 || magic == SNAPSHOT_MAGIC_V5 || magic == SNAPSHOT_MAGIC_V6) readTermAliases(input, candidate, isSubject = false) else LinkedHashMap<String, String>()
+            val subjectEvidenceState = if (magic == SNAPSHOT_MAGIC_V5 || magic == SNAPSHOT_MAGIC_V6) {
                 readAliasEvidence(input, candidate.keys.map { it.first }.toSet())
             } else LinkedHashMap<String, AliasEvidence>() to LinkedHashSet<String>()
-            val objectEvidenceState = if (magic == SNAPSHOT_MAGIC_V5) {
+            val objectEvidenceState = if (magic == SNAPSHOT_MAGIC_V5 || magic == SNAPSHOT_MAGIC_V6) {
                 readAliasEvidence(input, candidate.keys.map { it.third }.toSet())
             } else LinkedHashMap<String, AliasEvidence>() to LinkedHashSet<String>()
+            val restoredProvenance = LinkedHashMap<Triple<String, String, String>, RelationProvenance>()
+            val restoredRejected = ArrayList<RelationProvenance>()
+            if (magic == SNAPSHOT_MAGIC_V6) {
+                val provenanceCount = input.readInt()
+                require(provenanceCount in 0..MAX_RELATIONS)
+                repeat(provenanceCount) {
+                    val record = readProvenance(input)
+                    val key = Triple(record.subject, record.relation, record.objectValue)
+                    require(key in candidate && restoredProvenance.put(key, record) == null)
+                }
+                val rejectedCount = input.readInt()
+                require(rejectedCount in 0..MAX_REJECTED_HISTORY)
+                repeat(rejectedCount) { restoredRejected.add(readProvenance(input)) }
+            } else candidate.keys.forEach { key ->
+                restoredProvenance[key] = RelationProvenance(key.first, key.second, key.third, "LEGACY_SNAPSHOT", "ACCEPTED", emptyList(), emptyList())
+            }
+            require(restoredProvenance.keys == candidate.keys)
             require(input.available() == 0)
             frequencies.clear()
             frequencies.putAll(candidate)
+            provenance.clear()
+            provenance.putAll(restoredProvenance)
+            rejectedDiscoveryHistory.clear()
+            rejectedDiscoveryHistory.addAll(restoredRejected)
             relationAliases.clear()
             relationAliases.putAll(aliases)
             reverseRelationPatterns.clear()
@@ -1003,6 +1028,26 @@ class ANS100ConceptRelationLearner {
         .replace(TRAILING_PUNCTUATION, "")
         .trim()
 
+    private fun writeProvenance(output: DataOutputStream, record: RelationProvenance) {
+        output.writeUTF(record.subject); output.writeUTF(record.relation); output.writeUTF(record.objectValue)
+        output.writeUTF(record.source); output.writeUTF(record.decision)
+        output.writeInt(record.evidenceSentences.size); record.evidenceSentences.forEach(output::writeUTF)
+        output.writeInt(record.conflictingObjects.size); record.conflictingObjects.forEach(output::writeUTF)
+    }
+
+    private fun readProvenance(input: DataInputStream): RelationProvenance {
+        val subject=input.readUTF(); val relation=input.readUTF(); val obj=input.readUTF()
+        val source=input.readUTF(); val decision=input.readUTF()
+        require(subject.isNotBlank() && relation.isNotBlank() && obj.isNotBlank())
+        require(subject.length<=MAX_TERM_CHARS && relation.length<=MAX_TERM_CHARS && obj.length<=MAX_TERM_CHARS)
+        require(source.length<=64 && decision.isNotBlank() && decision.length<=MAX_PROVENANCE_TEXT_CHARS)
+        val evidenceCount=input.readInt(); require(evidenceCount in 0..MAX_DISCOVERY_EVIDENCE_SENTENCES)
+        val evidence=List(evidenceCount) { input.readUTF().also { require(it.length<=MAX_PROVENANCE_TEXT_CHARS) } }
+        val conflictCount=input.readInt(); require(conflictCount in 0..MAX_PROVENANCE_ITEMS)
+        val conflicts=List(conflictCount) { input.readUTF().also { require(it.length<=MAX_TERM_CHARS) } }
+        return RelationProvenance(subject,relation,obj,source,decision,evidence,conflicts)
+    }
+
     private fun isUsableTerm(value: String): Boolean =
         value.isNotBlank() && value.length <= MAX_TERM_CHARS &&
             value.split(Regex("\\s+")).size <= MAX_TERM_WORDS &&
@@ -1017,6 +1062,7 @@ class ANS100ConceptRelationLearner {
         const val SNAPSHOT_MAGIC_V3 = 0x414E4354
         const val SNAPSHOT_MAGIC_V4 = 0x414E4355
         const val SNAPSHOT_MAGIC_V5 = 0x414E4356
+        const val SNAPSHOT_MAGIC_V6 = 0x414E4357
         const val MAX_EXAMPLES = 16_384
         const val MAX_RELATIONS = 8_192
         const val MAX_RELATION_ALIASES = 4_096
@@ -1026,6 +1072,9 @@ class ANS100ConceptRelationLearner {
         const val MAX_ALIAS_CONFIRMATIONS = 100
         const val MIN_DISCOVERY_EVIDENCE = 2
         const val MAX_DISCOVERY_EVIDENCE_SENTENCES = 16
+        const val MAX_REJECTED_HISTORY = 512
+        const val MAX_PROVENANCE_ITEMS = 32
+        const val MAX_PROVENANCE_TEXT_CHARS = 2048
         const val MAX_RELATION_WORDS = 4
         const val MAX_TERM_CHARS = 256
         const val MAX_SNAPSHOT_CHARS = 2 * 1024 * 1024
