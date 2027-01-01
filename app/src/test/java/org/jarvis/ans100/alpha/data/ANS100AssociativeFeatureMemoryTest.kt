@@ -30,6 +30,14 @@ class ANS100AssociativeFeatureMemoryTest {
         assertEquals("lemma:собак", pluralLemma)
         assertEquals(pluralLemma, instrumentalLemma)
         assertTrue(plural.any { it.id == "token:собаки" })
+        assertEquals(
+            "lemma:dog",
+            encoder.encode("dogs").single { it.kind == ANS100LexicalFeature.Kind.LEMMA }.id,
+        )
+        assertEquals(
+            "lemma:data",
+            encoder.encode("data").single { it.kind == ANS100LexicalFeature.Kind.LEMMA }.id,
+        )
     }
 
     @Test
