@@ -129,6 +129,13 @@ class ANS100ConceptRelationLearner {
         )
     }
 
+    /** Returns the bounded explicit relation table, including observed support counts. */
+    fun allRelations(): List<LearnedRelation> = frequencies.entries
+        .sortedWith(compareBy<Map.Entry<Triple<String, String, String>, Int>>(
+            { it.key.first }, { it.key.second }, { it.key.third },
+        ))
+        .map { (key, support) -> LearnedRelation(key.first, key.second, key.third, support) }
+
     /** Exact normalized subject/relation lookup; returns only explicitly trained triples. */
     fun find(subject: String, relation: String? = null, limit: Int = DEFAULT_LIMIT): List<LearnedRelation> {
         require(limit in 1..MAX_LIMIT)
