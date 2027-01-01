@@ -624,6 +624,58 @@ class ANS100TrainableLanguageModule(
     }
 
     /**
+     * Decomposes a multi-step request and runs the evidence audit in dependency order.
+     * Only analysis-like operations are supported by this relation-memory executor;
+     * unsupported steps block their dependants rather than being marked complete.
+     */
+    @Synchronized
+    fun relationReasoningTaskAnswer(prompt: String): String? {
+        val decomposition = LocalTaskRequestDecomposer().decompose(prompt)
+        if (!decomposition.isMultiStep || decomposition.subtasks.isEmpty()) return null
+        val completed = LinkedHashSet<String>()
+        val statuses = LinkedHashMap<String, String>()
+        val reports = decomposition.subtasks.mapIndexed { index, step ->
+            val blockedBy = step.dependencyIds.filter { statuses[it] != "ANALYSIS_COMPLETED" }
+            val status: String
+            val detail: String
+            when {
+                blockedBy.isNotEmpty() -> {
+                    status = "BLOCKED"
+                    detail = "Не выполнено: заблокировано незавершёнными зависимостями ${blockedBy.joinToString(", ")}."
+                }
+                step.operation !in setOf(
+                    LocalTaskOperation.ANALYZE,
+                    LocalTaskOperation.EXPLAIN,
+                    LocalTaskOperation.COMPARE,
+                    LocalTaskOperation.VERIFY,
+                ) -> {
+                    status = "UNSUPPORTED"
+                    detail = "Для операции ${step.operation} нет подключённого исполнителя в этом цикле; действие не выполнялось."
+                }
+                else -> {
+                    val audit = relationReasoningAnswer("Проанализируй, что следует из сохранённых знаний для этапа: ${step.objective}")
+                    status = if (audit == null) "INSUFFICIENT_EVIDENCE" else "ANALYSIS_COMPLETED"
+                    detail = audit ?: "Аудит не вернул результат."
+                }
+            }
+            statuses[step.id] = status
+            if (status == "ANALYSIS_COMPLETED") completed += step.id
+            "${index + 1}. [${step.id}] ${step.objective}\\n   Статус: $status\\n   $detail"
+        }
+        val completedCount = statuses.values.count { it == "ANALYSIS_COMPLETED" }
+        val summary = when {
+            decomposition.truncated -> "Запрос усечён лимитом декомпозиции; оставшиеся шаги не рассматривались."
+            completedCount == decomposition.subtasks.size -> "Все этапы получили ограниченный аудит отношений; это не означает выполнения внешних действий."
+            else -> "Завершено аналитических этапов: $completedCount из ${decomposition.subtasks.size}. Неподдерживаемые этапы и их зависимые шаги не объявлены выполненными."
+        }
+        return "Разбор многошаговой задачи JARVIS:\\n" +
+            "Этапов: ${decomposition.subtasks.size}; зависимости следуют порядку запроса; обрезано: ${decomposition.truncated}.\\n" +
+            reports.joinToString("\\n") + "\\nИтог: $summary\\n" +
+            "Ограничение: каждый аналитический этап использует текущий общий аудит сохранённых отношений, а не независимый поиск по внешним источникам. " +
+            "Поиск, создание, исправление и другие действия не выполнялись; новые факты не сохранены."
+    }
+
+    /**
      * Builds bounded, revisable hypotheses from repeated relation motifs.
      * Negative examples are only observed bridges with other known outgoing
      * relations; absence of a relation is never treated as proof of falsity.
