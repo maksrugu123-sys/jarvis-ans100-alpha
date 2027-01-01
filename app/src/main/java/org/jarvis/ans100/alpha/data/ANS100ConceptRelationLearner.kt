@@ -29,6 +29,8 @@ class ANS100ConceptRelationLearner {
     )
 
     private val frequencies = LinkedHashMap<Triple<String, String, String>, Int>()
+    /** Explicitly supervised surface forms mapped to canonical relation labels. */
+    private val relationAliases = LinkedHashMap<String, String>()
 
     val relationCount: Int get() = frequencies.size
     val isTrained: Boolean get() = frequencies.isNotEmpty()
@@ -69,16 +71,16 @@ class ANS100ConceptRelationLearner {
      */
     fun extractFromText(text: String): List<RelationExample> {
         require(text.isNotBlank() && text.length <= MAX_TEXT_CHARS)
-        val knownRelations = frequencies.keys.map { it.second }.distinct()
-            .sortedByDescending { it.length }
+        val knownRelations = (frequencies.keys.map { it.second } + relationAliases.keys)
+            .distinct().sortedByDescending { it.length }
         if (knownRelations.isEmpty()) return emptyList()
         val results = LinkedHashSet<RelationExample>()
         text.split(SENTENCE_BOUNDARY).take(MAX_SENTENCES).forEach { rawSentence ->
             val sentence = normalize(rawSentence).trim()
             if (sentence.isBlank()) return@forEach
-            val matches = knownRelations.flatMap { relation ->
-                val pattern = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(relation) + "(?![\\p{L}\\p{N}])")
-                pattern.findAll(sentence).map { relation to it }.toList()
+            val matches = knownRelations.flatMap { surface ->
+                val pattern = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(surface) + "(?![\\p{L}\\p{N}])")
+                pattern.findAll(sentence).map { (relationAliases[surface] ?: surface) to it }.toList()
             }
             // Avoid fabricating a single subject/object pair from coordinated clauses.
             if (matches.size != 1) return@forEach
@@ -177,7 +179,7 @@ class ANS100ConceptRelationLearner {
     fun exportSnapshot(): String {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { output ->
-            output.writeInt(SNAPSHOT_MAGIC)
+            output.writeInt(SNAPSHOT_MAGIC_V2)
             output.writeInt(frequencies.size)
             frequencies.toSortedMap(compareBy<Triple<String, String, String>>({ it.first }, { it.second }, { it.third }))
                 .forEach { (key, support) ->
@@ -186,6 +188,11 @@ class ANS100ConceptRelationLearner {
                     output.writeUTF(key.third)
                     output.writeInt(support)
                 }
+            output.writeInt(relationAliases.size)
+            relationAliases.toSortedMap().forEach { (surface, canonical) ->
+                output.writeUTF(surface)
+                output.writeUTF(canonical)
+            }
         }
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray())
     }
@@ -196,7 +203,8 @@ class ANS100ConceptRelationLearner {
         val decoded = Base64.getUrlDecoder().decode(encoded)
         val candidate = LinkedHashMap<Triple<String, String, String>, Int>()
         DataInputStream(ByteArrayInputStream(decoded)).use { input ->
-            require(input.readInt() == SNAPSHOT_MAGIC)
+            val magic = input.readInt()
+            require(magic == SNAPSHOT_MAGIC_V1 || magic == SNAPSHOT_MAGIC_V2)
             val count = input.readInt()
             require(count in 0..MAX_RELATIONS)
             repeat(count) {
@@ -209,10 +217,27 @@ class ANS100ConceptRelationLearner {
                     objectValue.length <= MAX_TERM_CHARS && support in 1..MAX_EXAMPLES)
                 require(candidate.put(Triple(subject, relation, objectValue), support) == null)
             }
+            val aliases = LinkedHashMap<String, String>()
+            if (magic == SNAPSHOT_MAGIC_V2) {
+                val aliasCount = input.readInt()
+                require(aliasCount in 0..MAX_RELATION_ALIASES)
+                repeat(aliasCount) {
+                    val surface = input.readUTF()
+                    val canonical = input.readUTF()
+                    require(surface.isNotBlank() && canonical.isNotBlank())
+                    require(surface.length <= MAX_TERM_CHARS && canonical.length <= MAX_TERM_CHARS)
+                    require(surface.split(Regex("\\s+")).size <= MAX_RELATION_WORDS)
+                    require(candidate.keys.any { it.second == canonical })
+                    require(aliases.put(surface, canonical) == null)
+                }
+            }
             require(input.available() == 0)
+            frequencies.clear()
+            frequencies.putAll(candidate)
+            relationAliases.clear()
+            relationAliases.putAll(aliases)
+            return@use
         }
-        frequencies.clear()
-        frequencies.putAll(candidate)
     }
 
     private fun normalizedKey(example: RelationExample): Triple<String, String, String> {
@@ -239,9 +264,13 @@ class ANS100ConceptRelationLearner {
         value.lowercase(Locale.ROOT).replace('ё', 'е').replace(Regex("\\s+"), " ").trim()
 
     private companion object {
-        const val SNAPSHOT_MAGIC = 0x414E4352
+        const val SNAPSHOT_MAGIC_V1 = 0x414E4352
+        const val SNAPSHOT_MAGIC_V2 = 0x414E4353
         const val MAX_EXAMPLES = 16_384
         const val MAX_RELATIONS = 8_192
+        const val MAX_RELATION_ALIASES = 4_096
+        const val MAX_ALIASES_PER_CALL = 256
+        const val MAX_RELATION_WORDS = 4
         const val MAX_TERM_CHARS = 256
         const val MAX_SNAPSHOT_CHARS = 2 * 1024 * 1024
         const val DEFAULT_LIMIT = 8
