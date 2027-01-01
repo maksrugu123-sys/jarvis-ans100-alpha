@@ -193,6 +193,67 @@ class ANS100NeuralResponseGeneratorTest {
     }
 
     @Test
+    fun reasoningCycleComparesCandidatesAndExplainsSelectionWithoutPersistingFacts() {
+        val storage = RelationMemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("альфа", "содержит", "бета"),
+            ANS100ConceptRelationLearner.RelationExample("бета", "обрабатывает", "гамма"),
+            ANS100ConceptRelationLearner.RelationExample("дельта", "содержит", "эпсилон"),
+            ANS100ConceptRelationLearner.RelationExample("эпсилон", "обрабатывает", "дзета"),
+            ANS100ConceptRelationLearner.RelationExample("омега", "содержит", "тета"),
+            ANS100ConceptRelationLearner.RelationExample("тета", "хранит", "йота"),
+        ))
+        val before = module.allConceptRelations().size
+
+        val answer = module.relationReasoningAnswer("Проанализируй, что следует из сохранённых знаний")
+
+        assertTrue(answer != null)
+        assertTrue(answer!!.contains("Цикл рассуждения"))
+        assertTrue(answer.contains("Сбор знаний"))
+        assertTrue(answer.contains("Построение и сравнение кандидатов"))
+        assertTrue(answer.contains("контрпримеры"))
+        assertTrue(answer.contains("Вывод:"))
+        assertTrue(answer.contains("не сохранены"))
+        assertEquals(before, module.allConceptRelations().size)
+    }
+
+    @Test
+    fun reasoningCycleRefusesConclusionWithoutEnoughEvidence() {
+        val module = ANS100TrainableLanguageModule(RelationMemoryStorage())
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("альфа", "содержит", "бета"),
+            ANS100ConceptRelationLearner.RelationExample("бета", "обрабатывает", "гамма"),
+        ))
+
+        val answer = module.relationReasoningAnswer("Рассуди по сохранённым знаниям")
+
+        assertTrue(answer != null)
+        assertTrue(answer!!.contains("обоснованную гипотезу выбрать нельзя"))
+    }
+
+    @Test
+    fun generatorUsesEvidenceDrivenReasoningCycle() {
+        val module = ANS100TrainableLanguageModule(RelationMemoryStorage())
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("альфа", "содержит", "бета"),
+            ANS100ConceptRelationLearner.RelationExample("бета", "обрабатывает", "гамма"),
+            ANS100ConceptRelationLearner.RelationExample("дельта", "содержит", "эпсилон"),
+            ANS100ConceptRelationLearner.RelationExample("эпсилон", "обрабатывает", "дзета"),
+        ))
+        val generator = ANS100NeuralResponseGenerator(sequenceLanguageModule = module)
+        val prompt = "Проанализируй, что следует из сохранённых знаний"
+        val reply = generator.respond(
+            prompt, emptyList(), emptyList(), null,
+            LocalUnderstandingPipeline().analyze(prompt), null,
+        )
+
+        assertTrue(reply.contains("Цикл рассуждения"))
+        assertEquals("evidence_driven_relation_reasoning", generator.lastTrace.strategy)
+        assertEquals("persistent_relation_evidence_compare_and_select", generator.lastTrace.source)
+    }
+
+    @Test
     fun responseIsGeneratedWithoutAnyLanguageModel() {
         val generator = ANS100NeuralResponseGenerator()
         val reply = generator.respond(
