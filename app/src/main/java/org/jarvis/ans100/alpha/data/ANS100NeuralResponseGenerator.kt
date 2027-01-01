@@ -119,7 +119,7 @@ class ANS100NeuralResponseGenerator(
         }
         when (hybridDecision?.status) {
             ANS100DecisionStatus.NEEDS_CLARIFICATION -> {
-                val answer = hybridDecision.abstentionReason
+                val answer = hybridDecision?.abstentionReason
                     ?: "Нужно уточнить недостающий контекст."
                 lastTrace = GenerationTrace(
                     strategy = "hybrid_needs_clarification",
@@ -145,7 +145,7 @@ class ANS100NeuralResponseGenerator(
                 return answer.take(LocalConversationRepository.MAX_MESSAGE_CHARS)
             }
             ANS100DecisionStatus.SELECTED -> {
-                if (hybridDecision.selectedCandidateId != ANS100CandidateSlotContract.Slot.ANSWER.candidateId) {
+                if (hybridDecision?.selectedCandidateId != ANS100CandidateSlotContract.Slot.ANSWER.candidateId) {
                     val reason = "ANS-100 выбрал не маршрут ответа; генерация текста остановлена."
                     lastTrace = GenerationTrace(
                         strategy = "hybrid_non_answer_candidate",
@@ -285,7 +285,7 @@ class ANS100NeuralResponseGenerator(
             source = source,
             usedMemoryIds = selectedMemories.map { it.id },
             usedTransferRepresentationIds = usedTransferRepresentationIds,
-            usedNeuralReadout = intent == neuralIntent,
+            usedNeuralReadout = hybridDecision != null || intent == neuralIntent,
             confidence = confidence,
         )
         return answer.take(LocalConversationRepository.MAX_MESSAGE_CHARS)
