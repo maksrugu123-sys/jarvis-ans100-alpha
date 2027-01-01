@@ -191,6 +191,7 @@ class ANS100HybridPopulationController {
                 val inputNeuronId = runCatching {
                     AndroidHybridEvidenceInputAdapter.neuronIdFor(record)
                 }.getOrNull() ?: return@mapNotNull null
+                if (inputNeuronId !in emittedSpikeNeuronIds) return@mapNotNull null
                 val propagatedTargets = AndroidHybridTopologyV2
                     .evidenceAssociationProjection(inputNeuronId)
                     .filter { (targetId, connectionId) ->
