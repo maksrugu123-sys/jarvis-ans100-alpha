@@ -79,6 +79,28 @@ class ANS100HybridPopulationControllerTest {
     }
 
     @Test
+    fun memoryEvidenceProjectionMatchesThePersistedHybridTopologyEdges() {
+        val message = "Объясни, как работает сеть"
+        val bundle = TypedEvidenceEncoder().encode(
+            TypedEvidenceInput(
+                "hybrid-memory-projection",
+                message,
+                LocalUnderstandingPipeline().analyze(message),
+                approvedMemory = listOf(ApprovedMemoryEvidence("memory-projection", "project")),
+            ),
+        )
+        val record = bundle.records.single { it.feature == EvidenceFeature.APPROVED_MEMORY_REFERENCE }
+        val inputNeuronId = AndroidHybridEvidenceInputAdapter.neuronIdFor(record)
+        val expected = AndroidHybridTopologyV2.connections()
+            .filter { it.sourceNeuronId == inputNeuronId &&
+                it.connectionId.startsWith("ans100-v4-evidence-general-association-") }
+            .associate { it.targetNeuronId to it.connectionId }
+
+        assertEquals(expected, AndroidHybridTopologyV2.evidenceAssociationProjection(inputNeuronId))
+        assertEquals(3, expected.size)
+    }
+
+    @Test
     fun selectsOnlyMemoryWithUniqueStrongestObservedPropagation() {
         val message = "Объясни, как работает сеть"
         val understanding = LocalUnderstandingPipeline().analyze(message)
