@@ -370,7 +370,7 @@ class ANS100TrainableLanguageModuleTest {
             listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция")),
             extracted.accepted,
         )
-        assertTrue(storage.snapshot!!.startsWith("ANS100-MODULE-5::ANS-PART::"))
+        assertTrue(storage.snapshot!!.startsWith("ANS100-MODULE-6::ANS-PART::"))
     }
 
 
