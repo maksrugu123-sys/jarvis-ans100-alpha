@@ -534,6 +534,67 @@ class ANS100TrainableLanguageModule(
         return added
     }
 
+    private data class RelationPathNode(
+        val concept: String,
+        val steps: List<ANS100ConceptRelationLearner.LearnedRelation>,
+        val visited: Set<String>,
+    )
+
+    /**
+     * Finds a short path made only of explicitly stored, non-disputed relations.
+     * A path is presented as connected evidence, never persisted as a new fact.
+     */
+    @Synchronized
+    fun relationPathAnswer(prompt: String, maxDepth: Int = 3): String? {
+        require(maxDepth in 2..4)
+        val asksForConnection = Regex("\\\\b(связан|связаны|связь|связать|через|путь)\\\\w*", RegexOption.IGNORE_CASE)
+            .containsMatchIn(prompt)
+        if (!asksForConnection) return null
+
+        val terms = Regex("[\\\\p{L}\\\\p{N}]{2,}")
+            .findAll(prompt.lowercase(java.util.Locale.ROOT).replace('ё', 'е'))
+            .map { it.value }.distinct().take(16).toSet()
+        if (terms.size < 2) return null
+
+        val edges = conceptRelations.allRelations().filter { relation ->
+            val status = conceptRelations.provenanceFor(
+                relation.subject, relation.relation, relation.objectValue,
+            )?.reviewStatus
+            status != "DISPUTED" && status != "SUPERSEDED"
+        }
+        val outgoing = edges.groupBy { it.subject }
+        val starts = edges.map { it.subject }.distinct().filter { it in terms }.sorted()
+        val targets = edges.map { it.objectValue }.distinct().filter { it in terms }.toSet()
+        if (starts.isEmpty() || targets.isEmpty()) return null
+
+        for (start in starts) {
+            val queue = ArrayDeque<RelationPathNode>()
+            queue.add(RelationPathNode(start, emptyList(), setOf(start)))
+            while (queue.isNotEmpty()) {
+                val current = queue.removeFirst()
+                if (current.steps.size >= maxDepth) continue
+                for (edge in outgoing[current.concept].orEmpty()) {
+                    if (edge.objectValue in current.visited) continue
+                    val path = current.steps + edge
+                    if (path.size >= 2 && edge.objectValue in targets) {
+                        val rendered = path.joinToString("\\n") { step ->
+                            val source = conceptRelations.provenanceFor(
+                                step.subject, step.relation, step.objectValue,
+                            )?.source ?: "UNKNOWN_SOURCE"
+                            "• ${step.subject} — ${step.relation} → ${step.objectValue} " +
+                                "(источник: ${source}; примеров: ${step.support})"
+                        }
+                        return "В памяти найден связанный путь:\\n$rendered\\n" +
+                            "Это цепочка отдельных обученных связей, а не доказательство прямой связи " +
+                            "между начальным и конечным понятиями. Новые факты не создавались."
+                    }
+                    queue.addLast(RelationPathNode(edge.objectValue, path, current.visited + edge.objectValue))
+                }
+            }
+        }
+        return null
+    }
+
     /**
      * Finds explicit learned triples whose subject occurs in the prompt.
      * Returned text is evidence retrieval, not decoder output or inferred truth.
