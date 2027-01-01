@@ -1176,11 +1176,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 parts[0] to parts[1].split(",").map(String::trim).filter(String::isNotBlank)
             } else null
         }.toList()
-        if (triples.size > 512 || sentencesText.length > 32_000 || reversePatternsText.length > 8_000 ||
-            reversePatterns.any { it.second.isEmpty() || it.second.size > 32 }) {
-            setAnsSequenceTrainingMessage("Слишком большой или некорректный набор. Лимиты: 512 троек, 32 000 символов предложений, 8 000 символов форм.")
-            return
-        }
         fun parseTermAliases(text: String): List<Pair<String, List<String>>> = text.lineSequence().mapNotNull { line ->
             val parts = line.split("|", limit = 2).map(String::trim)
             if (parts.size == 2 && parts.all(String::isNotBlank)) {
