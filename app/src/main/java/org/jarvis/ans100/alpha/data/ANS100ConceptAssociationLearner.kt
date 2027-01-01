@@ -136,9 +136,9 @@ class ANS100ConceptAssociationLearner {
         DataInputStream(ByteArrayInputStream(decoded)).use { input ->
             require(input.readInt() == SNAPSHOT_MAGIC)
             val restoredDocuments = input.readInt()
-            require(restoredDocuments in 1..MAX_DOCUMENTS)
+            require(restoredDocuments in 0..MAX_DOCUMENTS)
             val conceptCount = input.readInt()
-            require(conceptCount in 1..MAX_DOCUMENTS * MAX_CONCEPTS_PER_DOCUMENT)
+            require(conceptCount in 0..MAX_DOCUMENTS * MAX_CONCEPTS_PER_DOCUMENT)
             val concepts = LinkedHashMap<String, Int>()
             repeat(conceptCount) {
                 val concept = input.readUTF()
