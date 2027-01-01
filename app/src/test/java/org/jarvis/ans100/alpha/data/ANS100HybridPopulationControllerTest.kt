@@ -63,6 +63,7 @@ class ANS100HybridPopulationControllerTest {
         processed: Int = 20,
         pending: Int = 0,
         exhausted: Boolean = false,
+        activatedConnections: Set<String> = emptySet(),
     ): ANS100Decision {
         val actualSpikes = emitted ?: spikesForSignals(evidence, missingPopulation)
         return ANS100HybridPopulationController().decide(
@@ -70,10 +71,89 @@ class ANS100HybridPopulationControllerTest {
             understanding = understanding,
             telemetry = runTelemetry ?: buildTelemetry(actualSpikes),
             emittedSpikeNeuronIds = actualSpikes,
+            activatedConnectionIds = activatedConnections,
             processedEventCount = processed,
             pendingEvents = pending,
             budgetExhausted = exhausted,
         )
+    }
+
+    @Test
+    fun selectsOnlyMemoryWithUniqueStrongestObservedPropagation() {
+        val message = "Объясни, как работает сеть"
+        val understanding = LocalUnderstandingPipeline().analyze(message)
+        val bundle = TypedEvidenceEncoder().encode(
+            TypedEvidenceInput(
+                turnId = "hybrid-memory-selection",
+                rawUserMessage = message,
+                understanding = understanding,
+                approvedMemory = listOf(
+                    ApprovedMemoryEvidence("memory-selected", "project"),
+                    ApprovedMemoryEvidence("memory-other", "notes"),
+                ),
+            ),
+        )
+        val memoryRecords = bundle.records.filter {
+            it.feature == EvidenceFeature.APPROVED_MEMORY_REFERENCE
+        }
+        val selectedRecord = memoryRecords.single {
+            (it.value as EvidenceValue.Reference).value == "memory-selected"
+        }
+        val selectedInput = AndroidHybridEvidenceInputAdapter.neuronIdFor(selectedRecord)
+        val selectedProjection = AndroidHybridTopologyV2.evidenceAssociationProjection(selectedInput)
+        val propagatedEdges = selectedProjection.entries.take(2)
+        val spikes = spikesForSignals(bundle) + propagatedEdges.map { it.key }
+        val activated = propagatedEdges.map { it.value }.toSet()
+
+        val decision = decide(
+            bundle,
+            understanding,
+            emitted = spikes,
+            activatedConnections = activated,
+        )
+
+        assertEquals(ANS100DecisionStatus.SELECTED, decision.status)
+        assertEquals(listOf("memory-selected"), decision.selectedMemoryIds)
+        assertTrue(selectedRecord.recordId in decision.candidates.single {
+            it.candidateId == ANS100CandidateSlotContract.Slot.ANSWER.candidateId
+        }.supportingEvidenceIds)
+        decision.validateAgainst(bundle)
+    }
+
+    @Test
+    fun doesNotSelectMemoryWhenAssociationPropagationIsTied() {
+        val message = "Объясни, как работает сеть"
+        val understanding = LocalUnderstandingPipeline().analyze(message)
+        val bundle = TypedEvidenceEncoder().encode(
+            TypedEvidenceInput(
+                turnId = "hybrid-memory-tie",
+                rawUserMessage = message,
+                understanding = understanding,
+                approvedMemory = listOf(
+                    ApprovedMemoryEvidence("memory-one", "project"),
+                    ApprovedMemoryEvidence("memory-two", "notes"),
+                ),
+            ),
+        )
+        val memoryRecords = bundle.records.filter {
+            it.feature == EvidenceFeature.APPROVED_MEMORY_REFERENCE
+        }
+        val projections = memoryRecords.map { record ->
+            AndroidHybridTopologyV2.evidenceAssociationProjection(
+                AndroidHybridEvidenceInputAdapter.neuronIdFor(record),
+            ).entries.take(2)
+        }
+        val allTargets = projections.flatten().map { it.key }.toSet()
+        val allEdges = projections.flatten().map { it.value }.toSet()
+
+        val decision = decide(
+            bundle,
+            understanding,
+            emitted = spikesForSignals(bundle) + allTargets,
+            activatedConnections = allEdges,
+        )
+
+        assertTrue(decision.selectedMemoryIds.isEmpty())
     }
 
     @Test
