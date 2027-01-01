@@ -427,4 +427,65 @@ class ANS100ConceptRelationLearnerTest {
         )
     }
 
+    @Test
+    fun extractsTwoRelationsFromExplicitlyCoordinatedClauses() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+        ))
+
+        val extracted = learner.extractFromText(
+            "Процессор выполняет инструкции, а память хранит данные.",
+        )
+
+        assertEquals(
+            listOf(
+                ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+                ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ),
+            extracted,
+        )
+    }
+
+    @Test
+    fun splitsTwoClausesJoinedByAndWithoutMixingTheirTerms() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+        ))
+
+        val extracted = learner.extractFromText(
+            "Процессор выполняет инструкции и память хранит данные.",
+        )
+
+        assertEquals(
+            listOf(
+                ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+                ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ),
+            extracted,
+        )
+    }
+
+    @Test
+    fun rejectsThreePredicateClausesAndUnclearBoundaries() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ANS100ConceptRelationLearner.RelationExample("контроллер", "запускает", "задачи"),
+        ))
+
+        assertTrue(
+            learner.extractFromText(
+                "Процессор выполняет инструкции, память хранит данные, контроллер запускает задачи.",
+            ).isEmpty(),
+        )
+        assertTrue(
+            learner.extractFromText("Процессор выполняет инструкции память хранит данные.").isEmpty(),
+        )
+    }
+
 }
