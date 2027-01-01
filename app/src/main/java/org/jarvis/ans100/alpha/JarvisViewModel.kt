@@ -2669,7 +2669,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     val approvedMemoryEvidence = workspaceMemoryCache.snapshot().records
                         .asSequence()
                         .filter { it.userApproved && it.supersededById == null && it.content.isNotBlank() }
-                        .take(TypedEvidenceBundle.MAX_APPROVED_MEMORY_REFERENCES)
+                        .take(TypedEvidenceEncoder.MAX_APPROVED_MEMORY_REFERENCES)
                         .map { memory ->
                             ApprovedMemoryEvidence(
                                 referenceId = memory.id,
