@@ -294,12 +294,13 @@ class ANS100TrainableLanguageModule(
     @Synchronized
     fun learnConceptRelationsFromText(
         text: String,
+        exclusiveRelations: Set<String> = emptySet(),
     ): ANS100ConceptRelationLearner.ExtractionReport {
         check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
         val candidate = ANS100ConceptRelationLearner().also {
             it.restoreSnapshot(conceptRelations.exportSnapshot())
         }
-        val report = candidate.learnFromText(text)
+        val report = candidate.learnFromText(text, exclusiveRelations)
         if (report.accepted.isNotEmpty()) {
             persistCandidate(decoder, conceptAssociations, candidate)
             conceptRelations = candidate
