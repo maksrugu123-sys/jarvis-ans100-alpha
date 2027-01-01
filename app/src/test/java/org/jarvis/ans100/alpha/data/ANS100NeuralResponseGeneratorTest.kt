@@ -63,6 +63,58 @@ class ANS100NeuralResponseGeneratorTest {
     }
 
     @Test
+    fun relationPatternAuditRequiresIndependentRepeatedExamples() {
+        val module = ANS100TrainableLanguageModule(RelationMemoryStorage())
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("альфа", "содержит", "бета"),
+            ANS100ConceptRelationLearner.RelationExample("бета", "обрабатывает", "гамма"),
+            ANS100ConceptRelationLearner.RelationExample("дельта", "содержит", "эпсилон"),
+            ANS100ConceptRelationLearner.RelationExample("эпсилон", "обрабатывает", "дзета"),
+        ))
+
+        val answer = module.relationPatternAnswer("Какие закономерности ты заметил?")
+
+        assertTrue(answer != null)
+        assertTrue(answer!!.contains("содержит → обрабатывает"))
+        assertTrue(answer.contains("2 разных промежуточных понятий"))
+        assertTrue(answer.contains("предварительная закономерность"))
+        assertTrue(answer.contains("не доказывает причинность"))
+    }
+
+    @Test
+    fun relationPatternAuditLabelsSingleExampleAsWeakEvidence() {
+        val module = ANS100TrainableLanguageModule(RelationMemoryStorage())
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("альфа", "содержит", "бета"),
+            ANS100ConceptRelationLearner.RelationExample("бета", "обрабатывает", "гамма"),
+        ))
+
+        val answer = module.relationPatternAnswer("Покажи повторяющиеся закономерности")
+
+        assertTrue(answer != null)
+        assertTrue(answer!!.contains("единичное наблюдение"))
+        assertTrue(answer.contains("совпадение или случайность не исключены"))
+    }
+
+    @Test
+    fun relationPatternAuditExcludesCompetingSubjectPredicateValues() {
+        val module = ANS100TrainableLanguageModule(RelationMemoryStorage())
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("альфа", "содержит", "бета"),
+            ANS100ConceptRelationLearner.RelationExample("альфа", "содержит", "иота"),
+            ANS100ConceptRelationLearner.RelationExample("бета", "обрабатывает", "гамма"),
+            ANS100ConceptRelationLearner.RelationExample("дельта", "содержит", "эпсилон"),
+            ANS100ConceptRelationLearner.RelationExample("эпсилон", "обрабатывает", "дзета"),
+        ))
+
+        val answer = module.relationPatternAnswer("Найди закономерности")
+
+        assertTrue(answer != null)
+        assertTrue(answer!!.contains("не использовались (1)"))
+        assertFalse(answer.contains("альфа → бета → гамма"))
+    }
+
+    @Test
     fun responseIsGeneratedWithoutAnyLanguageModel() {
         val generator = ANS100NeuralResponseGenerator()
         val reply = generator.respond(
