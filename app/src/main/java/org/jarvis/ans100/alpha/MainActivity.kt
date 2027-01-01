@@ -4572,7 +4572,7 @@ private fun AnsSequenceTrainingPanel(
                     onValueChange = onReverseRelationPatternsChange,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Обратные формы: отношение | фразы через запятую") },
-                    placeholder = { Text("выполняет | выполняет\nхранит | хранится") },
+                    placeholder = { Text("выполняет | выполняет\nсоздаёт | создаёт") },
                     minLines = 2,
                     maxLines = 4,
                     enabled = !state.busy,
