@@ -320,6 +320,35 @@ class AndroidHybridTopologyV2Test {
     }
 
     @Test
+    fun fixedTopologyConnectivityAuditReportsRealPopulationCoverage() {
+        val audit = AndroidHybridTopologyV2.connectivityAudit()
+        assertEquals(8, audit.size)
+        assertEquals(AndroidHybridTopologyV2.EXPECTED_CONNECTION_COUNT,
+            audit.sumOf { it.outgoingConnectionCount })
+        assertEquals(AndroidHybridTopologyV2.EXPECTED_CONNECTION_COUNT,
+            audit.sumOf { it.incomingConnectionCount })
+        audit.forEach { population ->
+            assertTrue(population.neuronsWithIncoming in 0..population.neuronCount)
+            assertTrue(population.neuronsWithOutgoing in 0..population.neuronCount)
+            assertTrue(population.isolatedNeuronCount in 0..population.neuronCount)
+        }
+
+        val canonical = audit.single { it.populationId == "canonical_readout" }
+        assertEquals(0, canonical.incomingConnectionCount)
+        assertEquals(0, canonical.outgoingConnectionCount)
+        assertEquals(canonical.neuronCount, canonical.isolatedNeuronCount)
+
+        val decision = audit.single { it.populationId == "decision_readout" }
+        assertTrue(decision.incomingConnectionCount > 0)
+        assertEquals(0, decision.outgoingConnectionCount)
+        assertEquals(0, decision.isolatedNeuronCount)
+
+        val planning = audit.single { it.populationId == "goal_planning" }
+        assertTrue(planning.incomingConnectionCount > 0)
+        assertEquals(0, planning.outgoingConnectionCount)
+    }
+
+    @Test
     fun opensSeparateV2DatabaseAndInitializationIsIdempotent() {
         assertNotEquals(
             AndroidSparseNeuronNetwork.DEFAULT_DATABASE_NAME,
