@@ -1119,6 +1119,8 @@ class ANS100TrainableLanguageModule(
 
     private companion object {
         const val MAX_CONTEXT_CHARS = 4_000
+        const val MAX_MEMORY_AUDIT_RECORDS = 4
+        const val MAX_MEMORY_AUDIT_TEXT_CHARS = 2_048
         const val MODULE_SNAPSHOT_MAGIC = "ANS100-MODULE-6"
         
         
