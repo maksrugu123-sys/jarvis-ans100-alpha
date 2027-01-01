@@ -323,6 +323,7 @@ class AndroidHybridTopologyV2Test {
     fun fixedTopologyConnectivityAuditReportsRealPopulationCoverage() {
         val audit = AndroidHybridTopologyV2.connectivityAudit()
         assertEquals(8, audit.size)
+        assertEquals(600, audit.sumOf { it.isolatedNeuronCount })
         assertEquals(AndroidHybridTopologyV2.EXPECTED_CONNECTION_COUNT,
             audit.sumOf { it.outgoingConnectionCount })
         assertEquals(AndroidHybridTopologyV2.EXPECTED_CONNECTION_COUNT,
