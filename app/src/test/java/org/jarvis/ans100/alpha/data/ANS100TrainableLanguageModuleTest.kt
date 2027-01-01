@@ -380,12 +380,14 @@ class ANS100TrainableLanguageModuleTest {
         val module = ANS100TrainableLanguageModule(storage)
         module.trainConceptRelations(listOf(
             ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
+            ANS100ConceptRelationLearner.RelationExample("процессор", "проверяет", "инструкция"),
         ))
-        val observation = listOf(
+        assertEquals(0, module.observeConceptTermForms(listOf(
             ANS100ConceptRelationLearner.RelationExample("процессором", "выполняет", "инструкцию"),
-        )
-        assertEquals(0, module.observeConceptTermForms(observation))
-        assertEquals(2, module.observeConceptTermForms(observation))
+        )))
+        assertEquals(2, module.observeConceptTermForms(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессором", "проверяет", "инструкцию"),
+        )))
         val restored = ANS100TrainableLanguageModule(storage)
         val report = restored.learnConceptRelationsFromText("Процессором выполняет инструкцию.")
         assertEquals(
@@ -393,6 +395,5 @@ class ANS100TrainableLanguageModuleTest {
             report.accepted,
         )
     }
-
 
 }
