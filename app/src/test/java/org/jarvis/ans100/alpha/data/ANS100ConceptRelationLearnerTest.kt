@@ -213,4 +213,50 @@ class ANS100ConceptRelationLearnerTest {
         assertEquals(1, learner.extractFromText("Процессор выполняет команды.").size)
     }
 
+    @Test
+    fun explicitlyLearnedReverseWordOrderMapsObjectRelationSubjectCorrectly() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+        ))
+        learner.addReverseRelationPatterns("выполняет", listOf("выполняет"))
+
+        val extracted = learner.extractFromText("Инструкции выполняет процессор.")
+        assertEquals(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции")),
+            extracted,
+        )
+    }
+
+    @Test
+    fun reversePatternsArePersistedAndCannotCollideWithForwardAliases() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+        ))
+        learner.addReverseRelationPatterns("выполняет", listOf("выполняет"))
+        val restored = ANS100ConceptRelationLearner()
+        restored.restoreSnapshot(learner.exportSnapshot())
+        assertEquals(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции")),
+            restored.extractFromText("Инструкции выполняет процессор."),
+        )
+        try {
+            restored.addRelationAliases("выполняет", listOf("выполняет"))
+            throw AssertionError("same surface cannot have two word-order meanings")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+    }
+
+    @Test
+    fun reverseOrderIsNotGuessedWithoutExplicitSupervision() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+        ))
+        assertTrue(learner.extractFromText("Инструкции выполняет процессор.").isEmpty())
+    }
+
+
 }
