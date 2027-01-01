@@ -102,7 +102,7 @@ class ANS100HybridPopulationControllerTest {
         val selectedInput = AndroidHybridEvidenceInputAdapter.neuronIdFor(selectedRecord)
         val selectedProjection = AndroidHybridTopologyV2.evidenceAssociationProjection(selectedInput)
         val propagatedEdges = selectedProjection.entries.take(2)
-        val spikes = spikesForSignals(bundle) + propagatedEdges.map { it.key }
+        val spikes = spikesForSignals(bundle) + selectedInput + propagatedEdges.map { it.key }
         val activated = propagatedEdges.map { it.value }.toSet()
 
         val decision = decide(
@@ -149,7 +149,9 @@ class ANS100HybridPopulationControllerTest {
         val decision = decide(
             bundle,
             understanding,
-            emitted = spikesForSignals(bundle) + allTargets,
+            emitted = spikesForSignals(bundle) + memoryRecords.map {
+                AndroidHybridEvidenceInputAdapter.neuronIdFor(it)
+            } + allTargets,
             activatedConnections = allEdges,
         )
 
