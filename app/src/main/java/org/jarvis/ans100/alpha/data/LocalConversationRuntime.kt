@@ -251,6 +251,8 @@ data class DialogueNeuralAnalysis(
     val hybridNetworkStats: AndroidNeuronNetworkStats? = null,
     /** Per-population counters accumulated across all bounded passes in this turn. */
     val hybridPopulationActivity: List<AndroidNeuronPopulationActivity> = emptyList(),
+    /** Authoritative hybrid controller decision for this exact dialogue turn. */
+    val hybridDecision: ANS100Decision? = null,
 ) {
     init {
         require(networkNeuronCount in 0..10_000)
