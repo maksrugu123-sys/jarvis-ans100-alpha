@@ -229,4 +229,31 @@ class ANS100TrainableLanguageModuleTest {
         assertEquals(module.associationContext("кот"), restored.associationContext("кот"))
     }
 
+
+    @Test
+    fun explicitConceptRelationsPersistWithTheTrainableModule() {
+        val storage = MemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        module.trainPairs(List(4) { "процессор" to "выполняет инструкции" }, epochs = 2)
+        val count = module.trainConceptRelations(
+            listOf(
+                ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+                ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ),
+        )
+        assertEquals(2, count)
+        assertEquals("инструкции", module.findConceptRelations("процессор", "выполняет").single().objectValue)
+
+        val restored = ANS100TrainableLanguageModule(storage)
+        assertEquals(
+            module.findConceptRelations("процессор", "выполняет"),
+            restored.findConceptRelations("ПРОЦЕССОР", "ВЫПОЛНЯЕТ"),
+        )
+        assertEquals(
+            module.findConceptRelations("память"),
+            restored.findConceptRelations("память"),
+        )
+    }
+
+
 }
