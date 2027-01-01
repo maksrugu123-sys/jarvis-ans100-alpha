@@ -167,9 +167,15 @@ class ANS100NeuralResponseGenerator(
         }
         val decisionContext = hybridDecision?.let { buildHybridDecisionContext(it, memories) }.orEmpty()
         val selectedDecisionMemoryIds = hybridDecision?.selectedMemoryIds.orEmpty()
-        val decisionMemoryContextPrepared = selectedDecisionMemoryIds.any { memoryId ->
-            memories.any { it.id == memoryId && it.userApproved && it.supersededById == null && it.content.isNotBlank() }
-        }
+            .filter { memoryId ->
+                memories.any {
+                    it.id == memoryId && it.userApproved &&
+                        it.supersededById == null && it.content.isNotBlank()
+                }
+            }
+            .distinct()
+            .take(MAX_MEMORIES_PER_REPLY)
+        val decisionMemoryContextPrepared = selectedDecisionMemoryIds.isNotEmpty()
         val selectedDecisionCandidateId = hybridDecision?.selectedCandidateId
         val selectedDecisionCandidate = hybridDecision?.candidates?.firstOrNull {
             it.candidateId == selectedDecisionCandidateId
