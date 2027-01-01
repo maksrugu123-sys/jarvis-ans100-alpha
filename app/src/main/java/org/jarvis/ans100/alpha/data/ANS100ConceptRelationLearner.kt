@@ -247,6 +247,7 @@ class ANS100ConceptRelationLearner {
                     // Split only when one explicit coordinator separates two known predicates.
                     if (connector.size != 1) {
                         previousSentenceSubject = null
+                        previousSentenceObject = null
                         return@forEach
                     }
                     val splitAt = first.second.range.last + 1 + connector.single().range.first
@@ -265,6 +266,7 @@ class ANS100ConceptRelationLearner {
                         Regex.escape(sentence.substring(firstMatch.range.first, firstMatch.range.last + 1))
                             .let { Regex(it).find(firstClause) ?: run {
                                 previousSentenceSubject = null
+                                previousSentenceObject = null
                                 return@forEach
                             } },
                         first.third, previousSentenceSubject, previousSentenceObject,
