@@ -3901,7 +3901,7 @@ private fun JarvisTerminalScreen(
                 border = BorderStroke(1.dp, Color(0xFF245477))) {
                 Column(Modifier.fillMaxWidth().padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Импульсы, созданные на каждом зафиксированном шаге модели · последние 120 точек",
+                    Text("Импульсы на контрольных точках нейронного прохода · последние 120 точек",
                         color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
                     if (activityTimeline.isEmpty()) {
                         Text("Шкала появится после первого нейронного прохода.",
