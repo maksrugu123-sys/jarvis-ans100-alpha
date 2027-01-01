@@ -344,19 +344,29 @@ class ANS100ConceptRelationLearner {
         val observed = surface.substringAfterLast(' ')
         val lemma = canonical.substringAfterLast(' ')
         if (observed.length <= 2 || lemma.length <= 2) return false
-        val pairs = when {
-            lemma.endsWith("а") -> listOf("ы", "е", "у", "ой", "ам", "ами")
-            lemma.endsWith("я") -> listOf("и", "е", "ю", "ей", "ям", "ями")
-            lemma.endsWith("о") -> listOf("а", "у", "ом", "е", "ам", "ами")
-            lemma.endsWith("е") -> listOf("я", "ю", "ем", "и", "ям", "ями")
+        val candidates = when {
+            lemma.endsWith("а") -> {
+                val stem = lemma.dropLast(1)
+                listOf("ы", "е", "у", "ой", "ам", "ами").map { stem + it }
+            }
+            lemma.endsWith("я") -> {
+                val stem = lemma.dropLast(1)
+                listOf("и", "е", "ю", "ей", "ям", "ями").map { stem + it }
+            }
+            lemma.endsWith("о") -> {
+                val stem = lemma.dropLast(1)
+                listOf("а", "у", "ом", "е", "ам", "ами").map { stem + it }
+            }
+            lemma.endsWith("е") -> {
+                val stem = lemma.dropLast(1)
+                listOf("я", "ю", "ем", "и", "ям", "ями").map { stem + it }
+            }
             lemma.endsWith("ь") -> emptyList()
-            lemma.last().isLetter() -> listOf("а", "у", "ом", "ем", "е", "ы", "и", "ов", "ам", "ами")
+            lemma.last().isLetter() -> listOf("а", "у", "ом", "ем", "е", "ы", "и", "ов", "ам", "ами").map { lemma + it }
             else -> emptyList()
         }
-        val stem = lemma.dropLast(1)
-        return pairs.any { ending ->
-            observed == stem + ending && ending != lemma.takeLast(1)
-        } && surface.substringBeforeLast(' ', "") == canonical.substringBeforeLast(' ', "")
+        return observed in candidates &&
+            surface.substringBeforeLast(' ', "") == canonical.substringBeforeLast(' ', "")
     }
 
     fun extractFromText(text: String): List<RelationExample> {
