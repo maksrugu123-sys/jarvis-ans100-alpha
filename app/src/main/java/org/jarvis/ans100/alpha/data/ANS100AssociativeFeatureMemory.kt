@@ -41,7 +41,7 @@ internal object ANS100MorphologicalNormalizer {
     fun normalize(token: String): String {
         if (token.length < 4) return token
         if (token.all { it.isDigit() }) return token
-        val isCyrillic = token.any { it in '\\u0400'..'\\u04FF' }
+        val isCyrillic = token.any { it in '\u0400'..'\u04FF' }
         if (isCyrillic) {
             val suffix = russianSuffixes.firstOrNull {
                 token.endsWith(it) && token.length - it.length >= 3
