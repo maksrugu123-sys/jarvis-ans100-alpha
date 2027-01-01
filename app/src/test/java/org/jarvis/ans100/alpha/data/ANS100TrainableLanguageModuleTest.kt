@@ -411,4 +411,13 @@ class ANS100TrainableLanguageModuleTest {
         assertEquals("память", restored.findConceptRelations("процессор", "контролирует").single().objectValue)
     }
 
+    @Test
+    fun relationProvenanceIsExposedThroughTrainableModule() {
+        val storage = MemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+        ))
+        assertEquals("TRAINING_DATA", module.conceptRelationProvenance("процессор", "выполняет", "инструкции")?.source)
+    }
 }
