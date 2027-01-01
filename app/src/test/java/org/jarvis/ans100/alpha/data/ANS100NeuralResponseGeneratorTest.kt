@@ -6,6 +6,39 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ANS100NeuralResponseGeneratorTest {
+    private class RelationMemoryStorage : ANS100SequenceModelStorage {
+        var snapshot: String? = null
+        override fun readSnapshot(): String? = snapshot
+        override fun writeSnapshot(snapshot: String): Boolean {
+            this.snapshot = snapshot
+            return true
+        }
+        override fun clearSnapshot(): Boolean {
+            snapshot = null
+            return true
+        }
+    }
+
+    @Test
+    fun factualQuestionUsesRetrievedRelationInsteadOfGenericTemplateOrDecoder() {
+        val module = ANS100TrainableLanguageModule(RelationMemoryStorage())
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+        ))
+        val generator = ANS100NeuralResponseGenerator(sequenceLanguageModule = module)
+        val prompt = "Что хранит память?"
+        val reply = generator.respond(
+            prompt, emptyList(), emptyList(), null,
+            LocalUnderstandingPipeline().analyze(prompt), null,
+        )
+
+        assertTrue(reply.contains("память — хранит — данные"))
+        assertTrue(reply.contains("TRAINING_DATA"))
+        assertTrue(reply.contains("не независимо проверенные факты"))
+        assertEquals("retrieved_concept_relation", generator.lastTrace.strategy)
+        assertEquals("persistent_relation_memory_with_provenance", generator.lastTrace.source)
+    }
+
     @Test
     fun responseIsGeneratedWithoutAnyLanguageModel() {
         val generator = ANS100NeuralResponseGenerator()
