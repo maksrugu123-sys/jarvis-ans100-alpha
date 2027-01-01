@@ -243,7 +243,10 @@ class ANS100ConceptRelationLearner {
                     val between = sentence.substring(first.second.range.last + 1, second.second.range.first)
                     val connector = CLAUSE_CONNECTOR.findAll(between).toList()
                     // Split only when one explicit coordinator separates two known predicates.
-                    if (connector.size != 1) return@forEach
+                    if (connector.size != 1) {
+                        previousSentenceSubject = null
+                        return@forEach
+                    }
                     val splitAt = first.second.range.last + 1 + connector.single().range.first
                     val firstClause = sentence.substring(0, splitAt).trim()
                     val secondClause = sentence.substring(splitAt + connector.single().value.length).trim()
@@ -251,17 +254,26 @@ class ANS100ConceptRelationLearner {
                     val secondMatch = second.second
                     val firstLocal = firstClause.indexOf(sentence.substring(firstMatch.range.first, firstMatch.range.last + 1))
                     val secondLocal = secondClause.indexOf(sentence.substring(secondMatch.range.first, secondMatch.range.last + 1))
-                    if (firstLocal < 0 || secondLocal < 0) return@forEach
+                    if (firstLocal < 0 || secondLocal < 0) {
+                        previousSentenceSubject = null
+                        return@forEach
+                    }
                     extractFromClause(
                         firstClause, first.first,
                         Regex.escape(sentence.substring(firstMatch.range.first, firstMatch.range.last + 1))
-                            .let { Regex(it).find(firstClause) ?: return@forEach },
-                        first.third,
-                    , previousSentenceSubject)?.let(sentenceResults::add)
+                            .let { Regex(it).find(firstClause) ?: run {
+                                previousSentenceSubject = null
+                                return@forEach
+                            } },
+                        first.third, previousSentenceSubject,
+                    )?.let(sentenceResults::add)
                     extractFromClause(
                         secondClause, second.first,
                         Regex.escape(sentence.substring(secondMatch.range.first, secondMatch.range.last + 1))
-                            .let { Regex(it).find(secondClause) ?: return@forEach },
+                            .let { Regex(it).find(secondClause) ?: run {
+                                previousSentenceSubject = null
+                                return@forEach
+                            } },
                         second.third, previousSentenceSubject,
                     )?.let(sentenceResults::add)
                 }
