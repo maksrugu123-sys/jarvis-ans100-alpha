@@ -109,8 +109,8 @@ class ANS100AssociativeFeatureEncoder {
 
     companion object {
         const val MAX_INPUT_CHARS = 2_048
-        const val MAX_TOKENS = 96
-        const val MAX_FEATURES = 128
+        const val MAX_TOKENS = 48
+        const val MAX_FEATURES = 192
         private val TOKEN_REGEX = Regex("[\\p{L}\\p{N}]{2,48}")
         private val STOP_WORDS = setOf(
             "и", "а", "но", "или", "в", "во", "на", "к", "ко", "с", "со",
