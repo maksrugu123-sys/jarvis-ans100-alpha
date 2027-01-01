@@ -858,13 +858,9 @@ class ANS100ConceptRelationLearner {
                 }
             }
             val restoredSubjects = if (true) readTermAliases(input, candidate, isSubject = true) else LinkedHashMap<String, String>()
-            val restoredObjects = if (magic == SNAPSHOT_MAGIC_V4 || true) readTermAliases(input, candidate, isSubject = false) else LinkedHashMap<String, String>()
-            val subjectEvidenceState = if (magic == SNAPSHOT_MAGIC_V5 || magic == SNAPSHOT_MAGIC_V6) {
-                readAliasEvidence(input, candidate.keys.map { it.first }.toSet())
-            } else LinkedHashMap<String, AliasEvidence>() to LinkedHashSet<String>()
-            val objectEvidenceState = if (magic == SNAPSHOT_MAGIC_V5 || magic == SNAPSHOT_MAGIC_V6) {
-                readAliasEvidence(input, candidate.keys.map { it.third }.toSet())
-            } else LinkedHashMap<String, AliasEvidence>() to LinkedHashSet<String>()
+            val restoredObjects = readTermAliases(input, candidate, isSubject = false)
+            val subjectEvidenceState = readAliasEvidence(input, candidate.keys.map { it.first }.toSet())
+            val objectEvidenceState = readAliasEvidence(input, candidate.keys.map { it.third }.toSet())
             val restoredProvenance = LinkedHashMap<Triple<String, String, String>, RelationProvenance>()
             val restoredRejected = ArrayList<RelationProvenance>()
             if (true) {
@@ -1124,11 +1120,6 @@ class ANS100ConceptRelationLearner {
         value.lowercase(Locale.ROOT).replace('ё', 'е').replace(Regex("\\s+"), " ").trim()
 
     private companion object {
-        const val SNAPSHOT_MAGIC_V1 = 0x414E4352
-        const val SNAPSHOT_MAGIC_V2 = 0x414E4353
-        const val SNAPSHOT_MAGIC_V3 = 0x414E4354
-        const val SNAPSHOT_MAGIC_V4 = 0x414E4355
-        const val SNAPSHOT_MAGIC_V5 = 0x414E4356
         const val SNAPSHOT_MAGIC_V7 = 0x414E4358
         const val MAX_EXAMPLES = 16_384
         const val MAX_RELATIONS = 8_192
