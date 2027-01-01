@@ -241,7 +241,11 @@ class ANS100ConceptRelationLearner {
                 2 -> {
                     val first = matches[0]
                     val second = matches[1]
-                    if (first.second.range.first >= second.second.range.first) return@forEach
+                    if (first.second.range.first >= second.second.range.first) {
+                        previousSentenceSubject = null
+                        previousSentenceObject = null
+                        return@forEach
+                    }
                     val between = sentence.substring(first.second.range.last + 1, second.second.range.first)
                     val connector = CLAUSE_CONNECTOR.findAll(between).toList()
                     // Split only when one explicit coordinator separates two known predicates.
@@ -259,6 +263,7 @@ class ANS100ConceptRelationLearner {
                     val secondLocal = secondClause.indexOf(sentence.substring(secondMatch.range.first, secondMatch.range.last + 1))
                     if (firstLocal < 0 || secondLocal < 0) {
                         previousSentenceSubject = null
+                        previousSentenceObject = null
                         return@forEach
                     }
                     extractFromClause(
@@ -276,6 +281,7 @@ class ANS100ConceptRelationLearner {
                         Regex.escape(sentence.substring(secondMatch.range.first, secondMatch.range.last + 1))
                             .let { Regex(it).find(secondClause) ?: run {
                                 previousSentenceSubject = null
+                                previousSentenceObject = null
                                 return@forEach
                             } },
                         second.third, previousSentenceSubject, previousSentenceObject,
