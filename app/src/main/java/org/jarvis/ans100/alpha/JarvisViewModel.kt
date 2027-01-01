@@ -1148,6 +1148,53 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** Adds explicit relation triples, then extracts only their known relation phrases from sentences. */
+    fun trainConceptRelationsAsync(triplesText: String, sentencesText: String) {
+        val current = mutableState.value.sequenceTraining
+        if (current.busy) return
+        val triples = triplesText.lineSequence().mapNotNull { line ->
+            val parts = line.split("|", limit = 3).map(String::trim)
+            if (parts.size == 3 && parts.all(String::isNotBlank)) {
+                org.jarvis.ans100.alpha.data.ANS100ConceptRelationLearner.RelationExample(
+                    parts[0], parts[1], parts[2],
+                )
+            } else null
+        }.toList()
+        if (triples.isEmpty()) {
+            setAnsSequenceTrainingMessage("Добавь хотя бы одну тройку в формате: субъект | отношение | объект.")
+            return
+        }
+        if (triples.size > 512 || sentencesText.length > 32_000) {
+            setAnsSequenceTrainingMessage("Слишком большой набор отношений или предложений. Лимит: 512 троек и 32 000 символов.")
+            return
+        }
+        mutableState.value = mutableState.value.copy(sequenceTraining = current.copy(
+            busy = true,
+            message = "Обучение отношениям и проверка предложений выполняются локально…",
+        ))
+        sequenceTrainingExecutor.execute {
+            val result = runCatching {
+                sequenceLanguageModule.addConceptRelations(triples)
+                val report = if (sentencesText.isBlank()) null
+                    else sequenceLanguageModule.learnConceptRelationsFromText(sentencesText)
+                triples.size to report
+            }
+            mainHandler.post {
+                val previous = mutableState.value.sequenceTraining
+                mutableState.value = mutableState.value.copy(sequenceTraining = previous.copy(
+                    busy = false,
+                    message = result.fold(
+                        { (seedCount, report) ->
+                            if (report == null) "Сохранено явных троек: $seedCount. Новые предложения не передавались."
+                            else "Исходных троек: $seedCount; найдено кандидатов: ${report.extracted.size}; добавлено: ${report.accepted.size}; конфликтов: ${report.conflicts.size}; отклонено предложений: ${report.rejectedSentenceCount}. Автоматический разбор использует только заранее обученные фразы отношений."
+                        },
+                        { "Ошибка обучения отношений: ${it.message ?: "неизвестная ошибка"}" },
+                    ),
+                ))
+            }
+        }
+    }
+
     fun trainAnsSequencePairsAsync(examples: List<Pair<String, String>>, epochs: Int) {
         val current = mutableState.value.sequenceTraining
         if (current.busy) return
