@@ -31,6 +31,8 @@ class ANS100ConceptRelationLearner {
     private val frequencies = LinkedHashMap<Triple<String, String, String>, Int>()
     /** Explicitly supervised surface forms mapped to canonical relation labels. */
     private val relationAliases = LinkedHashMap<String, String>()
+    /** Explicitly supervised object-relation-subject surface patterns. */
+    private val reverseRelationPatterns = LinkedHashMap<String, String>()
 
     val relationCount: Int get() = frequencies.size
     val isTrained: Boolean get() = frequencies.isNotEmpty()
@@ -97,24 +99,66 @@ class ANS100ConceptRelationLearner {
         return relationAliases.size
     }
 
+
+    /**
+     * Registers surface forms that explicitly use object-relation-subject order.
+     * Example: "инструкции выполняет процессор" maps to
+     * (процессор, выполняет, инструкции). This is not inferred automatically.
+     */
+    fun addReverseRelationPatterns(canonicalRelation: String, surfaceForms: List<String>): Int {
+        val canonical = normalize(canonicalRelation)
+        require(canonical.isNotBlank() && canonical.length <= MAX_TERM_CHARS)
+        require(frequencies.keys.any { it.second == canonical }) {
+            "canonical relation must exist in explicit training triples"
+        }
+        require(surfaceForms.isNotEmpty() && surfaceForms.size <= MAX_ALIASES_PER_CALL)
+        val candidate = LinkedHashMap(reverseRelationPatterns)
+        surfaceForms.forEach { raw ->
+            val surface = normalize(raw)
+            require(surface.isNotBlank() && surface.length <= MAX_TERM_CHARS)
+            require(surface.split(Regex("\\s+")).size <= MAX_RELATION_WORDS)
+            require(surface !in relationAliases) {
+                "surface form is already registered as subject-relation-object order"
+            }
+            val previous = candidate[surface]
+            require(previous == null || previous == canonical) {
+                "surface form is already assigned to another relation"
+            }
+            candidate[surface] = canonical
+        }
+        require(candidate.size <= MAX_RELATION_ALIASES)
+        reverseRelationPatterns.clear()
+        reverseRelationPatterns.putAll(candidate)
+        return reverseRelationPatterns.size
+    }
+
     fun extractFromText(text: String): List<RelationExample> {
         require(text.isNotBlank() && text.length <= MAX_TEXT_CHARS)
-        val knownRelations = (frequencies.keys.map { it.second } + relationAliases.keys)
+        val forwardSurfaces = (frequencies.keys.map { it.second } + relationAliases.keys)
             .distinct().sortedByDescending { it.length }
-        if (knownRelations.isEmpty()) return emptyList()
+        val reverseSurfaces = reverseRelationPatterns.keys.sortedByDescending { it.length }
+        if (forwardSurfaces.isEmpty() && reverseSurfaces.isEmpty()) return emptyList()
         val results = LinkedHashSet<RelationExample>()
         text.split(SENTENCE_BOUNDARY).take(MAX_SENTENCES).forEach { rawSentence ->
             val sentence = normalize(rawSentence).trim()
             if (sentence.isBlank()) return@forEach
-            val matches = knownRelations.flatMap { surface ->
-                val pattern = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(surface) + "(?![\\p{L}\\p{N}])")
-                pattern.findAll(sentence).map { (relationAliases[surface] ?: surface) to it }.toList()
+            val matches = buildList {
+                forwardSurfaces.forEach { surface ->
+                    val pattern = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(surface) + "(?![\\p{L}\\p{N}])")
+                    pattern.findAll(sentence).forEach { add(Triple(relationAliases[surface] ?: surface, it, false)) }
+                }
+                reverseSurfaces.forEach { surface ->
+                    val pattern = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(surface) + "(?![\\p{L}\\p{N}])")
+                    pattern.findAll(sentence).forEach { add(Triple(reverseRelationPatterns.getValue(surface), it, true)) }
+                }
             }
             // Avoid fabricating a single subject/object pair from coordinated clauses.
             if (matches.size != 1) return@forEach
-            val (relation, match) = matches.single()
-            val subject = cleanTerm(sentence.substring(0, match.range.first))
-            val objectValue = cleanTerm(sentence.substring(match.range.last + 1))
+            val (relation, match, reversed) = matches.single()
+            val left = cleanTerm(sentence.substring(0, match.range.first))
+            val right = cleanTerm(sentence.substring(match.range.last + 1))
+            val subject = if (reversed) right else left
+            val objectValue = if (reversed) left else right
             if (isUsableTerm(subject) && isUsableTerm(objectValue)) {
                 results += RelationExample(subject, relation, objectValue)
             }
@@ -207,7 +251,7 @@ class ANS100ConceptRelationLearner {
     fun exportSnapshot(): String {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { output ->
-            output.writeInt(SNAPSHOT_MAGIC_V2)
+            output.writeInt(SNAPSHOT_MAGIC_V3)
             output.writeInt(frequencies.size)
             frequencies.toSortedMap(compareBy<Triple<String, String, String>>({ it.first }, { it.second }, { it.third }))
                 .forEach { (key, support) ->
@@ -218,6 +262,11 @@ class ANS100ConceptRelationLearner {
                 }
             output.writeInt(relationAliases.size)
             relationAliases.toSortedMap().forEach { (surface, canonical) ->
+                output.writeUTF(surface)
+                output.writeUTF(canonical)
+            }
+            output.writeInt(reverseRelationPatterns.size)
+            reverseRelationPatterns.toSortedMap().forEach { (surface, canonical) ->
                 output.writeUTF(surface)
                 output.writeUTF(canonical)
             }
@@ -232,7 +281,7 @@ class ANS100ConceptRelationLearner {
         val candidate = LinkedHashMap<Triple<String, String, String>, Int>()
         DataInputStream(ByteArrayInputStream(decoded)).use { input ->
             val magic = input.readInt()
-            require(magic == SNAPSHOT_MAGIC_V1 || magic == SNAPSHOT_MAGIC_V2)
+            require(magic == SNAPSHOT_MAGIC_V1 || magic == SNAPSHOT_MAGIC_V2 || magic == SNAPSHOT_MAGIC_V3)
             val count = input.readInt()
             require(count in 0..MAX_RELATIONS)
             repeat(count) {
@@ -246,7 +295,7 @@ class ANS100ConceptRelationLearner {
                 require(candidate.put(Triple(subject, relation, objectValue), support) == null)
             }
             val aliases = LinkedHashMap<String, String>()
-            if (magic == SNAPSHOT_MAGIC_V2) {
+            if (magic == SNAPSHOT_MAGIC_V2 || magic == SNAPSHOT_MAGIC_V3) {
                 val aliasCount = input.readInt()
                 require(aliasCount in 0..MAX_RELATION_ALIASES)
                 repeat(aliasCount) {
@@ -259,11 +308,28 @@ class ANS100ConceptRelationLearner {
                     require(aliases.put(surface, canonical) == null)
                 }
             }
+            val reversePatterns = LinkedHashMap<String, String>()
+            if (magic == SNAPSHOT_MAGIC_V3) {
+                val reverseCount = input.readInt()
+                require(reverseCount in 0..MAX_RELATION_ALIASES)
+                repeat(reverseCount) {
+                    val surface = input.readUTF()
+                    val canonical = input.readUTF()
+                    require(surface.isNotBlank() && canonical.isNotBlank())
+                    require(surface.length <= MAX_TERM_CHARS && canonical.length <= MAX_TERM_CHARS)
+                    require(surface.split(Regex("\\s+")).size <= MAX_RELATION_WORDS)
+                    require(candidate.keys.any { it.second == canonical })
+                    require(surface !in aliases)
+                    require(reversePatterns.put(surface, canonical) == null)
+                }
+            }
             require(input.available() == 0)
             frequencies.clear()
             frequencies.putAll(candidate)
             relationAliases.clear()
             relationAliases.putAll(aliases)
+            reverseRelationPatterns.clear()
+            reverseRelationPatterns.putAll(reversePatterns)
             return@use
         }
     }
@@ -294,6 +360,7 @@ class ANS100ConceptRelationLearner {
     private companion object {
         const val SNAPSHOT_MAGIC_V1 = 0x414E4352
         const val SNAPSHOT_MAGIC_V2 = 0x414E4353
+        const val SNAPSHOT_MAGIC_V3 = 0x414E4354
         const val MAX_EXAMPLES = 16_384
         const val MAX_RELATIONS = 8_192
         const val MAX_RELATION_ALIASES = 4_096
