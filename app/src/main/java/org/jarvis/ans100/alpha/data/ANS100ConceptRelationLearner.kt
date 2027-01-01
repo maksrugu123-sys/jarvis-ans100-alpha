@@ -87,6 +87,9 @@ class ANS100ConceptRelationLearner {
             val surface = normalize(raw)
             require(surface.isNotBlank() && surface.length <= MAX_TERM_CHARS)
             require(surface.split(Regex("\\s+")).size <= MAX_RELATION_WORDS)
+            require(surface !in reverseRelationPatterns) {
+                "surface form is already registered for reverse word order"
+            }
             val previous = candidate[surface]
             require(previous == null || previous == canonical) {
                 "surface form is already assigned to another relation"
@@ -134,7 +137,11 @@ class ANS100ConceptRelationLearner {
 
     fun extractFromText(text: String): List<RelationExample> {
         require(text.isNotBlank() && text.length <= MAX_TEXT_CHARS)
+        // A surface explicitly assigned to reverse order is excluded from forward
+        // matching; the same phrase cannot safely encode both directions without
+        // additional syntactic evidence.
         val forwardSurfaces = (frequencies.keys.map { it.second } + relationAliases.keys)
+            .filter { it !in reverseRelationPatterns }
             .distinct().sortedByDescending { it.length }
         val reverseSurfaces = reverseRelationPatterns.keys.sortedByDescending { it.length }
         if (forwardSurfaces.isEmpty() && reverseSurfaces.isEmpty()) return emptyList()
