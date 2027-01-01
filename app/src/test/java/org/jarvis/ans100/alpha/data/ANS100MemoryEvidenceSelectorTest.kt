@@ -67,4 +67,37 @@ class ANS100MemoryEvidenceSelectorTest {
             listOf(ANS100MemoryEvidenceSelector.Signal(invalid, setOf(1))),
         )
     }
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsInactiveMemoryInputEvenWhenTargetsArePresent() {
+        val inactive = record("inactive").copy(activation = 0.0)
+        ANS100MemoryEvidenceSelector().select(
+            listOf(ANS100MemoryEvidenceSelector.Signal(inactive, setOf(1))),
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsDuplicateReferencesWithDifferentRecordIds() {
+        val first = record("same")
+        val duplicate = first.copy(recordId = "memory:duplicate")
+        ANS100MemoryEvidenceSelector().select(
+            listOf(
+                ANS100MemoryEvidenceSelector.Signal(first, setOf(1, 2)),
+                ANS100MemoryEvidenceSelector.Signal(duplicate, setOf(3)),
+            ),
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsOutOfRangePropagatedNeuronIds() {
+        val memory = record("out-of-range")
+        ANS100MemoryEvidenceSelector().select(
+            listOf(
+                ANS100MemoryEvidenceSelector.Signal(
+                    memory,
+                    setOf(AndroidHybridTopologyV2.NEURON_COUNT),
+                ),
+            ),
+        )
+    }
+
 }
