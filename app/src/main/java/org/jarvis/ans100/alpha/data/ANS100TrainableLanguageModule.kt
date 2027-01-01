@@ -285,7 +285,9 @@ class ANS100TrainableLanguageModule(
 
     private fun trainAssociations(documents: List<String>): ANS100ConceptAssociationLearner {
         val learner = ANS100ConceptAssociationLearner()
-        learner.train(documents.filter { it.isNotBlank() }.distinct())
+        val usable = documents.filter { it.isNotBlank() && Regex("[\\p{L}\\p{N}]{2,}").containsMatchIn(it) }
+            .distinct()
+        if (usable.isNotEmpty()) learner.train(usable)
         return learner
     }
     @Synchronized
