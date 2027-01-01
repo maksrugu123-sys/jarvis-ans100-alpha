@@ -404,7 +404,7 @@ class ANS100TrainableLanguageModuleTest {
             ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
             ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
         ))
-        val candidate = module.discoverConceptRelationCandidates("Процессор контролирует память.").single()
+        val candidate = module.discoverConceptRelationCandidates("Процессор контролирует память. Процессор контролирует память эффективно.").single()
         assertTrue(module.findConceptRelations("процессор", "контролирует").isEmpty())
         assertTrue(module.confirmConceptRelationCandidate(candidate))
         val restored = ANS100TrainableLanguageModule(storage)
