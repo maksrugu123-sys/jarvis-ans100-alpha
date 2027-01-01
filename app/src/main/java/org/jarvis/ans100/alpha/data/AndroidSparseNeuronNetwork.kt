@@ -96,6 +96,8 @@ data class AndroidHybridRunTelemetry(
     val topologyVersion: Int,
     /** Model time of the timestamp transaction that has just committed. */
     val timestampNs: Long = 0L,
+    /** Full count before the UI trace sample is capped for memory safety. */
+    val impulseCount: Int = impulses.size,
     /** Counters accumulate for the active turn across partial run() calls. */
     val populations: List<AndroidNeuronPopulationActivity>,
     /** Actual events emitted by committed spikes in the most recently committed timestamp. */
@@ -696,6 +698,7 @@ class AndroidSparseNeuronNetwork(
                     topologyId = AndroidHybridTopologyV2.TOPOLOGY_ID,
                     topologyVersion = AndroidHybridTopologyV2.TOPOLOGY_VERSION,
                     timestampNs = timestamp,
+                    impulseCount = generated.size,
                     populations = hybridPopulations.mapIndexed { index, population ->
                         AndroidNeuronPopulationActivity(
                             populationId = population.id,
