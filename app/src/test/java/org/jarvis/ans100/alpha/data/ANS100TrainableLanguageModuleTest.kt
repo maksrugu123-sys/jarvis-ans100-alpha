@@ -397,6 +397,62 @@ class ANS100TrainableLanguageModuleTest {
     }
 
     @Test
+    fun trainingFlowLearnsUnknownRelationOnlyFromTwoDistinctSentences() {
+        val storage = MemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+        ))
+
+        val report = module.learnConceptRelationsFromTextWithDiscovery(
+            "Процессор контролирует память. Процессор контролирует память эффективно.",
+        )
+        assertEquals(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "контролирует", "память")),
+            report.accepted,
+        )
+        assertEquals("DISCOVERED_FROM_TEXT", module.conceptRelationProvenance(
+            "процессор", "контролирует", "память",
+        )?.source)
+
+        val restored = ANS100TrainableLanguageModule(storage)
+        assertEquals("память", restored.findConceptRelations("процессор", "контролирует").single().objectValue)
+    }
+
+    @Test
+    fun trainingFlowDoesNotPersistRelationFromSingleSentence() {
+        val module = ANS100TrainableLanguageModule(MemoryStorage())
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+        ))
+
+        val report = module.learnConceptRelationsFromTextWithDiscovery(
+            "Процессор контролирует память.",
+        )
+        assertTrue(report.accepted.isEmpty())
+        assertTrue(module.findConceptRelations("процессор", "контролирует").isEmpty())
+    }
+
+    @Test
+    fun trainingFlowRejectsDiscoveredRelationWithCompetingObjects() {
+        val module = ANS100TrainableLanguageModule(MemoryStorage())
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ANS100ConceptRelationLearner.RelationExample("диск", "сохраняет", "файлы"),
+        ))
+
+        val report = module.learnConceptRelationsFromTextWithDiscovery(
+            "Процессор контролирует память. Процессор контролирует диск.",
+        )
+        assertTrue(report.accepted.isEmpty())
+        assertTrue(report.conflicts.isNotEmpty())
+        assertTrue(module.findConceptRelations("процессор", "контролирует").isEmpty())
+    }
+
+    @Test
     fun discoveredRelationIsPersistedOnlyAfterExplicitConfirmation() {
         val storage = MemoryStorage()
         val module = ANS100TrainableLanguageModule(storage)
