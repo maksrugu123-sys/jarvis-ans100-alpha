@@ -97,6 +97,7 @@ import org.jarvis.ans100.alpha.data.OptionalTermuxExtensionStatus
 import org.jarvis.ans100.alpha.data.resolveOptionalTermuxExtensionStatus
 import org.jarvis.ans100.alpha.data.RuntimeReasoningPreviewRequest
 import org.jarvis.ans100.alpha.data.RuntimeTaskSnapshot
+import org.jarvis.ans100.alpha.data.AndroidHybridTopologyV2
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -3669,6 +3670,8 @@ private fun JarvisTerminalScreen(
     val selectedPopulation = populations.firstOrNull { it.populationId == selectedPopulationId }
         ?: populations.firstOrNull()
     val maxSpikes = populations.maxOfOrNull { it.spikeCount }?.coerceAtLeast(1) ?: 1
+    val connectivityAudit = remember { AndroidHybridTopologyV2.connectivityAudit() }
+    val totalIsolatedNeurons = connectivityAudit.sumOf { it.isolatedNeuronCount }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -3756,6 +3759,39 @@ private fun JarvisTerminalScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             TerminalMetric("Импульсы", population.spikeCount.toString())
                             TerminalMetric("На выходе", population.outgoingEventCount.toString())
+                        }
+                    }
+                }
+            }
+
+            Text("СТРУКТУРНАЯ СВЯЗНОСТЬ · БАЗОВАЯ ТОПОЛОГИЯ",
+                color = Color(0xFF79D7FF), style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold)
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1A29)),
+                border = BorderStroke(1.dp, Color(0xFF245477))) {
+                Column(Modifier.fillMaxWidth().padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("25 500 фиксированных связей · изолированных нейронов: ${totalIsolatedNeurons}",
+                        color = if (totalIsolatedNeurons == 0) Color(0xFF6BE3B0) else Color(0xFFFFC46B),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold)
+                    Text("Структурные связи считаются отдельно от фактических импульсов текущего прохода. Обученные динамические синапсы в эту сводку не входят.",
+                        color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
+                    connectivityAudit.forEach { audit ->
+                        val activity = populations.firstOrNull { it.populationId == audit.populationId }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text(audit.populationId, color = Color(0xFFBDEBFF),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold)
+                                Text("нейронов ${audit.neuronCount} · изолировано ${audit.isolatedNeuronCount}",
+                                    color = if (audit.isolatedNeuronCount == 0) Color(0xFF6BE3B0) else Color(0xFFFFC46B),
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
+                            Text("Входящих синапсов: ${audit.incomingConnectionCount} · исходящих: ${audit.outgoingConnectionCount} · реально сработало: ${activity?.uniqueSpikingNeurons ?: 0}",
+                                color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
