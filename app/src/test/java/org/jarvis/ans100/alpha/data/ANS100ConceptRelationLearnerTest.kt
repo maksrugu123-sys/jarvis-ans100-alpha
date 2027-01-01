@@ -846,7 +846,7 @@ class ANS100ConceptRelationLearnerTest {
             ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
             ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
         ))
-        val candidate = learner.discoverRelationCandidates("Процессор контролирует память.").single()
+        val candidate = learner.discoverRelationCandidates("Процессор контролирует память. Процессор контролирует память эффективно.").single()
         assertEquals("процессор", candidate.subject)
         assertEquals("контролирует", candidate.relation)
         assertEquals("память", candidate.objectValue)
