@@ -839,4 +839,51 @@ class ANS100ConceptRelationLearnerTest {
         assertEquals(emptyList<ANS100ConceptRelationLearner.RelationExample>(), learner.extractFromText("Процессором выполняет инструкцию."))
     }
 
+    @Test
+    fun discoversRelationBetweenTwoKnownEntitiesWithoutAutomaticallyLearningIt() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+        ))
+        val candidate = learner.discoverRelationCandidates("Процессор контролирует память.").single()
+        assertEquals("процессор", candidate.subject)
+        assertEquals("контролирует", candidate.relation)
+        assertEquals("память", candidate.objectValue)
+        assertTrue(!candidate.alreadyKnown)
+        assertTrue(learner.find("процессор", "контролирует").isEmpty())
+        assertTrue(learner.confirmDiscoveredRelation(candidate))
+        assertEquals("память", learner.find("процессор", "контролирует").single().objectValue)
+        assertTrue(!learner.confirmDiscoveredRelation(candidate))
+    }
+
+    @Test
+    fun relationDiscoveryRejectsSentencesWithMoreThanTwoKnownEntityMentions() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ANS100ConceptRelationLearner.RelationExample("контроллер", "запускает", "задачи"),
+        ))
+        assertTrue(learner.discoverRelationCandidates(
+            "Процессор контролирует память через контроллер.",
+        ).isEmpty())
+    }
+
+    @Test
+    fun relationCandidateConfirmationRejectsChangedOrUnverifiedEvidence() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+        ))
+        val candidate = learner.discoverRelationCandidates("Процессор контролирует память.").single()
+        try {
+            learner.confirmDiscoveredRelation(candidate.copy(objectValue = "инструкции"))
+            throw AssertionError("candidate must be revalidated against its evidence")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+    }
+
 }
