@@ -15,7 +15,7 @@ data class ANS100LexicalFeature(
     val kind: Kind,
     val activation: Double,
 ) {
-    enum class Kind { TOKEN, BIGRAM }
+    enum class Kind { TOKEN, BIGRAM, LEMMA, LEMMA_BIGRAM }
     init {
         require(id.isNotBlank() && id.length <= MAX_FEATURE_ID_CHARS)
         require(activation.isFinite() && activation in 0.0..1.0)
@@ -23,6 +23,32 @@ data class ANS100LexicalFeature(
 
     companion object {
         const val MAX_FEATURE_ID_CHARS = 96
+    }
+}
+
+/**
+ * Conservative suffix normalizer used only to bridge common inflectional forms.
+ * It does not infer synonyms, parts of speech, or dictionary lemmas.
+ */
+internal object ANS100MorphologicalNormalizer {
+    private val russianSuffixes = listOf(
+        "иями", "ями", "ами", "иями", "ого", "ему", "ыми", "ими",
+        "иях", "ах", "ях", "ов", "ев", "ей", "ам", "ям", "ом", "ем",
+        "ой", "ый", "ий", "ая", "яя", "ое", "ее", "ые", "ие",
+        "ую", "юю", "а", "я", "ы", "и", "у", "ю", "е", "о",
+    ).distinct().sortedByDescending { it.length }
+
+    fun normalize(token: String): String {
+        if (token.length < 4) return token
+        if (token.all { it.isDigit() }) return token
+        val suffix = russianSuffixes.firstOrNull {
+            token.endsWith(it) && token.length - it.length >= 3
+        }
+        if (suffix != null) return token.dropLast(suffix.length)
+        if (token.endsWith("ies") && token.length > 5) return token.dropLast(3) + "y"
+        if (token.endsWith("es") && token.length > 5) return token.dropLast(2)
+        if (token.endsWith("s") && token.length > 4 && !token.endsWith("ss")) return token.dropLast(1)
+        return token
     }
 }
 
@@ -39,11 +65,26 @@ class ANS100AssociativeFeatureEncoder {
 
         val features = LinkedHashMap<String, ANS100LexicalFeature>()
         tokens.distinct().forEach { token ->
+            val activation = (tokens.count { it == token }.toDouble() / tokens.size).coerceIn(0.0, 1.0)
             features["token:$token"] = ANS100LexicalFeature(
                 id = "token:$token",
                 kind = ANS100LexicalFeature.Kind.TOKEN,
-                activation = (tokens.count { it == token }.toDouble() / tokens.size).coerceIn(0.0, 1.0),
+                activation = activation,
             )
+            val lemma = ANS100MorphologicalNormalizer.normalize(token)
+            if (lemma != token) {
+                features["lemma:$lemma"] = ANS100LexicalFeature(
+                    id = "lemma:$lemma",
+                    kind = ANS100LexicalFeature.Kind.LEMMA,
+                    activation = activation,
+                )
+            } else {
+                features.putIfAbsent("lemma:$lemma", ANS100LexicalFeature(
+                    id = "lemma:$lemma",
+                    kind = ANS100LexicalFeature.Kind.LEMMA,
+                    activation = activation,
+                ))
+            }
         }
         tokens.zipWithNext().forEach { (left, right) ->
             val id = "bigram:${left}_$right"
@@ -51,6 +92,14 @@ class ANS100AssociativeFeatureEncoder {
                 features[id] = ANS100LexicalFeature(
                     id = id,
                     kind = ANS100LexicalFeature.Kind.BIGRAM,
+                    activation = 0.5,
+                )
+            }
+            val lemmaBigram = "lemma_bigram:${ANS100MorphologicalNormalizer.normalize(left)}_${ANS100MorphologicalNormalizer.normalize(right)}"
+            if (lemmaBigram.length <= ANS100LexicalFeature.MAX_FEATURE_ID_CHARS && lemmaBigram !in features) {
+                features[lemmaBigram] = ANS100LexicalFeature(
+                    id = lemmaBigram,
+                    kind = ANS100LexicalFeature.Kind.LEMMA_BIGRAM,
                     activation = 0.5,
                 )
             }
