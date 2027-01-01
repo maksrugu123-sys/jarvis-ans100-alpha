@@ -213,15 +213,16 @@ class ANS100ConceptRelationLearner {
         val reverseSurfaces = reverseRelationPatterns.keys.sortedByDescending { it.length }
         if (forwardSurfaces.isEmpty() && reverseSurfaces.isEmpty()) return emptyList()
         val results = LinkedHashSet<RelationExample>()
-        var previousSentenceSubject: String? = null
-        var previousSentenceObject: String? = null
+        // A null role marks ambiguity and prevents older entities from being guessed.
+        val antecedentHistory = ArrayList<Pair<String?, String?>>()
         text.split(SENTENCE_BOUNDARY).take(MAX_SENTENCES).forEach { rawSentence ->
             val sentence = normalize(rawSentence).trim()
             if (sentence.isBlank()) {
-                previousSentenceSubject = null
-                previousSentenceObject = null
+                antecedentHistory.clear()
                 return@forEach
             }
+            val previousSentenceSubject = uniqueAntecedent(antecedentHistory, isSubject = true)
+            val previousSentenceObject = uniqueAntecedent(antecedentHistory, isSubject = false)
             val sentenceResults = LinkedHashSet<RelationExample>()
             val matches = buildList {
                 forwardSurfaces.forEach { surface ->
@@ -242,16 +243,16 @@ class ANS100ConceptRelationLearner {
                     val first = matches[0]
                     val second = matches[1]
                     if (first.second.range.first >= second.second.range.first) {
-                        previousSentenceSubject = null
-                        previousSentenceObject = null
+                        antecedentHistory.clear()
+                        
                         return@forEach
                     }
                     val between = sentence.substring(first.second.range.last + 1, second.second.range.first)
                     val connector = CLAUSE_CONNECTOR.findAll(between).toList()
                     // Split only when one explicit coordinator separates two known predicates.
                     if (connector.size != 1) {
-                        previousSentenceSubject = null
-                        previousSentenceObject = null
+                        antecedentHistory.clear()
+                        
                         return@forEach
                     }
                     val splitAt = first.second.range.last + 1 + connector.single().range.first
@@ -262,16 +263,16 @@ class ANS100ConceptRelationLearner {
                     val firstLocal = firstClause.indexOf(sentence.substring(firstMatch.range.first, firstMatch.range.last + 1))
                     val secondLocal = secondClause.indexOf(sentence.substring(secondMatch.range.first, secondMatch.range.last + 1))
                     if (firstLocal < 0 || secondLocal < 0) {
-                        previousSentenceSubject = null
-                        previousSentenceObject = null
+                        antecedentHistory.clear()
+                        
                         return@forEach
                     }
                     extractFromClause(
                         firstClause, first.first,
                         Regex.escape(sentence.substring(firstMatch.range.first, firstMatch.range.last + 1))
                             .let { Regex(it).find(firstClause) ?: run {
-                                previousSentenceSubject = null
-                                previousSentenceObject = null
+                                antecedentHistory.clear()
+                                
                                 return@forEach
                             } },
                         first.third, previousSentenceSubject, previousSentenceObject,
@@ -280,8 +281,8 @@ class ANS100ConceptRelationLearner {
                         secondClause, second.first,
                         Regex.escape(sentence.substring(secondMatch.range.first, secondMatch.range.last + 1))
                             .let { Regex(it).find(secondClause) ?: run {
-                                previousSentenceSubject = null
-                                previousSentenceObject = null
+                                antecedentHistory.clear()
+                                
                                 return@forEach
                             } },
                         second.third, previousSentenceSubject, previousSentenceObject,
@@ -290,10 +291,18 @@ class ANS100ConceptRelationLearner {
                 else -> Unit
             }
             results.addAll(sentenceResults)
-            // Carry each role independently only when all extracted facts agree
-            // on one canonical entity. Multiple predicates may share one subject.
-            previousSentenceSubject = sentenceResults.map { it.subject }.distinct().singleOrNull()
-            previousSentenceObject = sentenceResults.map { it.objectValue }.distinct().singleOrNull()
+            // Preserve a short role-specific history. Ambiguity is a null marker.
+            if (sentenceResults.isEmpty()) {
+                antecedentHistory.clear()
+            } else {
+                antecedentHistory.add(
+                    sentenceResults.map { it.subject }.distinct().singleOrNull() to
+                        sentenceResults.map { it.objectValue }.distinct().singleOrNull(),
+                )
+                while (antecedentHistory.size > MAX_ANTECEDENT_SENTENCES) {
+                    antecedentHistory.removeAt(0)
+                }
+            }
         }
         return results.take(MAX_EXTRACTED_EXAMPLES)
     }
@@ -538,6 +547,16 @@ class ANS100ConceptRelationLearner {
         } else null
     }
 
+    private fun uniqueAntecedent(
+        history: List<Pair<String?, String?>>,
+        isSubject: Boolean,
+    ): String? {
+        if (history.isEmpty()) return null
+        val candidates = history.map { if (isSubject) it.first else it.second }
+        if (candidates.any { it == null }) return null
+        return candidates.filterNotNull().distinct().singleOrNull()
+    }
+
     /**
      * Finds a uniquely known canonical term inside a clause side, allowing
      * surrounding descriptive/adverbial words. Multiple distinct known terms
@@ -614,6 +633,7 @@ class ANS100ConceptRelationLearner {
         const val MAX_LIMIT = 32
         const val MAX_TEXT_CHARS = 64_000
         const val MAX_SENTENCES = 512
+        const val MAX_ANTECEDENT_SENTENCES = 3
         const val MAX_EXTRACTED_EXAMPLES = 1_024
         const val MAX_TERM_WORDS = 12
         val SENTENCE_BOUNDARY = Regex("[.!?;\\n]+")
