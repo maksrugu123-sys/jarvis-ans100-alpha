@@ -616,6 +616,35 @@ class ANS100NeuralResponseGeneratorTest {
     }
 
     @Test
+    fun approvedMemoryConflictStopsGenerationAndRequestsClarification() {
+        val module = ANS100TrainableLanguageModule(RelationMemoryStorage())
+        module.trainConceptRelations(
+            listOf(ANS100ConceptRelationLearner.RelationExample("jarvis", "имеет статус", "активен")),
+        )
+        val generator = ANS100NeuralResponseGenerator(sequenceLanguageModule = module)
+        val memory = LocalWorkspaceMemory(
+            id = "jarvis-status",
+            content = "JARVIS имеет статус активен.",
+            category = "project",
+            updatedAt = "2027-01-02T00:00:00Z",
+            userApproved = true,
+        )
+        val prompt = "JARVIS имеет статус остановлен."
+        val reply = generator.respond(
+            prompt,
+            emptyList(),
+            listOf(memory),
+            null,
+            LocalUnderstandingPipeline().analyze(prompt),
+            null,
+        )
+
+        assertTrue(reply.contains("обнаружено противоречие"))
+        assertEquals("approved_memory_conflict_needs_clarification", generator.lastTrace.strategy)
+        assertEquals(listOf("jarvis-status"), generator.lastTrace.usedMemoryIds)
+    }
+
+    @Test
     fun unapprovedMemoryIsNeverUsedForAnswer() {
         val generator = ANS100NeuralResponseGenerator()
         val memory = LocalWorkspaceMemory(
