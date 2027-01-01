@@ -1185,6 +1185,86 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /**
+     * Uses complete user/assistant exchanges already present in local history.
+     * Training starts only after the user explicitly requests this operation.
+     */
+    fun trainAnsFromConversationHistoryAsync(epochs: Int) {
+        val messages = mutableState.value.conversation.messages
+        val examples = buildList {
+            for (index in 0 until (messages.size - 1).coerceAtLeast(0)) {
+                val user = messages[index]
+                val assistant = messages[index + 1]
+                if (user.role != org.jarvis.ans100.alpha.data.ConversationRole.USER ||
+                    assistant.role != org.jarvis.ans100.alpha.data.ConversationRole.ASSISTANT ||
+                    user.text.startsWith("/") || user.text.isBlank() || assistant.text.isBlank()
+                ) continue
+                val context = buildString {
+                    val recent = messages.take(index).takeLast(4)
+                    if (recent.isNotEmpty()) {
+                        append("[dialogue context] ")
+                        recent.forEach { message ->
+                            append(if (message.role == org.jarvis.ans100.alpha.data.ConversationRole.USER) "user: " else "ans: ")
+                            append(message.text.take(280))
+                            append(" ")
+                        }
+                    }
+                }.take(4_000)
+                add(ANS100TrainableSequenceDecoder.DialogueTrainingExample(
+                    context = context,
+                    prompt = user.text,
+                    answer = assistant.text,
+                ))
+            }
+        }
+        val distinctPrompts = examples.map {
+            it.prompt.lowercase(Locale.ROOT).replace('ё', 'е').replace(Regex("\\s+"), " ").trim()
+        }.distinct().size
+        if (epochs !in 1..ANS100TrainableSequenceDecoder.MAX_EPOCHS ||
+            examples.size < 4 || distinctPrompts < 3
+        ) {
+            setAnsSequenceTrainingMessage(
+                "В локальной истории недостаточно данных: нужны минимум 4 завершённых обмена и 3 разных вопроса. Сейчас найдено ${examples.size}.",
+            )
+            return
+        }
+        val current = mutableState.value.sequenceTraining
+        if (current.busy) return
+        mutableState.value = mutableState.value.copy(sequenceTraining = current.copy(
+            busy = true,
+            message = "Подготовка ${examples.size} диалоговых примеров и проверка на отложенных вопросах…",
+        ))
+        sequenceTrainingExecutor.execute {
+            val result = runCatching {
+                sequenceLanguageModule.trainDialoguePairsWithHeldOutValidation(
+                    examples = examples,
+                    epochs = epochs,
+                )
+            }
+            mainHandler.post {
+                val previous = mutableState.value.sequenceTraining
+                val status = sequenceLanguageModule.status()
+                val statusLabel = when {
+                    status.storageError != null -> "Ошибка хранилища: ${status.storageError}"
+                    status.trained -> "Обучена · словарь: ${status.vocabularySize} · скрытый слой: ${status.hiddenSize} · сохранение: ${if (status.storageLoaded) "загружено" else "активно"}"
+                    else -> "Не обучена"
+                }
+                mutableState.value = mutableState.value.copy(sequenceTraining = previous.copy(
+                    busy = false,
+                    status = statusLabel,
+                    message = result.fold(
+                        {
+                            "Обучение на истории завершено: ${it.trainingExampleCount} диалогов использовано, ${it.heldOutExampleCount} отложено; эпох: ${it.training.epochsCompleted}, loss: ${"%.4f".format(Locale.ROOT, it.training.finalMeanLoss)}. " +
+                                "Проверка: точное совпадение ${it.exactMatchCount}/${it.heldOutExampleCount} (${"%.1f".format(Locale.ROOT, it.exactMatchRate * 100.0)}%), token-overlap F1: ${"%.3f".format(Locale.ROOT, it.meanTokenOverlap)}. " +
+                                "История содержит ответы модели, поэтому обучение на ней не подтверждает их правильность."
+                        },
+                        { "Ошибка обучения по истории: ${it.message ?: "неизвестная ошибка"}" },
+                    ),
+                ))
+            }
+        }
+    }
+
     fun resetAnsSequenceModelAfterStorageErrorAsync() {
         val current = mutableState.value.sequenceTraining
         if (current.busy) return
