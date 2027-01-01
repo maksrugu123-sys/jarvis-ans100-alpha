@@ -832,6 +832,47 @@ class ANS100NeuralResponseGeneratorTest {
     }
 
     @Test
+    fun selectedNeuralMemoryContentIsPassedIntoDecoderContext() {
+        val generator = ANS100NeuralResponseGenerator()
+        val memory = LocalWorkspaceMemory(
+            id = "selected-memory-jarvis",
+            content = "JARVIS хранит одобренные записи и использует их как контекст.",
+            category = "project",
+            updatedAt = "2026-12-31T00:00:00Z",
+            userApproved = true,
+        )
+        val decision = hybridDecision(
+            status = ANS100DecisionStatus.SELECTED,
+            selectedMemoryIds = listOf(memory.id),
+        )
+        val neural = DialogueNeuralAnalysis(
+            networkNeuronCount = 10_000,
+            activeFeatureCount = 4,
+            processedEvents = 24,
+            processedNeuronBatches = 9,
+            outputSpikeCount = 2,
+            pendingEvents = 0,
+            classifierLabel = null,
+            classifierConfidenceMargin = null,
+            classifierTrainedExamples = 0,
+            statePersisted = true,
+            hybridDecision = decision,
+        )
+        val prompt = "Объясни квантовую физику"
+
+        generator.respond(
+            prompt, emptyList(), listOf(memory), null,
+            LocalUnderstandingPipeline().analyze(prompt), neural,
+        )
+
+        val decisionContext = generator.buildHybridDecisionContext(decision, listOf(memory))
+        val generationContext = generator.buildGenerationContext(emptyList(), decisionContext)
+        assertTrue(generationContext.contains("JARVIS хранит одобренные записи"))
+        assertTrue(generator.lastTrace.decisionMemoryContextPrepared)
+        assertEquals(listOf(memory.id), generator.lastTrace.selectedDecisionMemoryIds)
+    }
+
+    @Test
     fun hybridSelectedNonAnswerCandidateIsRejected() {
         val generator = ANS100NeuralResponseGenerator()
         val neural = DialogueNeuralAnalysis(
@@ -869,6 +910,7 @@ class ANS100NeuralResponseGeneratorTest {
         supportingEvidenceIds: List<String> = emptyList(),
         responseGoal: String = "test response goal",
         responseConstraints: List<String> = emptyList(),
+        selectedMemoryIds: List<String> = emptyList(),
     ): ANS100Decision = ANS100Decision(
         turnId = "test-hybrid-turn",
         topologyVersion = ANS100TopologyVersion.HYBRID_SPARSE_POPULATIONS_V1,
@@ -886,6 +928,7 @@ class ANS100NeuralResponseGeneratorTest {
             )
         },
         selectedCandidateId = selectedCandidateId,
+        selectedMemoryIds = selectedMemoryIds,
         abstentionReason = reason,
         uncertainty = if (status == ANS100DecisionStatus.SELECTED) {
             emptySet()
