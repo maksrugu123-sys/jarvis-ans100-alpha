@@ -2039,6 +2039,26 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 val hybridDialogueAnalysis = if (!clean.startsWith("/")) {
                     runHybridDialoguePass(clean, before.conversation.messages)
                 } else null
+                hybridDialogueAnalysis?.let { analysis ->
+                    analysis.hybridNetworkStats?.let { stats ->
+                        appendTerminalEvent(
+                            "ТОПОЛОГИЯ",
+                            "Нейронов: ${stats.neuronCount}; связей: ${stats.connectionCount}; ожидающих событий: ${stats.pendingEvents}.",
+                        )
+                    }
+                    analysis.hybridPopulationActivity.forEach { activity ->
+                        appendTerminalEvent(
+                            "ПОПУЛЯЦИЯ ${activity.populationId}",
+                            "Получено: ${activity.receivedEventCount}; обработано нейронов: ${activity.uniqueNeuronsProcessed}; активировалось: ${activity.uniqueSpikingNeurons}; импульсов: ${activity.spikeCount}; исходящих событий: ${activity.outgoingEventCount}.",
+                        )
+                    }
+                    appendTerminalEvent("НЕЙРОННЫЙ СЛЕД", analysis.hybridTelemetrySummary
+                        ?.split("; ")
+                        ?.filter { it.startsWith("neural_association_") || it.startsWith("neural_hypotheses") || it.startsWith("canonical_readout_status=") }
+                        ?.joinToString(" · ")
+                        ?.takeIf { it.isNotBlank() }
+                        ?: "Подробные счётчики гипотез в этом проходе недоступны.")
+                }
                 appendTerminalEvent("ANS-100", if (hybridDialogueAnalysis != null) "Гибридный нейронный проход завершён." else "Нейронный проход не использован; продолжаю безопасным маршрутом.", if (hybridDialogueAnalysis != null) "INFO" else "WARN")
                 val neuralAnalysisForModel = hybridDialogueAnalysis ?: DialogueNeuralAnalysis(
                     networkNeuronCount = 0,
@@ -2112,6 +2132,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 val messages = taskScopedResponse.messages
                 val elapsedMs = ((System.nanoTime() - turnStartedAtNs) / 1_000_000L).coerceAtLeast(0L)
                 val coreStatus = conversationCoordinator.status()
+                appendTerminalEvent(
+                    "ПЛАН И РЕШЕНИЕ",
+                    "Намерение: ${coreStatus.lastUnderstandingIntent ?: "не определено"}; шагов плана: ${coreStatus.lastReasoningPlanStepCount}; требуется уточнение: ${coreStatus.lastReasoningPlanRequiresClarification}.",
+                    if (coreStatus.lastReasoningPlanRequiresClarification) "WARN" else "INFO",
+                )
                 appendTerminalEvent("ПРОВЕРКА", "Ответ сформирован; длительность обработки: ${elapsedMs} мс.")
                 mainHandler.post {
                     val current = mutableState.value
