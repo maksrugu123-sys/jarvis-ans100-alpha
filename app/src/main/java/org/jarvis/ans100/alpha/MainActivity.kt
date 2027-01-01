@@ -4420,7 +4420,7 @@ private fun AnsSequenceTrainingPanel(
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 SectionHeading("1 · Обучающие пары", "вопрос => правильный ответ")
                 Text(
-                    "Добавляй только проверенные тексты. Вопрос подаётся как контекст, а целевые метки обучения начинаются только с ответа. Не помещай сюда проверочные пары.",
+                    "Добавляй только проверенные тексты. При обучении JARVIS автоматически отложит около 20% уникальных вопросов для проверки; варианты одного вопроса останутся в одной выборке. Отложенные ответы не участвуют в обучении.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -4466,7 +4466,7 @@ private fun AnsSequenceTrainingPanel(
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Обучить ANS на парах") }
                 Text(
-                    "Полное обучение создаёт новую модель. Вопросы формируют состояние сети, а loss считается на ответах и EOS. Предыдущая модель заменяется только после успешного сохранения.",
+                    "Полное обучение создаёт новую модель. Вопросы формируют состояние сети, loss считается на ответах и EOS. После обучения показываются точное совпадение и token-overlap F1 на отложенных вопросах. Предыдущая модель заменяется только после успешного сохранения.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
