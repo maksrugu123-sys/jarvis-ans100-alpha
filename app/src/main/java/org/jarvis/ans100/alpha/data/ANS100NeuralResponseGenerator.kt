@@ -448,16 +448,16 @@ class ANS100NeuralResponseGenerator(
         return buildString {
             append("[ANS-100 selected response route] ")
             append("goal: ")
-            append(decision.responseGoal.take(if (selectedMemory != null) 90 else 180))
+            append(decision.responseGoal.take(if (selectedMemory != null) 80 else 180))
             append("; candidate: ")
             append(selected.candidateId)
             append(" — ")
-            append(selected.summary.take(if (selectedMemory != null) 100 else 180))
+            append(selected.summary.take(if (selectedMemory != null) 80 else 180))
             if (selectedMemory != null) {
                 append("; selected approved memory (")
-                append(selectedMemory.category.take(32))
+                append(selectedMemory.category.take(24))
                 append("): ")
-                append(selectedMemory.content.take(140))
+                append(selectedMemory.content.take(120))
                 append(". Memory is user-approved context, not independently verified truth")
             }
             if (selected.supportingEvidenceIds.isNotEmpty()) {
