@@ -329,6 +329,20 @@ class ANS100TrainableLanguageModule(
         return report
     }
 
+    /** Records a separate batch of observed term forms; activation requires repeated confirmation. */
+    @Synchronized
+    fun observeConceptTermForms(examples: List<ANS100ConceptRelationLearner.RelationExample>): Int {
+        check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
+        val candidate = ANS100ConceptRelationLearner().also {
+            it.restoreSnapshot(conceptRelations.exportSnapshot())
+        }
+        val activated = candidate.learnTermAliasesFromExamples(examples)
+        persistCandidate(decoder, conceptAssociations, candidate)
+        conceptRelations = candidate
+        storageLoaded = true
+        return activated
+    }
+
     /** Adds supervised inflection/surface aliases for an existing canonical relation. */
     @Synchronized
     fun addConceptRelationAliases(canonicalRelation: String, surfaceForms: List<String>): Int {
