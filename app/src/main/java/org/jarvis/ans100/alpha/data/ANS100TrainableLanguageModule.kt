@@ -632,7 +632,6 @@ class ANS100TrainableLanguageModule(
     fun relationReasoningTaskAnswer(prompt: String): String? {
         val decomposition = LocalTaskRequestDecomposer().decompose(prompt)
         if (!decomposition.isMultiStep || decomposition.subtasks.isEmpty()) return null
-        val completed = LinkedHashSet<String>()
         val statuses = LinkedHashMap<String, String>()
         val reports = decomposition.subtasks.mapIndexed { index, step ->
             val blockedBy = step.dependencyIds.filter { statuses[it] != "ANALYSIS_COMPLETED" }
@@ -654,13 +653,12 @@ class ANS100TrainableLanguageModule(
                 }
                 else -> {
                     val audit = relationReasoningAnswer("Проанализируй, что следует из сохранённых знаний для этапа: ${step.objective}")
-                    status = if (audit == null) "INSUFFICIENT_EVIDENCE" else "ANALYSIS_COMPLETED"
+                    status = if (audit == null || audit.startsWith("Цикл рассуждения остановлен") || audit.contains("связных двухшаговых свидетельств не найдено")) "INSUFFICIENT_EVIDENCE" else "ANALYSIS_COMPLETED"
                     detail = audit ?: "Аудит не вернул результат."
                 }
             }
             statuses[step.id] = status
-            if (status == "ANALYSIS_COMPLETED") completed += step.id
-            "${index + 1}. [${step.id}] ${step.objective}\\n   Статус: $status\\n   $detail"
+            "${index + 1}. [${step.id}] ${step.objective}\n   Статус: $status\n   $detail"
         }
         val completedCount = statuses.values.count { it == "ANALYSIS_COMPLETED" }
         val summary = when {
@@ -668,9 +666,9 @@ class ANS100TrainableLanguageModule(
             completedCount == decomposition.subtasks.size -> "Все этапы получили ограниченный аудит отношений; это не означает выполнения внешних действий."
             else -> "Завершено аналитических этапов: $completedCount из ${decomposition.subtasks.size}. Неподдерживаемые этапы и их зависимые шаги не объявлены выполненными."
         }
-        return "Разбор многошаговой задачи JARVIS:\\n" +
-            "Этапов: ${decomposition.subtasks.size}; зависимости следуют порядку запроса; обрезано: ${decomposition.truncated}.\\n" +
-            reports.joinToString("\\n") + "\\nИтог: $summary\\n" +
+        return "Разбор многошаговой задачи JARVIS:\n" +
+            "Этапов: ${decomposition.subtasks.size}; зависимости следуют порядку запроса; обрезано: ${decomposition.truncated}.\n" +
+            reports.joinToString("\n") + "\nИтог: $summary\n" +
             "Ограничение: каждый аналитический этап использует текущий общий аудит сохранённых отношений, а не независимый поиск по внешним источникам. " +
             "Поиск, создание, исправление и другие действия не выполнялись; новые факты не сохранены."
     }
