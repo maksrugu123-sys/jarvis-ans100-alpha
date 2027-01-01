@@ -974,4 +974,11 @@ class ANS100ConceptRelationLearnerTest {
         val restored = ANS100ConceptRelationLearner().also { it.restoreSnapshot(learner.exportSnapshot()) }
         assertEquals("REJECTED: insufficient evidence", restored.rejectedDiscoveryRecords().single().decision)
     }
+    @Test
+    fun mergedTrainingExamplesUpdateRelationProvenanceSource() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции")))
+        learner.add(listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции")))
+        assertEquals("TRAINING_DATA_MERGE", learner.provenanceFor("процессор", "выполняет", "инструкции")?.source)
+    }
 }
