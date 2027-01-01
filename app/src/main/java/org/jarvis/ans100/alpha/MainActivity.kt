@@ -131,6 +131,8 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
     var search by rememberSaveable { mutableStateOf("") }
     var selectedTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var sequenceTrainingExamples by rememberSaveable { mutableStateOf("") }
+    var sequenceRelationTriples by rememberSaveable { mutableStateOf("") }
+    var sequenceRelationSentences by rememberSaveable { mutableStateOf("") }
     var sequenceEvaluationCases by rememberSaveable { mutableStateOf("") }
     var sequenceCorrectionPrompt by rememberSaveable { mutableStateOf("") }
     var sequenceCorrectionText by rememberSaveable { mutableStateOf("") }
@@ -558,6 +560,11 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                             state = ui.sequenceTraining,
                             trainingExamples = sequenceTrainingExamples,
                             onTrainingExamplesChange = { sequenceTrainingExamples = it.take(32_000) },
+                            relationTriples = sequenceRelationTriples,
+                            onRelationTriplesChange = { sequenceRelationTriples = it.take(16_000) },
+                            relationSentences = sequenceRelationSentences,
+                            onRelationSentencesChange = { sequenceRelationSentences = it.take(32_000) },
+                            onTrainRelations = { viewModel.trainConceptRelationsAsync(sequenceRelationTriples, sequenceRelationSentences) },
                             evaluationCases = sequenceEvaluationCases,
                             onEvaluationCasesChange = { sequenceEvaluationCases = it.take(16_000) },
                             correctionPrompt = sequenceCorrectionPrompt,
@@ -4373,6 +4380,11 @@ private fun AnsSequenceTrainingPanel(
     state: AnsSequenceTrainingUiState,
     trainingExamples: String,
     onTrainingExamplesChange: (String) -> Unit,
+    relationTriples: String,
+    onRelationTriplesChange: (String) -> Unit,
+    relationSentences: String,
+    onRelationSentencesChange: (String) -> Unit,
+    onTrainRelations: () -> Unit,
     evaluationCases: String,
     onEvaluationCasesChange: (String) -> Unit,
     correctionPrompt: String,
@@ -4534,6 +4546,38 @@ private fun AnsSequenceTrainingPanel(
         }
         Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                SectionHeading("C19 · Обучение отношениям", "субъект | отношение | объект")
+                Text(
+                    "Сначала укажи проверенные тройки. Затем можно добавить обычные предложения: JARVIS найдёт только уже знакомые фразы отношений. Это ограниченный лексический разбор, не полноценное понимание грамматики. Конфликты автоматически блокируются только для отношений, явно объявленных однозначными в программном API.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = relationTriples,
+                    onValueChange = onRelationTriplesChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Проверенные тройки") },
+                    placeholder = { Text("процессор | выполняет | инструкции\nпамять | хранит | данные") },
+                    minLines = 3,
+                    maxLines = 6,
+                    enabled = !state.busy,
+                )
+                OutlinedTextField(
+                    value = relationSentences,
+                    onValueChange = onRelationSentencesChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Предложения для извлечения отношений") },
+                    placeholder = { Text("Процессор выполняет команды.\nПамять хранит файлы.") },
+                    minLines = 3,
+                    maxLines = 6,
+                    enabled = !state.busy,
+                )
+                OutlinedButton(
+                    onClick = onTrainRelations,
+                    enabled = !state.busy && relationTriples.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Обучить и сохранить отношения") }
+
                 SectionHeading("3 · Независимая проверка", "отдельный набор, не попадает в обучение")
                 Text(
                     "Одна строка: вопрос => ожидаемый ответ. Вводи только примеры, которые не использовались при обучении.",
