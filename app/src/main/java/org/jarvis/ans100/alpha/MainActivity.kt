@@ -403,6 +403,19 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                                     unselectedIconColor = Color(0xFF7595AE),
                                     unselectedTextColor = Color(0xFF7595AE),
                                 ),
+                                selected = selectedTab == 7,
+                                onClick = { selectedTab = 7 },
+                                icon = { Text("▣") },
+                                label = { Text("Терминал") },
+                            )
+                            NavigationBarItem(
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = Color(0xFF62CFFF),
+                                    selectedTextColor = Color(0xFFBDEBFF),
+                                    indicatorColor = Color(0xFF12344D),
+                                    unselectedIconColor = Color(0xFF7595AE),
+                                    unselectedTextColor = Color(0xFF7595AE),
+                                ),
                                 selected = selectedTab == 4,
                                 onClick = { selectedTab = 4 },
                                 icon = { Text("☰") },
@@ -442,8 +455,18 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                             onOpenSettings = { selectedTab = 3; settingsCategory = "model" },
                             onOpenNeural = { selectedTab = 3; settingsCategory = "neural" },
                         )
-                        0 -> {
-                            ConversationPanel(
+                        7 -> JarvisTerminalScreen(
+                            events = ui.conversation.terminalEvents,
+                            isBusy = ui.conversation.isBusy,
+                            backendLabel = ui.conversation.backendLabel,
+                            processedEvents = ui.conversation.ans100ProcessedEvents,
+                            spikeCount = ui.conversation.ans100SpikeCount,
+                            activeNeurons = ui.conversation.ans100ActiveNeuronCount,
+                            lastDurationMs = ui.conversation.lastTurnDurationMs,
+                            onClear = viewModel::clearTerminalLog,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+${caseAnchor}
                                 state = ui.conversation,
                                 onClear = viewModel::clearConversation,
                                 onSpeak = { speechController.speak(it) },
@@ -3574,6 +3597,86 @@ private fun ConversationComposer(
                 Text("Отправить")
             }
         }
+    }
+}
+
+@Composable
+private fun JarvisTerminalScreen(
+    events: List<JarvisTerminalEvent>,
+    isBusy: Boolean,
+    backendLabel: String,
+    processedEvents: Int,
+    spikeCount: Int,
+    activeNeurons: Int,
+    lastDurationMs: Long,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth()) {
+            Column {
+                Text("JARVIS · SYSTEM TERMINAL", color = Color(0xFF79D7FF),
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(if (isBusy) "ВЫПОЛНЕНИЕ ЗАДАЧИ" else "ОЖИДАНИЕ",
+                    color = if (isBusy) Color(0xFF6BE3B0) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall)
+            }
+            TextButton(onClick = onClear, enabled = events.isNotEmpty()) { Text("Очистить") }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1B2A)),
+            border = BorderStroke(1.dp, Color(0xFF245477))) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(backendLabel, color = Color(0xFFB5D7EE), style = MaterialTheme.typography.labelSmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TerminalMetric("События", processedEvents.toString())
+                    TerminalMetric("Импульсы", spikeCount.toString())
+                    TerminalMetric("Активные нейроны", activeNeurons.toString())
+                }
+                Text("Последний цикл: ${lastDurationMs} мс",
+                    color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        Text("ЖУРНАЛ ВЫПОЛНЕНИЯ", color = Color(0xFF79D7FF),
+            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        if (events.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("Здесь появятся реальные этапы обработки после отправки сообщения.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp),
+            ) {
+                items(events, key = { "${it.timestamp}-${it.stage}-${it.detail}" }) { event ->
+                    Column(Modifier.fillMaxWidth().background(Color(0xFF0A1A29), RoundedCornerShape(10.dp))
+                        .border(1.dp, Color(0x332D6388), RoundedCornerShape(10.dp)).padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(event.stage, color = when (event.level) {
+                                "ERROR" -> Color(0xFFFF7777)
+                                "WARN" -> Color(0xFFFFC46B)
+                                else -> Color(0xFF72D5FF)
+                            }, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Text(java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
+                                .format(java.util.Date(event.timestamp)),
+                                color = Color(0xFF6F91AA), style = MaterialTheme.typography.labelSmall)
+                        }
+                        Text(event.detail, color = Color(0xFFD4E5F2), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TerminalMetric(label: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(value, color = Color(0xFF73D4FF), fontWeight = FontWeight.Bold)
+        Text(label, color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
     }
 }
 
