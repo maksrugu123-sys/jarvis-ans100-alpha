@@ -243,6 +243,7 @@ class ANS100TrainableLanguageModuleTest {
         )
         assertEquals(2, count)
         assertEquals("инструкции", module.findConceptRelations("процессор", "выполняет").single().objectValue)
+        assertTrue(module.relationContext("Что делает процессор?").contains("процессор — выполняет — инструкции"))
 
         val restored = ANS100TrainableLanguageModule(storage)
         assertEquals(
