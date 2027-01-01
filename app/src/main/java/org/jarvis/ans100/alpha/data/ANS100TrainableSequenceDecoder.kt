@@ -428,11 +428,11 @@ class ANS100TrainableSequenceDecoder(
         DataInputStream(ByteArrayInputStream(bytes)).use { input ->
             require(input.readInt() == SNAPSHOT_MAGIC) { "unknown model snapshot format" }
             val snapshotVersion = input.readInt()
-            require(snapshotVersion in MIN_SNAPSHOT_VERSION..SNAPSHOT_VERSION) {
+            require(snapshotVersion == SNAPSHOT_VERSION) {
                 "unsupported model snapshot version"
             }
             require(input.readInt() == hiddenSize) { "snapshot hidden size is incompatible" }
-            val restoredTokenizerMode = if (snapshotVersion >= 2) input.readInt() else TOKENIZER_WORD_LEVEL
+            val restoredTokenizerMode = input.readInt()
             require(restoredTokenizerMode in TOKENIZER_WORD_LEVEL..TOKENIZER_SUBWORD)
             val vocabSize = input.readInt()
             require(vocabSize in (RESERVED_TOKENS.size + 2)..maxVocabularySize)
@@ -823,7 +823,6 @@ class ANS100TrainableSequenceDecoder(
 
     companion object {
         const val SNAPSHOT_VERSION = 2
-        private const val MIN_SNAPSHOT_VERSION = 1
         private const val TOKENIZER_WORD_LEVEL = 0
         private const val TOKENIZER_SUBWORD = 1
         private const val MAX_SUBWORD_CHARS = 4
