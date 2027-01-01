@@ -115,6 +115,27 @@ class ANS100NeuralResponseGeneratorTest {
     }
 
     @Test
+    fun generatorUsesAuditedPatternsForPatternQuestions() {
+        val module = ANS100TrainableLanguageModule(RelationMemoryStorage())
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("альфа", "содержит", "бета"),
+            ANS100ConceptRelationLearner.RelationExample("бета", "обрабатывает", "гамма"),
+            ANS100ConceptRelationLearner.RelationExample("дельта", "содержит", "эпсилон"),
+            ANS100ConceptRelationLearner.RelationExample("эпсилон", "обрабатывает", "дзета"),
+        ))
+        val generator = ANS100NeuralResponseGenerator(sequenceLanguageModule = module)
+        val prompt = "Какие закономерности ты заметил?"
+        val reply = generator.respond(
+            prompt, emptyList(), emptyList(), null,
+            LocalUnderstandingPipeline().analyze(prompt), null,
+        )
+
+        assertTrue(reply.contains("содержит → обрабатывает"))
+        assertEquals("audited_relation_patterns", generator.lastTrace.strategy)
+        assertEquals("persistent_relation_pattern_audit_with_conflict_checks", generator.lastTrace.source)
+    }
+
+    @Test
     fun responseIsGeneratedWithoutAnyLanguageModel() {
         val generator = ANS100NeuralResponseGenerator()
         val reply = generator.respond(
