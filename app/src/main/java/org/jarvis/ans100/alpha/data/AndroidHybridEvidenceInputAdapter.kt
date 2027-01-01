@@ -6,17 +6,19 @@ import java.security.MessageDigest
  * Converts typed evidence into a bounded, provenance-preserving pulse batch for
  * the hybrid v4 evidence-input population (neuron IDs 0..1199).
  *
- * This is deliberately a presence encoder, not a semantic text encoder:
- * non-boolean values activate a stable feature slot but their contents are not
- * hashed into neuron IDs. Boolean values use a paired false/true slot. The full
- * value remains available in the original TypedEvidenceBundle for later,
- * separately reviewed processing.
+ * Typed facts retain stable feature slots. Raw user text additionally produces
+ * bounded lexical word and character-ngram pulses in the reserved 1062..1199
+ * range. This is a deterministic lexical projection, not semantic understanding.
+ * Boolean values use paired false/true slots; provenance is retained in trace.
  */
 object AndroidHybridEvidenceInputAdapter {
     const val MAX_ACTIVE_INPUTS_PER_TURN = 128
     private const val SLOT_WIDTH_PER_FEATURE = 48
     private const val MAX_ORDINAL_PER_FEATURE = SLOT_WIDTH_PER_FEATURE / 2
     private const val ACTIVE_PULSE_STRENGTH = 1.0
+    private const val LEXICAL_INPUT_START = 1_062
+    private const val LEXICAL_INPUT_COUNT = 138
+    private const val MAX_LEXICAL_PULSES_PER_TURN = 24
 
     /**
      * This order is a persisted input-ID contract. Append new features only;
@@ -114,6 +116,42 @@ object AndroidHybridEvidenceInputAdapter {
             )
         }
 
+        val rawMessage = bundle.records.firstOrNull {
+            it.feature == EvidenceFeature.USER_MESSAGE_TEXT &&
+                it.source == EvidenceSourceKind.USER_MESSAGE &&
+                it.status == EvidenceStatus.USER_PROVIDED &&
+                it.value is EvidenceValue.Text
+        }?.value as? EvidenceValue.Text
+        if (!rawMessage?.value.isNullOrBlank()) {
+            val lexical = lexicalBuckets(rawMessage!!.value)
+            lexical.forEachIndexed { lexicalIndex, (bucket, feature) ->
+                val neuronId = LEXICAL_INPUT_START + bucket
+                if (usedNeuronIds.add(neuronId)) {
+                    val recordIndex = bundle.records.size + lexicalIndex
+                    events += AndroidNeuronEvent(
+                        eventId = "ans100-lex-$timestampNs-$turnToken-$recordIndex",
+                        timeNs = timestampNs,
+                        targetNeuronId = neuronId,
+                        strength = ACTIVE_PULSE_STRENGTH,
+                        coreTainted = false,
+                    )
+                    trace += TraceEntry(
+                        recordId = "lexical:$lexicalIndex",
+                        neuronId = neuronId,
+                        featureId = feature,
+                        source = EvidenceSourceKind.USER_MESSAGE,
+                        status = EvidenceStatus.USER_PROVIDED,
+                        valueKind = EvidenceValueKind.TEXT,
+                        provenanceRef = "turn:${bundle.turnId}:user_message:lexical",
+                        activationHint = 1.0,
+                    )
+                }
+            }
+        }
+        require(events.size <= MAX_ACTIVE_INPUTS_PER_TURN) {
+            "hybrid lexical input budget exceeded"
+        }
+
         return ActivationBatch(
             turnId = bundle.turnId,
             timestampNs = timestampNs,
@@ -177,6 +215,43 @@ object AndroidHybridEvidenceInputAdapter {
             else -> 0
         }
         return featureIndex * SLOT_WIDTH_PER_FEATURE + ordinal * 2 + channel
+    }
+
+    /**
+     * Hashes bounded whole-word and character-trigram features into the
+     * reserved lexical input lane. Hash collisions are deduplicated per turn.
+     * Unicode letters/digits are retained, including Cyrillic.
+     */
+    internal fun lexicalBuckets(message: String): List<Pair<Int, String>> {
+        val normalized = message.lowercase()
+        val tokens = Regex("[\\p{L}\\p{N}]+").findAll(normalized)
+            .map { it.value }
+            .take(64)
+            .toList()
+        val features = LinkedHashMap<Int, String>()
+        fun add(value: String, kind: String) {
+            if (value.isBlank() || features.size >= MAX_LEXICAL_PULSES_PER_TURN) return
+            val bucket = stableHash(value) % LEXICAL_INPUT_COUNT
+            features.putIfAbsent(bucket, "user.lexical.$kind")
+        }
+        tokens.forEach { token ->
+            add("w:$token", "word")
+            if (features.size < MAX_LEXICAL_PULSES_PER_TURN && token.length >= 3) {
+                token.windowed(3).forEach { trigram ->
+                    add("g:$trigram", "char_trigram")
+                }
+            }
+        }
+        return features.entries.map { it.key to it.value }.take(MAX_LEXICAL_PULSES_PER_TURN)
+    }
+
+    private fun stableHash(value: String): Int {
+        var hash = 0x811c9dc5.toInt()
+        value.toByteArray(Charsets.UTF_8).forEach { byte ->
+            hash = hash xor (byte.toInt() and 0xff)
+            hash *= 0x01000193
+        }
+        return (hash and Int.MAX_VALUE) % LEXICAL_INPUT_COUNT
     }
 
     private fun validateSourceAndStatus(record: TypedEvidenceRecord) {
