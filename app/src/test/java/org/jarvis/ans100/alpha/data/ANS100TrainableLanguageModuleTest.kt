@@ -264,7 +264,7 @@ class ANS100TrainableLanguageModuleTest {
         module.trainPairs(List(4) { "память" to "хранит данные" }, epochs = 2)
         module.trainConceptRelations(
             listOf(
-                ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+                ANS100ConceptRelationLearner.RelationExample("процессор", "является", "устройством"),
                 ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
             ),
         )
