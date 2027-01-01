@@ -395,7 +395,7 @@ class ANS100ConceptRelationLearnerTest {
             ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
         ))
         learner.addSubjectAliases("процессор", listOf("процессором"))
-        learner.addObjectAliases("инструкция", listOf("инструкциями"))
+        learner.addObjectAliases("инструкция", listOf("инструкции", "инструкциями"))
         learner.addReverseRelationPatterns("выполняет", listOf("выполняет"))
 
         val extracted = learner.extractFromText(
