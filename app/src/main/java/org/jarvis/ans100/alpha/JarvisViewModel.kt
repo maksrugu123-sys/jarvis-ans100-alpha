@@ -112,6 +112,7 @@ data class CanonicalReadoutFeedbackUi(
 )
 
 data class JarvisTerminalEvent(val timestamp: Long, val stage: String, val detail: String, val level: String = "INFO")
+data class JarvisNeuronTimelineSample(val timestampNs: Long, val impulseCount: Int)
 
 data class LocalConversationUiState(
     val messages: List<LocalConversationMessage> = emptyList(),
@@ -122,6 +123,7 @@ data class LocalConversationUiState(
     val hybridNetworkStats: org.jarvis.ans100.alpha.data.AndroidNeuronNetworkStats? = null,
     val hybridPopulationActivity: List<org.jarvis.ans100.alpha.data.AndroidNeuronPopulationActivity> = emptyList(),
     val hybridImpulseTraces: List<org.jarvis.ans100.alpha.data.AndroidNeuronImpulseTrace> = emptyList(),
+    val hybridActivityTimeline: List<JarvisNeuronTimelineSample> = emptyList(),
     val hybridFeedbackAvailable: Boolean = false,
     val hybridFeedbackMessage: String? = null,
     val neuralAssociationFeedback: NeuralAssociationFeedbackUi? = null,
@@ -1887,6 +1889,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     private fun publishTerminalPopulationSnapshot(
         populations: List<org.jarvis.ans100.alpha.data.AndroidNeuronPopulationActivity>,
         impulses: List<org.jarvis.ans100.alpha.data.AndroidNeuronImpulseTrace> = emptyList(),
+        timestampNs: Long = 0L,
     ) {
         mainHandler.post {
             val current = mutableState.value
@@ -1902,6 +1905,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 conversation = current.conversation.copy(
                     hybridPopulationActivity = populations,
                     hybridImpulseTraces = (current.conversation.hybridImpulseTraces + impulses).takeLast(160),
+                    hybridActivityTimeline = if (timestampNs > 0L) (current.conversation.hybridActivityTimeline +
+                        JarvisNeuronTimelineSample(timestampNs, impulses.size)).takeLast(120)
+                        else current.conversation.hybridActivityTimeline,
                     terminalEvents = (current.conversation.terminalEvents + event).takeLast(300),
                 ),
             )
@@ -1915,6 +1921,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 conversation = current.conversation.copy(
                     hybridPopulationActivity = emptyList(),
                     hybridImpulseTraces = emptyList(),
+                    hybridActivityTimeline = emptyList(),
                 ),
             )
         }
@@ -2617,7 +2624,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         val nowNs = System.nanoTime()
                         if (nowNs - lastTerminalTelemetryPublishedAtNs >= 50_000_000L) {
                             lastTerminalTelemetryPublishedAtNs = nowNs
-                            publishTerminalPopulationSnapshot(telemetry.populations, telemetry.impulses)
+                            publishTerminalPopulationSnapshot(telemetry.populations, telemetry.impulses, telemetry.timestampNs)
                         }
                     }
                     var prior = hybridNeuronNetwork.stats()
