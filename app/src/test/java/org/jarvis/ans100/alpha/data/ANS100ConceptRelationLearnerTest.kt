@@ -322,4 +322,51 @@ class ANS100ConceptRelationLearnerTest {
         }
     }
 
+    @Test
+    fun replacingRelationTableClearsAliasesBoundToPreviousFacts() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
+        ))
+        learner.addSubjectAliases("процессор", listOf("процессором"))
+        learner.addObjectAliases("инструкция", listOf("инструкциями"))
+
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессором", "выполняет", "инструкциями"),
+        ))
+
+        assertEquals(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессором", "выполняет", "инструкциями")),
+            learner.extractFromText("Процессором выполняет инструкциями."),
+        )
+    }
+
+    @Test
+    fun addingCanonicalTermsCannotShadowExistingAliases() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
+            ANS100ConceptRelationLearner.RelationExample("контроллер", "запускает", "задача"),
+        ))
+        learner.addSubjectAliases("процессор", listOf("процессором"))
+        learner.addObjectAliases("инструкция", listOf("инструкциями"))
+
+        try {
+            learner.add(listOf(
+                ANS100ConceptRelationLearner.RelationExample("процессором", "создаёт", "ядро"),
+            ))
+            throw AssertionError("a new canonical subject cannot shadow a supervised alias")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+        try {
+            learner.add(listOf(
+                ANS100ConceptRelationLearner.RelationExample("контроллер", "создаёт", "инструкциями"),
+            ))
+            throw AssertionError("a new canonical object cannot shadow a supervised alias")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+    }
+
 }
