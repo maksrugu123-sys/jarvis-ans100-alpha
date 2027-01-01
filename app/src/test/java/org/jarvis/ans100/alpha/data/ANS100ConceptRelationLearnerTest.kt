@@ -1000,6 +1000,7 @@ class ANS100ConceptRelationLearnerTest {
         assertTrue(learner.resolveRelationReview("столица", "страна", "факт б", "new evidence reviewed"))
         assertEquals("CONFIRMED", learner.provenanceFor("столица", "страна", "факт б")?.reviewStatus)
         assertEquals("SUPERSEDED", learner.provenanceFor("столица", "страна", "факт а")?.reviewStatus)
+        assertEquals(listOf("факт б"), learner.find("столица", "страна").map { it.objectValue })
         val restored = ANS100ConceptRelationLearner().also { it.restoreSnapshot(learner.exportSnapshot()) }
         assertEquals("SUPERSEDED", restored.provenanceFor("столица", "страна", "факт а")?.reviewStatus)
     }
