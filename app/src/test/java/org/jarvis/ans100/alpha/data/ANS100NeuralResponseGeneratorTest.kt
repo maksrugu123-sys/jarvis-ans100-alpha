@@ -254,6 +254,65 @@ class ANS100NeuralResponseGeneratorTest {
     }
 
     @Test
+    fun multiStepRequestRunsAnalysisStagesInDependencyOrder() {
+        val module = ANS100TrainableLanguageModule(RelationMemoryStorage())
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("альфа", "содержит", "бета"),
+            ANS100ConceptRelationLearner.RelationExample("бета", "обрабатывает", "гамма"),
+            ANS100ConceptRelationLearner.RelationExample("дельта", "содержит", "эпсилон"),
+            ANS100ConceptRelationLearner.RelationExample("эпсилон", "обрабатывает", "дзета"),
+        ))
+
+        val answer = module.relationReasoningTaskAnswer(
+            "Проанализируй закономерность, затем объясни вывод",
+        )
+
+        assertTrue(answer != null)
+        assertTrue(answer!!.contains("Этапов: 2"))
+        assertTrue(answer.contains("[request_step_1] Проанализируй закономерность"))
+        assertTrue(answer.contains("[request_step_2] объясни вывод"))
+        assertTrue(answer.contains("Статус: ANALYSIS_COMPLETED"))
+        assertTrue(answer.contains("dependency" ).not())
+        assertTrue(answer.contains("новые факты не сохранены"))
+    }
+
+    @Test
+    fun unsupportedFirstStepBlocksDependentAnalysisInsteadOfClaimingCompletion() {
+        val module = ANS100TrainableLanguageModule(RelationMemoryStorage())
+
+        val answer = module.relationReasoningTaskAnswer("Найди данные, затем проанализируй их")
+
+        assertTrue(answer != null)
+        assertTrue(answer!!.contains("Статус: UNSUPPORTED"))
+        assertTrue(answer.contains("Статус: BLOCKED"))
+        assertTrue(answer.contains("действие не выполнялось"))
+    }
+
+    @Test
+    fun generatorRoutesMultiStepRequestsToDecomposedReasoning() {
+        val module = ANS100TrainableLanguageModule(RelationMemoryStorage())
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("альфа", "содержит", "бета"),
+            ANS100ConceptRelationLearner.RelationExample("бета", "обрабатывает", "гамма"),
+            ANS100ConceptRelationLearner.RelationExample("дельта", "содержит", "эпсилон"),
+            ANS100ConceptRelationLearner.RelationExample("эпсилон", "обрабатывает", "дзета"),
+        ))
+        val generator = ANS100NeuralResponseGenerator(sequenceLanguageModule = module)
+        val prompt = "Проанализируй закономерность, затем объясни вывод"
+        val reply = generator.respond(
+            prompt, emptyList(), emptyList(), null,
+            LocalUnderstandingPipeline().analyze(prompt), null,
+        )
+
+        assertTrue(reply.contains("Разбор многошаговой задачи JARVIS"))
+        assertEquals("decomposed_evidence_reasoning", generator.lastTrace.strategy)
+        assertEquals(
+            "bounded_request_decomposition_with_dependency_gated_relation_audits",
+            generator.lastTrace.source,
+        )
+    }
+
+    @Test
     fun responseIsGeneratedWithoutAnyLanguageModel() {
         val generator = ANS100NeuralResponseGenerator()
         val reply = generator.respond(
