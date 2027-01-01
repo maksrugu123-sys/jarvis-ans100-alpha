@@ -674,4 +674,31 @@ class ANS100ConceptRelationLearnerTest {
         )
     }
 
+    @Test
+    fun expiresAntecedentsOlderThanTheThreeSentenceWindow() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "файлы"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "фотографии"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "резервные копии"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "задачи"),
+        ))
+        assertEquals(
+            listOf(
+                ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+                ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+                ANS100ConceptRelationLearner.RelationExample("память", "хранит", "файлы"),
+                ANS100ConceptRelationLearner.RelationExample("память", "хранит", "фотографии"),
+                ANS100ConceptRelationLearner.RelationExample("память", "хранит", "резервные копии"),
+                ANS100ConceptRelationLearner.RelationExample("память", "хранит", "задачи"),
+            ),
+            learner.extractFromText(
+                "Процессор выполняет инструкции. Память хранит данные. Память хранит файлы. " +
+                    "Память хранит фотографии. Память хранит резервные копии. Она хранит задачи.",
+            ),
+        )
+    }
+
 }
