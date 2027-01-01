@@ -107,4 +107,53 @@ class ANS100TrainableLanguageModuleTest {
         assertTrue(module.status().trained)
     }
 
+
+    @Test
+    fun heldOutValidationKeepsDuplicatePromptsInOnePartition() {
+        val storage = MemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        val examples = listOf(
+            "Какой язык?" to "Kotlin.",
+            "какой   язык?" to "Язык Kotlin.",
+            "Что такое память?" to "Хранение данных.",
+            "Что такое сеть?" to "Связь устройств.",
+            "Что такое нейрон?" to "Вычислительный элемент.",
+            "Как работает код?" to "Набор инструкций.",
+        )
+
+        val report = module.trainPairsWithHeldOutValidation(
+            examples = examples,
+            validationFraction = 0.25,
+            splitSeed = 17,
+            epochs = 2,
+        )
+
+        assertEquals(2, report.heldOutExampleCount)
+        assertEquals(4, report.trainingExampleCount)
+        assertEquals(examples.size, report.trainingExampleCount + report.heldOutExampleCount)
+        assertTrue(report.exactMatchRate in 0.0..1.0)
+        assertTrue(report.meanTokenOverlap in 0.0..1.0)
+        assertTrue(module.status().trained)
+        assertNotNull(storage.snapshot)
+    }
+
+    @Test
+    fun heldOutValidationRejectsTooFewDistinctPrompts() {
+        val module = ANS100TrainableLanguageModule(MemoryStorage())
+        try {
+            module.trainPairsWithHeldOutValidation(
+                listOf(
+                    "один вопрос" to "ответ первый",
+                    "ОДИН ВОПРОС" to "ответ второй",
+                    "один   вопрос" to "ответ третий",
+                    "один вопрос" to "ответ четвёртый",
+                ),
+                epochs = 2,
+            )
+            throw AssertionError("validation must require distinct prompt groups")
+        } catch (_: IllegalArgumentException) {
+            // Expected: a prompt-only split cannot be made without leakage.
+        }
+    }
+
 }
