@@ -178,12 +178,7 @@ class ANS100NeuralResponseGenerator(
                 if (modelContext.isBlank()) module.generate(clean)
                 else module.generateWithContext(clean, modelContext)
             }
-            if (learned != null &&
-                learned.unknownPromptTokenCount == 0 &&
-                learned.tokens.distinct().size >= MIN_LEARNED_GENERATION_TOKENS &&
-                learned.text.isNotBlank() &&
-                learned.text.length <= LocalConversationRepository.MAX_MESSAGE_CHARS
-            ) {
+            if (learned != null && isEligibleLearnedGeneration(learned)) {
                 lastTrace = GenerationTrace(
                     strategy = "learned_sequence_generation",
                     source = "trained_ans100_recurrent_decoder",
@@ -474,6 +469,25 @@ class ANS100NeuralResponseGenerator(
         TOKEN.findAll(normalize(value)).map { it.value }.filterNot { it in STOP_WORDS }.toSet()
 
     companion object {
+        /**
+         * Rejects outputs that are technically decodable but too weak to present
+         * as a learned answer. Confidence is only a model score, not factual
+         * certainty; the repetition and size checks catch degenerate sequences.
+         */
+        internal fun isEligibleLearnedGeneration(
+            generation: ANS100TrainableSequenceDecoder.Generation,
+        ): Boolean {
+            val tokens = generation.tokens
+            val distinctCount = tokens.distinct().size
+            return generation.unknownPromptTokenCount == 0 &&
+                tokens.size >= MIN_LEARNED_GENERATION_TOKENS &&
+                distinctCount >= MIN_LEARNED_GENERATION_TOKENS &&
+                tokens.size <= distinctCount * MAX_LEARNED_TOKEN_REPETITION &&
+                generation.meanTokenConfidence >= MIN_LEARNED_GENERATION_CONFIDENCE &&
+                generation.text.trim().length >= MIN_LEARNED_TEXT_CHARS &&
+                generation.text.length <= LocalConversationRepository.MAX_MESSAGE_CHARS
+        }
+
         const val MAX_CONTEXT_HISTORY_MESSAGES = 4
         const val MAX_CONTEXT_MESSAGE_CHARS = 280
         const val MAX_SYMBOLIC_REASONING_CONTEXT_CHARS = 1_200
@@ -486,6 +500,9 @@ class ANS100NeuralResponseGenerator(
         const val MAX_HISTORY_EXCERPT_CHARS = 360
         const val MAX_PLAN_STEPS = 4
         const val MIN_LEARNED_GENERATION_TOKENS = 2
+        const val MIN_LEARNED_GENERATION_CONFIDENCE = 0.08
+        const val MIN_LEARNED_TEXT_CHARS = 3
+        const val MAX_LEARNED_TOKEN_REPETITION = 3
         const val MIN_TRAINED_EXAMPLES = 3
         const val MIN_NEURAL_MARGIN = 0.15
         const val MIN_MEMORY_MATCH_RATIO = 0.20
