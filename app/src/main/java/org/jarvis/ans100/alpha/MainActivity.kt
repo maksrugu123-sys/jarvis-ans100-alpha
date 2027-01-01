@@ -457,6 +457,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                         )
                         7 -> JarvisTerminalScreen(
                             events = ui.conversation.terminalEvents,
+                            populations = ui.conversation.hybridPopulationActivity,
                             isBusy = ui.conversation.isBusy,
                             backendLabel = ui.conversation.backendLabel,
                             processedEvents = ui.conversation.ans100ProcessedEvents,
@@ -3603,6 +3604,7 @@ private fun ConversationComposer(
 @Composable
 private fun JarvisTerminalScreen(
     events: List<JarvisTerminalEvent>,
+    populations: List<org.jarvis.ans100.alpha.data.AndroidNeuronPopulationActivity>,
     isBusy: Boolean,
     backendLabel: String,
     processedEvents: Int,
@@ -3612,9 +3614,16 @@ private fun JarvisTerminalScreen(
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth()) {
+    var selectedPopulationId by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedPopulation = populations.firstOrNull { it.populationId == selectedPopulationId }
+        ?: populations.firstOrNull()
+    val maxSpikes = populations.maxOfOrNull { it.spikeCount }?.coerceAtLeast(1) ?: 1
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
             Column {
                 Text("JARVIS · SYSTEM TERMINAL", color = Color(0xFF79D7FF),
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -3626,17 +3635,119 @@ private fun JarvisTerminalScreen(
         }
         Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1B2A)),
             border = BorderStroke(1.dp, Color(0xFF245477))) {
-            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(backendLabel, color = Color(0xFFB5D7EE), style = MaterialTheme.typography.labelSmall)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TerminalMetric("События", processedEvents.toString())
                     TerminalMetric("Импульсы", spikeCount.toString())
-                    TerminalMetric("Активные нейроны", activeNeurons.toString())
+                    TerminalMetric("Активные", activeNeurons.toString())
                 }
                 Text("Последний цикл: ${lastDurationMs} мс",
                     color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
             }
         }
+
+        Text("АКТИВНОСТЬ НЕЙРОННЫХ ПОПУЛЯЦИЙ",
+            color = Color(0xFF79D7FF), style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold)
+        if (populations.isEmpty()) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1A29))) {
+                Text("Данные появятся после завершения первого нейронного прохода.",
+                    Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        } else {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                items(populations, key = { it.populationId }) { population ->
+                    val selected = population.populationId == (selectedPopulation?.populationId)
+                    Card(
+                        modifier = Modifier.width(142.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (selected) Color(0xFF12334A) else Color(0xFF0A1A29),
+                        ),
+                        border = BorderStroke(1.dp,
+                            if (selected) Color(0xFF55C7F5) else Color(0x332D6388)),
+                        onClick = { selectedPopulationId = population.populationId },
+                    ) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(population.populationId, color = Color(0xFFBDEBFF),
+                                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                                maxLines = 1)
+                            Text("${population.spikeCount} имп.", color = Color(0xFF73D4FF),
+                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            LinearProgressIndicator(
+                                progress = population.spikeCount.toFloat() / maxSpikes.toFloat(),
+                                modifier = Modifier.fillMaxWidth(),
+                                color = Color(0xFF42BFEF),
+                                trackColor = Color(0xFF20384A),
+                            )
+                            Text("${population.uniqueSpikingNeurons} активных нейронов",
+                                color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+            selectedPopulation?.let { population ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0B2031)),
+                    border = BorderStroke(1.dp, Color(0xFF245477))) {
+                    Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("ПОПУЛЯЦИЯ · ${population.populationId}",
+                            color = Color(0xFF79D7FF), fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelMedium)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            TerminalMetric("Получено", population.receivedEventCount.toString())
+                            TerminalMetric("Обработано", population.uniqueNeuronsProcessed.toString())
+                            TerminalMetric("Сработало", population.uniqueSpikingNeurons.toString())
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            TerminalMetric("Импульсы", population.spikeCount.toString())
+                            TerminalMetric("На выходе", population.outgoingEventCount.toString())
+                        }
+                    }
+                }
+            }
+
+            Text("ПРОХОЖДЕНИЕ ИМПУЛЬСОВ",
+                color = Color(0xFF79D7FF), style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold)
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1A29))) {
+                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("Входящие события → активность → исходящие события",
+                        color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(populations, key = { "flow-${it.populationId}" }) { population ->
+                            Column(horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Surface(shape = RoundedCornerShape(8.dp),
+                                    color = Color(0xFF12334A),
+                                    border = BorderStroke(1.dp, Color(0xFF347FA8))) {
+                                    Text(population.populationId,
+                                        Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                        color = Color(0xFFBDEBFF),
+                                        style = MaterialTheme.typography.labelSmall)
+                                }
+                                Text("${population.receivedEventCount} ↓  ${population.outgoingEventCount} ↑",
+                                    color = Color(0xFF73D4FF),
+                                    style = MaterialTheme.typography.labelSmall)
+                                Text("${population.spikeCount} имп.",
+                                    color = Color(0xFF8DAFC7),
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (population != populations.last()) {
+                                Text("›", color = Color(0xFF55C7F5),
+                                    style = MaterialTheme.typography.titleMedium)
+                            }
+                        }
+                    }
+                    Text("Показаны счётчики телеметрии последнего завершённого прохода; это не непрерывная анимация.",
+                        color = Color(0xFF718FA5), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+
         Text("ЖУРНАЛ ВЫПОЛНЕНИЯ", color = Color(0xFF79D7FF),
             style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         if (events.isEmpty()) {
