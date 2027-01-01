@@ -828,7 +828,7 @@ class ANS100ConceptRelationLearner {
                 require(candidate.put(Triple(subject, relation, objectValue), support) == null)
             }
             val aliases = LinkedHashMap<String, String>()
-            if (true) {
+            run {
                 val aliasCount = input.readInt()
                 require(aliasCount in 0..MAX_RELATION_ALIASES)
                 repeat(aliasCount) {
@@ -842,7 +842,7 @@ class ANS100ConceptRelationLearner {
                 }
             }
             val reversePatterns = LinkedHashMap<String, String>()
-            if (true) {
+            run {
                 val reverseCount = input.readInt()
                 require(reverseCount in 0..MAX_RELATION_ALIASES)
                 repeat(reverseCount) {
@@ -857,13 +857,13 @@ class ANS100ConceptRelationLearner {
                     require(reversePatterns.put(surface, canonical) == null)
                 }
             }
-            val restoredSubjects = if (true) readTermAliases(input, candidate, isSubject = true) else LinkedHashMap<String, String>()
+            val restoredSubjects = readTermAliases(input, candidate, isSubject = true)
             val restoredObjects = readTermAliases(input, candidate, isSubject = false)
             val subjectEvidenceState = readAliasEvidence(input, candidate.keys.map { it.first }.toSet())
             val objectEvidenceState = readAliasEvidence(input, candidate.keys.map { it.third }.toSet())
             val restoredProvenance = LinkedHashMap<Triple<String, String, String>, RelationProvenance>()
             val restoredRejected = ArrayList<RelationProvenance>()
-            if (true) {
+            run {
                 val provenanceCount = input.readInt()
                 require(provenanceCount in 0..MAX_RELATIONS)
                 repeat(provenanceCount) {
@@ -1092,7 +1092,7 @@ class ANS100ConceptRelationLearner {
 
     private fun writeProvenance(output: DataOutputStream, record: RelationProvenance) {
         output.writeUTF(record.subject); output.writeUTF(record.relation); output.writeUTF(record.objectValue)
-        output.writeUTF(record.source); output.writeUTF(record.decision)
+        output.writeUTF(record.source); output.writeUTF(record.decision); output.writeUTF(record.reviewStatus)
         output.writeInt(record.evidenceSentences.size); record.evidenceSentences.forEach(output::writeUTF)
         output.writeInt(record.conflictingObjects.size); record.conflictingObjects.forEach(output::writeUTF)
     }
