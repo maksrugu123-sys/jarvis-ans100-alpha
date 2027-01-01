@@ -43,6 +43,8 @@ class ANS100NeuralResponseGenerator(
         val selectedDecisionCandidateId: String? = null,
         val selectedDecisionEvidenceIds: List<String> = emptyList(),
         val decisionContextPrepared: Boolean = false,
+        val selectedDecisionMemoryIds: List<String> = emptyList(),
+        val decisionMemoryContextPrepared: Boolean = false,
     )
 
     @Volatile
@@ -163,7 +165,11 @@ class ANS100NeuralResponseGenerator(
             }
             null -> Unit
         }
-        val decisionContext = hybridDecision?.let(::buildHybridDecisionContext).orEmpty()
+        val decisionContext = hybridDecision?.let { buildHybridDecisionContext(it, memories) }.orEmpty()
+        val selectedDecisionMemoryIds = hybridDecision?.selectedMemoryIds.orEmpty()
+        val decisionMemoryContextPrepared = selectedDecisionMemoryIds.any { memoryId ->
+            memories.any { it.id == memoryId && it.userApproved && it.supersededById == null && it.content.isNotBlank() }
+        }
         val selectedDecisionCandidateId = hybridDecision?.selectedCandidateId
         val selectedDecisionCandidate = hybridDecision?.candidates?.firstOrNull {
             it.candidateId == selectedDecisionCandidateId
@@ -346,6 +352,8 @@ class ANS100NeuralResponseGenerator(
                     selectedDecisionCandidateId = hybridDecision?.selectedCandidateId,
                     selectedDecisionEvidenceIds = selectedDecisionEvidenceIds,
                     decisionContextPrepared = decisionContext.isNotBlank(),
+                    selectedDecisionMemoryIds = selectedDecisionMemoryIds,
+                    decisionMemoryContextPrepared = decisionMemoryContextPrepared,
                 )
                 return learned.text.replaceFirstChar { it.uppercase(Locale.ROOT) }
             }
@@ -384,6 +392,8 @@ class ANS100NeuralResponseGenerator(
             selectedDecisionCandidateId = hybridDecision?.selectedCandidateId,
             selectedDecisionEvidenceIds = selectedDecisionEvidenceIds,
             decisionContextPrepared = decisionContext.isNotBlank(),
+            selectedDecisionMemoryIds = selectedDecisionMemoryIds,
+            decisionMemoryContextPrepared = decisionMemoryContextPrepared,
         )
         return answer.take(LocalConversationRepository.MAX_MESSAGE_CHARS)
     }
@@ -417,13 +427,24 @@ class ANS100NeuralResponseGenerator(
      * Only the selected candidate is exposed as the active route; its evidence
      * references and response constraints remain labelled as signals, not facts.
      */
-    internal fun buildHybridDecisionContext(decision: ANS100Decision): String {
+    internal fun buildHybridDecisionContext(
+        decision: ANS100Decision,
+        memories: List<LocalWorkspaceMemory> = emptyList(),
+    ): String {
         if (decision.status != ANS100DecisionStatus.SELECTED ||
             decision.selectedCandidateId != ANS100CandidateSlotContract.Slot.ANSWER.candidateId
         ) return ""
         val selected = decision.candidates.firstOrNull {
             it.candidateId == decision.selectedCandidateId
         } ?: return ""
+        val selectedMemory = decision.selectedMemoryIds.asSequence()
+            .mapNotNull { memoryId ->
+                memories.firstOrNull {
+                    it.id == memoryId && it.userApproved &&
+                        it.supersededById == null && it.content.isNotBlank()
+                }
+            }
+            .firstOrNull()
         return buildString {
             append("[ANS-100 selected response route] ")
             append("goal: ")
@@ -432,6 +453,13 @@ class ANS100NeuralResponseGenerator(
             append(selected.candidateId)
             append(" — ")
             append(selected.summary.take(180))
+            if (selectedMemory != null) {
+                append("; selected approved memory (")
+                append(selectedMemory.category.take(48))
+                append("): ")
+                append(selectedMemory.content.take(160))
+                append(". Memory is user-approved context, not independently verified truth")
+            }
             if (selected.supportingEvidenceIds.isNotEmpty()) {
                 append("; support signals: ")
                 append(selected.supportingEvidenceIds.take(8).joinToString(","))
