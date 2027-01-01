@@ -605,6 +605,9 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                                     }.toList()
                                 viewModel.trainAnsSequencePairsAsync(examples, sequenceEpochsText.toIntOrNull() ?: 0)
                             },
+                            onTrainHistory = {
+                                viewModel.trainAnsFromConversationHistoryAsync(sequenceEpochsText.toIntOrNull() ?: 0)
+                            },
                             onCorrect = {
                                 viewModel.applyAnsSequenceCorrectionAsync(sequenceCorrectionPrompt, sequenceCorrectionText)
                             },
@@ -4382,6 +4385,7 @@ private fun AnsSequenceTrainingPanel(
     onLoadTraining: () -> Unit,
     onLoadEvaluation: () -> Unit,
     onTrain: () -> Unit,
+    onTrainHistory: () -> Unit,
     onCorrect: () -> Unit,
     onResetCorruptCheckpoint: () -> Unit,
     onRunControlledBenchmark: () -> Unit,
@@ -4465,6 +4469,16 @@ private fun AnsSequenceTrainingPanel(
                         (epochsText.toIntOrNull() ?: 0) in 1..100,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Обучить ANS на парах") }
+                OutlinedButton(
+                    onClick = onTrainHistory,
+                    enabled = !state.busy && (epochsText.toIntOrNull() ?: 0) in 1..100,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Обучить на истории диалогов") }
+                Text(
+                    "Эта кнопка использует сохранённые в текущем чате завершённые обмены и предыдущие реплики как контекст. Нажимай её только если согласен использовать эти ответы для обучения: ответы JARVIS могут содержать ошибки. Часть вопросов автоматически откладывается для проверки.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Text(
                     "Полное обучение создаёт новую модель. Вопросы формируют состояние сети, loss считается на ответах и EOS. После обучения показываются точное совпадение и token-overlap F1 на отложенных вопросах. Предыдущая модель заменяется только после успешного сохранения.",
                     style = MaterialTheme.typography.labelSmall,
