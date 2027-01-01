@@ -886,4 +886,63 @@ class ANS100ConceptRelationLearnerTest {
         }
     }
 
+    @Test
+    fun relationDiscoveryRequiresTwoDistinctEvidenceSentencesAndRejectsConflicts() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+        ))
+        val single = learner.discoverRelationCandidates(
+            "Процессор контролирует память.",
+        ).single()
+        assertEquals(1, single.supportCount)
+        assertTrue(!single.isConfirmable)
+
+        val repeated = learner.discoverRelationCandidates(
+            "Процессор контролирует память. Процессор контролирует память.",
+        ).single()
+        assertEquals(1, repeated.supportCount)
+        assertTrue(!repeated.isConfirmable)
+
+        val supported = learner.discoverRelationCandidates(
+            "Процессор контролирует память. Процессор управляет памятью.",
+        )
+        // Different surface relation phrases remain separate candidates.
+        assertEquals(2, supported.size)
+    }
+
+    @Test
+    fun relationDiscoveryMarksCompetingObjectsAsConflicts() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ANS100ConceptRelationLearner.RelationExample("диск", "сохраняет", "файлы"),
+        ))
+        val candidates = learner.discoverRelationCandidates(
+            "Процессор контролирует память. Процессор контролирует диск.",
+        )
+        assertEquals(2, candidates.size)
+        assertTrue(candidates.all { it.conflictingObjects.isNotEmpty() && !it.isConfirmable })
+    }
+
+    @Test
+    fun relationConfirmationRequiresDistinctIndependentSentenceEvidence() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+        ))
+        val candidate = learner.discoverRelationCandidates(
+            "Процессор контролирует память. Процессор контролирует память.",
+        ).single()
+        try {
+            learner.confirmDiscoveredRelation(candidate)
+            throw AssertionError("duplicate sentence evidence must not confirm a fact")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+    }
+
 }
