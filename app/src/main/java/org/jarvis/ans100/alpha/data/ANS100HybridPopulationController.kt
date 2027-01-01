@@ -20,10 +20,10 @@ class ANS100HybridPopulationController {
         understanding: LocalUnderstanding,
         telemetry: AndroidHybridRunTelemetry,
         emittedSpikeNeuronIds: Set<Int>,
-        activatedConnectionIds: Set<String> = emptySet(),
         processedEventCount: Int,
         pendingEvents: Int,
         budgetExhausted: Boolean,
+        activatedConnectionIds: Set<String> = emptySet(),
     ): ANS100Decision {
         require(processedEventCount >= 0)
         require(pendingEvents >= 0)
