@@ -68,4 +68,24 @@ class ANS100ConceptAssociationLearnerTest {
             // Expected.
         }
     }
+
+    @Test
+    fun associationSnapshotRestoresLearnedLinksExactly() {
+        val original = ANS100ConceptAssociationLearner()
+        original.train(listOf(
+            "кот рыба вода",
+            "кот рыба",
+            "кот дом",
+            "пёс рыба",
+            "пёс дом",
+            "пёс дом",
+        ))
+        val restored = ANS100ConceptAssociationLearner()
+        restored.restoreSnapshot(original.exportSnapshot())
+
+        assertEquals(original.relatedConcepts("кот"), restored.relatedConcepts("кот"))
+        assertEquals(original.conceptCount, restored.conceptCount)
+        assertEquals(original.associationCount, restored.associationCount)
+    }
+
 }
