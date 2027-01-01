@@ -800,7 +800,7 @@ class ANS100ConceptRelationLearnerTest {
             learner.extractFromText("Процессором обрабатывает данные."),
         )
         assertEquals(
-            emptyList<ANS100ConceptRelationLearner.RelationExample>(),
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессором", "выполняет", "инструкция")),
             learner.extractFromText("Процессором выполняет инструкцию."),
         )
     }
