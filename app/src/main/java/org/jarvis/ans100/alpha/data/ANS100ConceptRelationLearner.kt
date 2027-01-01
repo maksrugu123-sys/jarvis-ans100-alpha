@@ -226,23 +226,41 @@ class ANS100ConceptRelationLearner {
                     pattern.findAll(sentence).forEach { add(Triple(reverseRelationPatterns.getValue(surface), it, true)) }
                 }
             }
-            // Avoid fabricating a single subject/object pair from coordinated clauses.
-            if (matches.size != 1) return@forEach
-            val (relation, match, reversed) = matches.single()
-            val left = cleanTerm(sentence.substring(0, match.range.first))
-            val right = cleanTerm(sentence.substring(match.range.last + 1))
-            val subjectPart = if (reversed) right else left
-            val objectPart = if (reversed) left else right
-            val subject = resolveKnownTerm(subjectPart, isSubject = true) ?: run {
-                if (containsKnownTerm(subjectPart, isSubject = true)) return@forEach
-                subjectAliases[subjectPart] ?: subjectPart
-            }
-            val objectValue = resolveKnownTerm(objectPart, isSubject = false) ?: run {
-                if (containsKnownTerm(objectPart, isSubject = false)) return@forEach
-                objectAliases[objectPart] ?: objectPart
-            }
-            if (isUsableTerm(subject) && isUsableTerm(objectValue)) {
-                results += RelationExample(subject, relation, objectValue)
+            when (matches.size) {
+                1 -> {
+                    val (relation, match, reversed) = matches.single()
+                    extractFromClause(sentence, relation, match, reversed)?.let(results::add)
+                }
+                2 -> {
+                    val first = matches[0]
+                    val second = matches[1]
+                    if (first.second.range.first >= second.second.range.first) return@forEach
+                    val between = sentence.substring(first.second.range.last + 1, second.second.range.first)
+                    val connector = CLAUSE_CONNECTOR.findAll(between).toList()
+                    // Split only when one explicit coordinator separates two known predicates.
+                    if (connector.size != 1) return@forEach
+                    val splitAt = first.second.range.last + 1 + connector.single().range.first
+                    val firstClause = sentence.substring(0, splitAt).trim()
+                    val secondClause = sentence.substring(splitAt + connector.single().value.length).trim()
+                    val firstMatch = first.second
+                    val secondMatch = second.second
+                    val firstLocal = firstClause.indexOf(sentence.substring(firstMatch.range.first, firstMatch.range.last + 1))
+                    val secondLocal = secondClause.indexOf(sentence.substring(secondMatch.range.first, secondMatch.range.last + 1))
+                    if (firstLocal < 0 || secondLocal < 0) return@forEach
+                    extractFromClause(
+                        firstClause, first.first,
+                        firstLocal.let { firstMatch.range.let { range -> range.first.let { Regex.escape(sentence.substring(it, range.last + 1)) } } }
+                            .let { Regex(it).find(firstClause) ?: return@forEach },
+                        first.third,
+                    )?.let(results::add)
+                    extractFromClause(
+                        secondClause, second.first,
+                        Regex.escape(sentence.substring(secondMatch.range.first, secondMatch.range.last + 1))
+                            .let { Regex(it).find(secondClause) ?: return@forEach },
+                        second.third,
+                    )?.let(results::add)
+                }
+                else -> return@forEach
             }
         }
         return results.take(MAX_EXTRACTED_EXAMPLES)
@@ -459,6 +477,29 @@ class ANS100ConceptRelationLearner {
         return aliases
     }
 
+    private fun extractFromClause(
+        sentence: String,
+        relation: String,
+        match: MatchResult,
+        reversed: Boolean,
+    ): RelationExample? {
+        val left = cleanTerm(sentence.substring(0, match.range.first))
+        val right = cleanTerm(sentence.substring(match.range.last + 1))
+        val subjectPart = if (reversed) right else left
+        val objectPart = if (reversed) left else right
+        val subject = resolveKnownTerm(subjectPart, isSubject = true) ?: run {
+            if (containsKnownTerm(subjectPart, isSubject = true)) return null
+            subjectAliases[subjectPart] ?: subjectPart
+        }
+        val objectValue = resolveKnownTerm(objectPart, isSubject = false) ?: run {
+            if (containsKnownTerm(objectPart, isSubject = false)) return null
+            objectAliases[objectPart] ?: objectPart
+        }
+        return if (isUsableTerm(subject) && isUsableTerm(objectValue)) {
+            RelationExample(subject, relation, objectValue)
+        } else null
+    }
+
     /**
      * Finds a uniquely known canonical term inside a clause side, allowing
      * surrounding descriptive/adverbial words. Multiple distinct known terms
@@ -538,6 +579,7 @@ class ANS100ConceptRelationLearner {
         const val MAX_EXTRACTED_EXAMPLES = 1_024
         const val MAX_TERM_WORDS = 12
         val SENTENCE_BOUNDARY = Regex("[.!?;\\n]+")
+        val CLAUSE_CONNECTOR = Regex("(?:,\\s*|\\s+)(?:и|а|но|однако)(?:\\s+)")
         val LEADING_FILLER = Regex("^(?:это|также|затем|однако|система|устройство)\\s+")
         val TRAILING_PUNCTUATION = Regex("[,.:!?]+$")
         val FILLER_TERMS = setOf("это", "также", "затем", "однако")
