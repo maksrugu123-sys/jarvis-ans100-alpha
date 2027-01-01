@@ -56,4 +56,53 @@ class ANS100ConceptRelationLearnerTest {
             // Expected.
         }
     }
+    @Test
+    fun extractsRelationsFromSentencesUsingKnownRelationPhrases() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(
+            listOf(
+                ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+                ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ),
+        )
+
+        val extracted = learner.extractFromText(
+            "Процессор выполняет команды. Память хранит файлы.",
+        )
+
+        assertEquals(2, extracted.size)
+        assertTrue(extracted.contains(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "команды"),
+        ))
+        assertTrue(extracted.contains(
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "файлы"),
+        ))
+    }
+
+    @Test
+    fun contradictorySentenceIsReportedAndNotLearned() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции")),
+        )
+
+        val report = learner.learnFromText("Процессор выполняет команды.")
+
+        assertEquals(1, report.conflicts.size)
+        assertEquals(listOf("инструкции"), report.conflicts.single().existingObjects)
+        assertEquals(listOf("команды"), report.conflicts.single().proposedObjects)
+        assertTrue(report.accepted.isEmpty())
+        assertEquals("инструкции", learner.find("процессор", "выполняет").single().objectValue)
+    }
+
+    @Test
+    fun unknownRelationPhrasesAreNotGuessed() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции")),
+        )
+
+        assertTrue(learner.extractFromText("Память сохраняет файлы.").isEmpty())
+    }
+
 }
