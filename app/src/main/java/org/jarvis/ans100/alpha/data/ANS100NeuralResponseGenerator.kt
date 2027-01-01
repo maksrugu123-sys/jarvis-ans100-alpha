@@ -42,7 +42,7 @@ class ANS100NeuralResponseGenerator(
         val confidence: Double,
         val selectedDecisionCandidateId: String? = null,
         val selectedDecisionEvidenceIds: List<String> = emptyList(),
-        val decisionContextInjected: Boolean = false,
+        val decisionContextPrepared: Boolean = false,
     )
 
     @Volatile
@@ -345,7 +345,7 @@ class ANS100NeuralResponseGenerator(
                     confidence = learned.meanTokenConfidence,
                     selectedDecisionCandidateId = hybridDecision?.selectedCandidateId,
                     selectedDecisionEvidenceIds = selectedDecisionEvidenceIds,
-                    decisionContextInjected = decisionContext.isNotBlank(),
+                    decisionContextPrepared = decisionContext.isNotBlank(),
                 )
                 return learned.text.replaceFirstChar { it.uppercase(Locale.ROOT) }
             }
@@ -383,7 +383,7 @@ class ANS100NeuralResponseGenerator(
             confidence = confidence,
             selectedDecisionCandidateId = hybridDecision?.selectedCandidateId,
             selectedDecisionEvidenceIds = selectedDecisionEvidenceIds,
-            decisionContextInjected = decisionContext.isNotBlank(),
+            decisionContextPrepared = decisionContext.isNotBlank(),
         )
         return answer.take(LocalConversationRepository.MAX_MESSAGE_CHARS)
     }
@@ -393,7 +393,7 @@ class ANS100NeuralResponseGenerator(
      * into the recurrent prompt. Heuristic plans and untrained memory markers
      * remain excluded; decision evidence references are routing signals, not facts.
      */
-    private fun buildGenerationContext(
+    internal fun buildGenerationContext(
         history: List<LocalConversationMessage>,
         decisionContext: String = "",
     ): String = buildString {
