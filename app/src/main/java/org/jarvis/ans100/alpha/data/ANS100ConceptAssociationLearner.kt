@@ -63,6 +63,7 @@ class ANS100ConceptAssociationLearner {
             val ordered = concepts.sorted()
             for (leftIndex in ordered.indices) {
                 for (rightIndex in leftIndex + 1 until ordered.size) {
+                    if (pairCounts.size >= MAX_PAIR_ASSOCIATIONS) break
                     val key = ordered[leftIndex] to ordered[rightIndex]
                     pairCounts[key] = (pairCounts[key] ?: 0) + 1
                 }
@@ -147,7 +148,7 @@ class ANS100ConceptAssociationLearner {
                 require(concepts.put(concept, count) == null)
             }
             val pairCount = input.readInt()
-            require(pairCount in 1..MAX_PAIR_ASSOCIATIONS)
+            require(pairCount in 0..MAX_PAIR_ASSOCIATIONS)
             val pairs = LinkedHashMap<Pair<String, String>, Int>()
             repeat(pairCount) {
                 val left = input.readUTF()
