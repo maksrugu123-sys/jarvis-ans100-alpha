@@ -765,11 +765,14 @@ class ANS100ConceptRelationLearnerTest {
             ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
             ANS100ConceptRelationLearner.RelationExample("система", "хранит", "данные"),
         ))
-        val learned = learner.learnTermAliasesFromExamples(listOf(
+        val observations = listOf(
             ANS100ConceptRelationLearner.RelationExample("процессором", "выполняет", "инструкцию"),
             ANS100ConceptRelationLearner.RelationExample("системы", "хранит", "данные"),
-        ))
-        assertEquals(2, learned)
+        )
+        assertEquals(0, learner.learnTermAliasesFromExamples(observations))
+        assertEquals(emptyList<ANS100ConceptRelationLearner.RelationExample>(),
+            learner.extractFromText("Процессором выполняет инструкцию."))
+        assertEquals(2, learner.learnTermAliasesFromExamples(observations))
         assertEquals(
             listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция")),
             learner.extractFromText("Процессором выполняет инструкцию."),
@@ -797,15 +800,26 @@ class ANS100ConceptRelationLearnerTest {
         learner.train(listOf(
             ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
         ))
-        learner.learnTermAliasesFromExamples(listOf(
+        val observation = listOf(
             ANS100ConceptRelationLearner.RelationExample("процессором", "выполняет", "инструкцию"),
-        ))
+        )
+        learner.learnTermAliasesFromExamples(observation)
+        learner.learnTermAliasesFromExamples(observation)
         val restored = ANS100ConceptRelationLearner()
         restored.restoreSnapshot(learner.exportSnapshot())
         assertEquals(
             listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция")),
             restored.extractFromText("Процессором выполняет инструкцию."),
         )
+    }
+
+    @Test
+    fun repeatedExamplesInsideOneBatchDoNotCountAsIndependentConfirmations() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция")))
+        val repeated = List(5) { ANS100ConceptRelationLearner.RelationExample("процессором", "выполняет", "инструкцию") }
+        assertEquals(0, learner.learnTermAliasesFromExamples(repeated))
+        assertEquals(emptyList<ANS100ConceptRelationLearner.RelationExample>(), learner.extractFromText("Процессором выполняет инструкцию."))
     }
 
 }
