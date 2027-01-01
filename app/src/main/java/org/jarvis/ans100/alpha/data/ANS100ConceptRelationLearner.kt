@@ -18,6 +18,7 @@ class ANS100ConceptRelationLearner {
         val subject: String, val relation: String, val objectValue: String,
         val source: String, val decision: String,
         val evidenceSentences: List<String>, val conflictingObjects: List<String>,
+        val reviewStatus: String = "UNREVIEWED",
     )
     /**
      * A proposal inferred only from two unambiguous known-entity mentions.
@@ -673,6 +674,9 @@ class ANS100ConceptRelationLearner {
         accepted.forEach { example ->
             val key = normalizedKey(example)
             frequencies[key] = ((frequencies[key] ?: 0) + 1).coerceAtMost(MAX_EXAMPLES)
+            val previous = provenance[key]
+            provenance[key] = previous?.copy(source = "TEXT_OBSERVATION", decision = "ACCEPTED")
+                ?: RelationProvenance(key.first, key.second, key.third, "TEXT_OBSERVATION", "ACCEPTED", emptyList(), emptyList())
         }
         return ExtractionReport(
             extracted = extracted,
@@ -680,6 +684,66 @@ class ANS100ConceptRelationLearner {
             conflicts = conflicts,
             rejectedSentenceCount = (text.split(SENTENCE_BOUNDARY).size - extracted.size).coerceAtLeast(0),
         )
+    }
+
+    /**
+     * Marks stored facts as disputed when fresh evidence proposes a different value
+     * for a caller-declared single-valued relation. No fact is deleted or replaced.
+     */
+    fun reviewStoredRelations(
+        proposals: List<RelationExample>,
+        exclusiveRelations: Set<String>,
+    ): List<RelationConflict> {
+        val conflicts = checkContradictions(proposals, exclusiveRelations)
+        conflicts.forEach { conflict ->
+            conflict.existingObjects.forEach { oldObject ->
+                val key = Triple(conflict.subject, conflict.relation, oldObject)
+                val old = provenance[key] ?: RelationProvenance(
+                    key.first, key.second, key.third, "UNKNOWN_SOURCE", "ACCEPTED", emptyList(), emptyList(),
+                )
+                provenance[key] = old.copy(
+                    decision = "CONFLICTING_EVIDENCE",
+                    conflictingObjects = (old.conflictingObjects + conflict.proposedObjects).distinct().take(MAX_PROVENANCE_ITEMS),
+                    reviewStatus = "DISPUTED",
+                )
+            }
+        }
+        return conflicts
+    }
+
+    /** Resolves a dispute explicitly; prior facts remain in the audit history. */
+    fun resolveRelationReview(
+        subject: String,
+        relation: String,
+        selectedObject: String,
+        reason: String,
+    ): Boolean {
+        require(reason.isNotBlank() && reason.length <= MAX_PROVENANCE_TEXT_CHARS)
+        val normalizedSubject = normalize(subject)
+        val normalizedRelation = normalize(relation)
+        val selected = normalize(selectedObject)
+        val matches = frequencies.keys.filter { it.first == normalizedSubject && it.second == normalizedRelation }
+        require(matches.isNotEmpty() && matches.any { it.third == selected })
+        matches.forEach { key ->
+            val previous = provenance[key] ?: RelationProvenance(
+                key.first, key.second, key.third, "UNKNOWN_SOURCE", "ACCEPTED", emptyList(), emptyList(),
+            )
+            provenance[key] = if (key.third == selected) previous.copy(
+                decision = "REVIEW_CONFIRMED: $reason", reviewStatus = "CONFIRMED",
+            ) else previous.copy(
+                decision = "SUPERSEDED: $selected; $reason", reviewStatus = "SUPERSEDED",
+            )
+        }
+        return true
+    }
+
+    fun relationConfidence(subject: String, relation: String, objectValue: String): Double? {
+        val key = normalizedKey(RelationExample(subject, relation, objectValue))
+        val support = frequencies[key] ?: return null
+        val evidenceCount = provenance[key]?.evidenceSentences?.distinct()?.size ?: 0
+        // Heuristic evidence score, not a calibrated probability of truth.
+        return (0.25 + 0.1 * (support - 1).coerceAtMost(5) + 0.05 * evidenceCount.coerceAtMost(5))
+            .coerceIn(0.0, 0.9)
     }
 
     /** Returns the bounded explicit relation table, including observed support counts. */
@@ -712,7 +776,7 @@ class ANS100ConceptRelationLearner {
     fun exportSnapshot(): String {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { output ->
-            output.writeInt(SNAPSHOT_MAGIC_V6)
+            output.writeInt(SNAPSHOT_MAGIC_V7)
             output.writeInt(frequencies.size)
             frequencies.toSortedMap(compareBy<Triple<String, String, String>>({ it.first }, { it.second }, { it.third }))
                 .forEach { (key, support) ->
@@ -750,7 +814,7 @@ class ANS100ConceptRelationLearner {
         val candidate = LinkedHashMap<Triple<String, String, String>, Int>()
         DataInputStream(ByteArrayInputStream(decoded)).use { input ->
             val magic = input.readInt()
-            require(magic == SNAPSHOT_MAGIC_V1 || magic == SNAPSHOT_MAGIC_V2 || magic == SNAPSHOT_MAGIC_V3 || magic == SNAPSHOT_MAGIC_V4 || magic == SNAPSHOT_MAGIC_V5 || magic == SNAPSHOT_MAGIC_V6)
+            require(magic == SNAPSHOT_MAGIC_V7) { "Unsupported relation snapshot version; reset or re-import using the current format" }
             val count = input.readInt()
             require(count in 0..MAX_RELATIONS)
             repeat(count) {
@@ -764,7 +828,7 @@ class ANS100ConceptRelationLearner {
                 require(candidate.put(Triple(subject, relation, objectValue), support) == null)
             }
             val aliases = LinkedHashMap<String, String>()
-            if (magic == SNAPSHOT_MAGIC_V2 || magic == SNAPSHOT_MAGIC_V3 || magic == SNAPSHOT_MAGIC_V4 || magic == SNAPSHOT_MAGIC_V5 || magic == SNAPSHOT_MAGIC_V6) {
+            if (true) {
                 val aliasCount = input.readInt()
                 require(aliasCount in 0..MAX_RELATION_ALIASES)
                 repeat(aliasCount) {
@@ -778,7 +842,7 @@ class ANS100ConceptRelationLearner {
                 }
             }
             val reversePatterns = LinkedHashMap<String, String>()
-            if (magic == SNAPSHOT_MAGIC_V3 || magic == SNAPSHOT_MAGIC_V4 || magic == SNAPSHOT_MAGIC_V5 || magic == SNAPSHOT_MAGIC_V6) {
+            if (true) {
                 val reverseCount = input.readInt()
                 require(reverseCount in 0..MAX_RELATION_ALIASES)
                 repeat(reverseCount) {
@@ -793,8 +857,8 @@ class ANS100ConceptRelationLearner {
                     require(reversePatterns.put(surface, canonical) == null)
                 }
             }
-            val restoredSubjects = if (magic == SNAPSHOT_MAGIC_V4 || magic == SNAPSHOT_MAGIC_V5 || magic == SNAPSHOT_MAGIC_V6) readTermAliases(input, candidate, isSubject = true) else LinkedHashMap<String, String>()
-            val restoredObjects = if (magic == SNAPSHOT_MAGIC_V4 || magic == SNAPSHOT_MAGIC_V5 || magic == SNAPSHOT_MAGIC_V6) readTermAliases(input, candidate, isSubject = false) else LinkedHashMap<String, String>()
+            val restoredSubjects = if (true) readTermAliases(input, candidate, isSubject = true) else LinkedHashMap<String, String>()
+            val restoredObjects = if (magic == SNAPSHOT_MAGIC_V4 || true) readTermAliases(input, candidate, isSubject = false) else LinkedHashMap<String, String>()
             val subjectEvidenceState = if (magic == SNAPSHOT_MAGIC_V5 || magic == SNAPSHOT_MAGIC_V6) {
                 readAliasEvidence(input, candidate.keys.map { it.first }.toSet())
             } else LinkedHashMap<String, AliasEvidence>() to LinkedHashSet<String>()
@@ -803,7 +867,7 @@ class ANS100ConceptRelationLearner {
             } else LinkedHashMap<String, AliasEvidence>() to LinkedHashSet<String>()
             val restoredProvenance = LinkedHashMap<Triple<String, String, String>, RelationProvenance>()
             val restoredRejected = ArrayList<RelationProvenance>()
-            if (magic == SNAPSHOT_MAGIC_V6) {
+            if (true) {
                 val provenanceCount = input.readInt()
                 require(provenanceCount in 0..MAX_RELATIONS)
                 repeat(provenanceCount) {
@@ -814,8 +878,6 @@ class ANS100ConceptRelationLearner {
                 val rejectedCount = input.readInt()
                 require(rejectedCount in 0..MAX_REJECTED_HISTORY)
                 repeat(rejectedCount) { restoredRejected.add(readProvenance(input)) }
-            } else candidate.keys.forEach { key ->
-                restoredProvenance[key] = RelationProvenance(key.first, key.second, key.third, "LEGACY_SNAPSHOT", "ACCEPTED", emptyList(), emptyList())
             }
             require(restoredProvenance.keys == candidate.keys)
             require(input.available() == 0)
@@ -1041,15 +1103,16 @@ class ANS100ConceptRelationLearner {
 
     private fun readProvenance(input: DataInputStream): RelationProvenance {
         val subject=input.readUTF(); val relation=input.readUTF(); val obj=input.readUTF()
-        val source=input.readUTF(); val decision=input.readUTF()
+        val source=input.readUTF(); val decision=input.readUTF(); val reviewStatus=input.readUTF()
         require(subject.isNotBlank() && relation.isNotBlank() && obj.isNotBlank())
         require(subject.length<=MAX_TERM_CHARS && relation.length<=MAX_TERM_CHARS && obj.length<=MAX_TERM_CHARS)
         require(source.length<=64 && decision.isNotBlank() && decision.length<=MAX_PROVENANCE_TEXT_CHARS)
+        require(reviewStatus in setOf("UNREVIEWED", "UNDER_REVIEW", "DISPUTED", "CONFIRMED", "SUPERSEDED"))
         val evidenceCount=input.readInt(); require(evidenceCount in 0..MAX_DISCOVERY_EVIDENCE_SENTENCES)
         val evidence=List(evidenceCount) { input.readUTF().also { require(it.length<=MAX_PROVENANCE_TEXT_CHARS) } }
         val conflictCount=input.readInt(); require(conflictCount in 0..MAX_PROVENANCE_ITEMS)
         val conflicts=List(conflictCount) { input.readUTF().also { require(it.length<=MAX_TERM_CHARS) } }
-        return RelationProvenance(subject,relation,obj,source,decision,evidence,conflicts)
+        return RelationProvenance(subject,relation,obj,source,decision,evidence,conflicts,reviewStatus)
     }
 
     private fun isUsableTerm(value: String): Boolean =
@@ -1066,7 +1129,7 @@ class ANS100ConceptRelationLearner {
         const val SNAPSHOT_MAGIC_V3 = 0x414E4354
         const val SNAPSHOT_MAGIC_V4 = 0x414E4355
         const val SNAPSHOT_MAGIC_V5 = 0x414E4356
-        const val SNAPSHOT_MAGIC_V6 = 0x414E4357
+        const val SNAPSHOT_MAGIC_V7 = 0x414E4358
         const val MAX_EXAMPLES = 16_384
         const val MAX_RELATIONS = 8_192
         const val MAX_RELATION_ALIASES = 4_096
