@@ -399,6 +399,7 @@ class ANS100TrainableLanguageModule(
         proposals: List<ANS100ConceptRelationLearner.RelationExample>,
         exclusiveRelations: Set<String>,
     ): List<ANS100ConceptRelationLearner.RelationConflict> {
+        check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
         val updated = ANS100ConceptRelationLearner().also { it.restoreSnapshot(conceptRelations.exportSnapshot()) }
         val conflicts = updated.reviewStoredRelations(proposals, exclusiveRelations)
         if (conflicts.isNotEmpty()) {
@@ -411,6 +412,7 @@ class ANS100TrainableLanguageModule(
 
     @Synchronized
     fun resolveConceptRelationReview(subject: String, relation: String, selectedObject: String, reason: String): Boolean {
+        check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
         val updated = ANS100ConceptRelationLearner().also { it.restoreSnapshot(conceptRelations.exportSnapshot()) }
         val resolved = updated.resolveRelationReview(subject, relation, selectedObject, reason)
         if (resolved) {
@@ -436,6 +438,7 @@ class ANS100TrainableLanguageModule(
     fun recordRejectedConceptRelationCandidate(
         candidate: ANS100ConceptRelationLearner.DiscoveredRelationCandidate, reason: String,
     ): Boolean {
+        check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
         val updated = ANS100ConceptRelationLearner().also { it.restoreSnapshot(conceptRelations.exportSnapshot()) }
         val recorded = updated.recordRejectedDiscovery(candidate, reason)
         if (recorded) {
