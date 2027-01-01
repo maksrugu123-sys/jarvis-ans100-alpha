@@ -452,7 +452,41 @@ class LocalTaskMemoryContextBuilder(
                         )
                     } else {
                         runCatching {
-                            executeSubtask(subtask, context, dependencyResults, neuralSignalSummary, performanceTracker)
+                            val firstAttempt = executeSubtask(
+                                subtask, context, dependencyResults, neuralSignalSummary, performanceTracker
+                            )
+                            // One bounded strategy revision is allowed when the first
+                            // route found no usable result: widen retrieval with verified
+                            // prerequisite outputs, then dispatch through the registered
+                            // capability router again. Conflicts and unsupported actions
+                            // are never "fixed" by retrying or suppressing evidence.
+                            if (firstAttempt.status == LocalTaskStepExecutionStatus.NO_RESULT) {
+                                val dependencyHints = dependencyResults.filter { it.verified }
+                                    .joinToString(" ") { it.output.take(160) }
+                                val expandedQuery = "${subtask.objective} ${dependencyHints}".trim().take(480)
+                                val expandedMemories = retrieve(expandedQuery)
+                                    .filter { it.userApproved && it.supersededById == null && it.content.isNotBlank() }
+                                    .distinctBy { it.id }
+                                val revisedContext = context.copy(
+                                    memories = (context.memories + expandedMemories)
+                                        .distinctBy { it.id }
+                                        .take(maxMemoriesPerStep),
+                                )
+                                val revisedAttempt = executeSubtask(
+                                    subtask, revisedContext, dependencyResults, neuralSignalSummary, performanceTracker
+                                )
+                                if (revisedAttempt.verified) revisedAttempt.copy(
+                                    retryCount = firstAttempt.retryCount + 1,
+                                    verificationNote = (revisedAttempt.verificationNote +
+                                        " Стратегия пересмотрена один раз: поиск памяти расширен с учётом проверенных результатов зависимостей.")
+                                        .take(600),
+                                ) else revisedAttempt.copy(
+                                    retryCount = firstAttempt.retryCount + 1,
+                                    verificationNote = (revisedAttempt.verificationNote +
+                                        " Выполнен один пересмотр стратегии с расширенным поиском памяти; подтверждённый результат не получен.")
+                                        .take(600),
+                                )
+                            } else firstAttempt
                         }.getOrElse { error ->
                             LocalTaskStepExecutionResult(
                                 subtaskId = subtask.id,
