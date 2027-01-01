@@ -226,6 +226,23 @@ class ANS100NeuralResponseGenerator(
             parsed.intentConfidence
         }
 
+        // Explicit relation memory is a structured answer source, not a decorative
+        // note. Prefer it over unconstrained sequence completion for factual questions.
+        if (intent in setOf("question", "explanation") && selectedMemories.isEmpty()) {
+            val relationAnswer = sequenceLanguageModule?.relationAnswer(clean)
+            if (relationAnswer != null) {
+                lastTrace = GenerationTrace(
+                    strategy = "retrieved_concept_relation",
+                    source = "persistent_relation_memory_with_provenance",
+                    usedMemoryIds = emptyList(),
+                    usedTransferRepresentationIds = emptyList(),
+                    usedNeuralReadout = hybridDecision != null || intent == neuralIntent,
+                    confidence = 0.0,
+                )
+                return relationAnswer.take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+            }
+        }
+
         // Prefer learned token-by-token generation only after the decoder has
         // been explicitly trained and its output passes conservative bounds.
         // Critical capability/correction paths remain deterministic and inspectable.
