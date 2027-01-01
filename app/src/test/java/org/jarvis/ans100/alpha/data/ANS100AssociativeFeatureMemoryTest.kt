@@ -21,6 +21,18 @@ class ANS100AssociativeFeatureMemoryTest {
     }
 
     @Test
+    fun emitsStableLemmaFeaturesForCommonRussianInflections() {
+        val plural = encoder.encode("собаки")
+        val instrumental = encoder.encode("собакой")
+        val pluralLemma = plural.single { it.kind == ANS100LexicalFeature.Kind.LEMMA }.id
+        val instrumentalLemma = instrumental.single { it.kind == ANS100LexicalFeature.Kind.LEMMA }.id
+
+        assertEquals("lemma:собак", pluralLemma)
+        assertEquals(pluralLemma, instrumentalLemma)
+        assertTrue(plural.any { it.id == "token:собаки" })
+    }
+
+    @Test
     fun emptyOrStopWordOnlyMessagesProduceNoFeatures() {
         assertTrue(encoder.encode("").isEmpty())
         assertTrue(encoder.encode("и но или что").isEmpty())
