@@ -780,17 +780,28 @@ class ANS100ConceptRelationLearnerTest {
     }
 
     @Test
-    fun doesNotLearnAnInflectionWhenSeveralCanonicalTermsMatch() {
+    fun blocksAnObservedFormIfItBecomesAnotherCanonicalEntity() {
         val learner = ANS100ConceptRelationLearner()
         learner.train(listOf(
-            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "задача"),
-            ANS100ConceptRelationLearner.RelationExample("контроллер", "выполняет", "задач"),
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
         ))
+        val observation = listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессором", "выполняет", "инструкцию"),
+        )
+        assertEquals(0, learner.learnTermAliasesFromExamples(observation))
+        learner.add(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессором", "обрабатывает", "данные"),
+        ))
+        assertEquals(0, learner.learnTermAliasesFromExamples(observation))
         assertEquals(
-            0,
-            learner.learnTermAliasesFromExamples(listOf(
-                ANS100ConceptRelationLearner.RelationExample("устройством", "выполняет", "задачу"),
-            )),
+            listOf(
+                ANS100ConceptRelationLearner.RelationExample("процессором", "обрабатывает", "данные"),
+            ),
+            learner.extractFromText("Процессором обрабатывает данные."),
+        )
+        assertEquals(
+            emptyList<ANS100ConceptRelationLearner.RelationExample>(),
+            learner.extractFromText("Процессором выполняет инструкцию."),
         )
     }
 
