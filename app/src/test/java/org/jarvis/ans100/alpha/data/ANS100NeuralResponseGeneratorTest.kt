@@ -645,6 +645,34 @@ class ANS100NeuralResponseGeneratorTest {
     }
 
     @Test
+    fun differentObjectsForNonExclusiveMemoryRelationDoNotBlockReply() {
+        val module = ANS100TrainableLanguageModule(RelationMemoryStorage())
+        module.trainConceptRelations(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции")),
+        )
+        val generator = ANS100NeuralResponseGenerator(sequenceLanguageModule = module)
+        val memory = LocalWorkspaceMemory(
+            id = "processor-actions",
+            content = "Процессор выполняет инструкции.",
+            category = "technology",
+            updatedAt = "2027-01-02T00:00:00Z",
+            userApproved = true,
+        )
+        val prompt = "Процессор выполняет команды."
+        val reply = generator.respond(
+            prompt,
+            emptyList(),
+            listOf(memory),
+            null,
+            LocalUnderstandingPipeline().analyze(prompt),
+            null,
+        )
+
+        assertFalse(reply.contains("обнаружено противоречие"))
+        assertFalse(generator.lastTrace.strategy == "approved_memory_conflict_needs_clarification")
+    }
+
+    @Test
     fun unapprovedMemoryIsNeverUsedForAnswer() {
         val generator = ANS100NeuralResponseGenerator()
         val memory = LocalWorkspaceMemory(
