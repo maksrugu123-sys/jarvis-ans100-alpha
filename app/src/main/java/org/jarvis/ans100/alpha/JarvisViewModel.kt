@@ -360,6 +360,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     @Volatile private var latestCanonicalReadoutFeedback: Pair<String, String>? = null
     @Volatile private var pendingCanonicalReadoutFeedbackUi: CanonicalReadoutFeedbackUi? = null
     @Volatile private var conversationGeneration: Long = 0L
+    @Volatile private var lastTerminalTelemetryPublishedAtNs: Long = 0L
     private val androidWebSearch = AndroidWebSearchService()
     private val hypothesisReviewExecutor = Executors.newSingleThreadExecutor()
     private val hypothesisSearchProvider = ANS100HypothesisSearchEvidenceProvider { query ->
@@ -2607,7 +2608,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 val neuralPassStartedAtNs = System.nanoTime()
                 try {
                     hybridNeuronNetwork.setHybridTelemetryListener { telemetry ->
-                        publishTerminalPopulationSnapshot(telemetry.populations)
+                        val nowNs = System.nanoTime()
+                        if (nowNs - lastTerminalTelemetryPublishedAtNs >= 50_000_000L) {
+                            lastTerminalTelemetryPublishedAtNs = nowNs
+                            publishTerminalPopulationSnapshot(telemetry.populations)
+                        }
                     }
                     var prior = hybridNeuronNetwork.stats()
                     // Drain a legacy V4 queue before the V4->V5 migration. Queued
