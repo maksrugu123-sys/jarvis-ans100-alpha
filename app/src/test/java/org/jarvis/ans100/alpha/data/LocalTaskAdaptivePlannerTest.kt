@@ -59,12 +59,35 @@ class LocalTaskAdaptivePlannerTest {
     }
 
     @Test
-    fun invalidDependencyGraphIsRejected() {
+    fun cyclicDependencyGraphIsRebuiltFromOriginalObjectivesAndRevalidated() {
         val decomposition = LocalTaskDecomposition(
             source = "cycle",
             subtasks = listOf(
-                LocalRequestSubtask("a", "Первый шаг", LocalTaskOperation.VERIFY, listOf("b"), 0, 1),
-                LocalRequestSubtask("b", "Второй шаг", LocalTaskOperation.VERIFY, listOf("a"), 1, 2),
+                LocalRequestSubtask("a", "Найди первый источник", LocalTaskOperation.SEARCH, listOf("b"), 0, 1),
+                LocalRequestSubtask("b", "Проанализируй текст", LocalTaskOperation.ANALYZE, listOf("a"), 1, 2),
+                LocalRequestSubtask("c", "Проверь результат", LocalTaskOperation.VERIFY, listOf("unknown"), 2, 3),
+            ),
+            isMultiStep = true,
+            truncated = false,
+        )
+        val plan = LocalTaskAdaptivePlanner().createPlan(decomposition)
+
+        assertTrue(plan.isValid)
+        assertTrue(plan.repairApplied)
+        assertEquals(2, plan.revision)
+        assertEquals(listOf("a"), plan.dependencyGraph["b"])
+        assertEquals(listOf("a", "b"), plan.dependencyGraph["c"])
+        assertTrue(plan.repairNotes.isNotEmpty())
+        assertEquals(decomposition.subtasks.map { it.objective }, plan.orderedSubtasks.map { it.objective })
+    }
+
+    @Test
+    fun duplicateStepIdsAreRejectedInsteadOfGuessed() {
+        val decomposition = LocalTaskDecomposition(
+            source = "duplicate",
+            subtasks = listOf(
+                LocalRequestSubtask("same", "Первый шаг", LocalTaskOperation.SEARCH, emptyList(), 0, 1),
+                LocalRequestSubtask("same", "Второй шаг", LocalTaskOperation.ANALYZE, emptyList(), 1, 2),
             ),
             isMultiStep = true,
             truncated = false,
@@ -72,7 +95,18 @@ class LocalTaskAdaptivePlannerTest {
         val plan = LocalTaskAdaptivePlanner().createPlan(decomposition)
 
         assertFalse(plan.isValid)
-        assertTrue(plan.blockedSubtaskIds.isNotEmpty())
+        assertTrue(plan.structurallyRejected)
+        assertTrue(plan.blockedSubtaskIds.contains("same"))
+    }
+
+    @Test
+    fun emptyDecompositionIsRejected() {
+        val plan = LocalTaskAdaptivePlanner().createPlan(
+            LocalTaskDecomposition("пусто", emptyList(), false, false),
+        )
+
+        assertFalse(plan.isValid)
+        assertTrue(plan.structurallyRejected)
     }
 
     @Test
