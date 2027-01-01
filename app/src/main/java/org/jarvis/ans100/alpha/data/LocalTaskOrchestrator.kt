@@ -463,7 +463,7 @@ class LocalTaskMemoryContextBuilder(
                             if (firstAttempt.status == LocalTaskStepExecutionStatus.NO_RESULT) {
                                 val dependencyHints = dependencyResults.filter { it.verified }
                                     .joinToString(" ") { it.output.take(160) }
-                                val expandedQuery = "${subtask.objective} ${dependencyHints}".trim().take(480)
+                                val expandedQuery = "${subtask.objective} ${dependencyHints} сведения факты контекст примеры".trim().take(480)
                                 val expandedMemories = retrieve(expandedQuery)
                                     .filter { it.userApproved && it.supersededById == null && it.content.isNotBlank() }
                                     .distinctBy { it.id }
@@ -475,16 +475,16 @@ class LocalTaskMemoryContextBuilder(
                                 val revisedAttempt = executeSubtask(
                                     subtask, revisedContext, dependencyResults, neuralSignalSummary, performanceTracker
                                 )
-                                if (revisedAttempt.verified) revisedAttempt.copy(
+                                revisedAttempt.copy(
+                                    selectedExecutors = (firstAttempt.selectedExecutors + revisedAttempt.selectedExecutors).distinct(),
+                                    executorOutcomes = firstAttempt.executorOutcomes + revisedAttempt.executorOutcomes,
                                     retryCount = firstAttempt.retryCount + 1,
                                     verificationNote = (revisedAttempt.verificationNote +
-                                        " Стратегия пересмотрена один раз: поиск памяти расширен с учётом проверенных результатов зависимостей.")
-                                        .take(600),
-                                ) else revisedAttempt.copy(
-                                    retryCount = firstAttempt.retryCount + 1,
-                                    verificationNote = (revisedAttempt.verificationNote +
-                                        " Выполнен один пересмотр стратегии с расширенным поиском памяти; подтверждённый результат не получен.")
-                                        .take(600),
+                                        if (revisedAttempt.verified) {
+                                            " Стратегия пересмотрена один раз: поиск памяти расширен с учётом проверенных зависимостей и дополнительных контекстных терминов."
+                                        } else {
+                                            " Выполнен один пересмотр стратегии с расширенным поиском памяти; подтверждённый результат не получен."
+                                        }).take(600),
                                 )
                             } else firstAttempt
                         }.getOrElse { error ->
