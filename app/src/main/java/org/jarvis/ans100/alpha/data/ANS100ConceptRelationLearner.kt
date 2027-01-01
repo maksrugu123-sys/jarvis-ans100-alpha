@@ -47,6 +47,21 @@ class ANS100ConceptRelationLearner {
         return frequencies.size
     }
 
+    /** Merges additional examples while retaining existing support counts. */
+    fun add(examples: List<RelationExample>): Int {
+        require(examples.isNotEmpty() && examples.size <= MAX_EXAMPLES)
+        val additions = LinkedHashMap<Triple<String, String, String>, Int>()
+        examples.forEach { example ->
+            val key = normalizedKey(example)
+            additions[key] = (additions[key] ?: 0) + 1
+        }
+        require((frequencies.keys + additions.keys).distinct().size <= MAX_RELATIONS)
+        additions.forEach { (key, count) ->
+            frequencies[key] = ((frequencies[key] ?: 0) + count).coerceAtMost(MAX_EXAMPLES)
+        }
+        return frequencies.size
+    }
+
     /**
      * Extracts sentences around relation phrases learned from explicit triples.
      * Example: after learning relation "выполняет", "Процессор выполняет инструкции."
