@@ -333,4 +333,24 @@ class ANS100TrainableLanguageModuleTest {
             .any { it.objectValue == "тесты" })
     }
 
+    @Test
+    fun reverseRelationPatternsPersistWithTheTrainableModule() {
+        val storage = MemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        module.trainPairs(List(4) { "процессор" to "выполняет инструкции" }, epochs = 2)
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+        ))
+        module.addConceptRelationReversePatterns("выполняет", listOf("выполняет"))
+        val report = module.learnConceptRelationsFromText("Инструкции выполняет процессор.")
+        assertEquals(1, report.accepted.size)
+
+        val restored = ANS100TrainableLanguageModule(storage)
+        val next = restored.learnConceptRelationsFromText("Команды выполняет процессор.")
+        assertEquals(1, next.accepted.size)
+        assertTrue(restored.findConceptRelations("процессор", "выполняет")
+            .any { it.objectValue == "команды" })
+    }
+
+
 }
