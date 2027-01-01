@@ -461,4 +461,15 @@ class ANS100TrainableLanguageModuleTest {
         assertEquals("DISPUTED", restored.conceptRelationProvenance("столица", "страна", "факт а")?.reviewStatus)
     }
 
+    @Test
+    fun everyLegacyModuleSnapshotVersionIsRejected() {
+        val legacyVersions = (1..5).map { "ANS100-MODULE-$it::ANS-PART::a::ANS-PART::b::ANS-PART::c" }
+        legacyVersions.forEach { snapshot ->
+            val storage = MemoryStorage()
+            storage.writeSnapshot(snapshot)
+            val module = ANS100TrainableLanguageModule(storage)
+            assertNotNull(module.status().storageError)
+        }
+    }
+
 }
