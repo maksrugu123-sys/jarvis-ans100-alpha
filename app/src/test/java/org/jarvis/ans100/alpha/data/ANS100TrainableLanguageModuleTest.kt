@@ -396,4 +396,19 @@ class ANS100TrainableLanguageModuleTest {
         )
     }
 
+    @Test
+    fun discoveredRelationIsPersistedOnlyAfterExplicitConfirmation() {
+        val storage = MemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+        ))
+        val candidate = module.discoverConceptRelationCandidates("Процессор контролирует память.").single()
+        assertTrue(module.findConceptRelations("процессор", "контролирует").isEmpty())
+        assertTrue(module.confirmConceptRelationCandidate(candidate))
+        val restored = ANS100TrainableLanguageModule(storage)
+        assertEquals("память", restored.findConceptRelations("процессор", "контролирует").single().objectValue)
+    }
+
 }
