@@ -202,6 +202,82 @@ class ANS100ConceptRelationLearner {
         return target.size
     }
 
+    /**
+     * Learns exact term forms from relation examples that have already been
+     * accepted as valid observations. A form is registered only when one
+     * canonical term in the same grammatical role has a unique, conservative
+     * Russian inflection match. This does not invent or guess new facts.
+     */
+    fun learnTermAliasesFromExamples(examples: List<RelationExample>): Int {
+        require(examples.isNotEmpty() && examples.size <= MAX_EXAMPLES)
+        val subjectTerms = frequencies.keys.map { it.first }.distinct()
+        val objectTerms = frequencies.keys.map { it.third }.distinct()
+        val subjectAdditions = LinkedHashMap<String, String>()
+        val objectAdditions = LinkedHashMap<String, String>()
+
+        examples.forEach { raw ->
+            val example = normalizedKey(raw)
+            if (frequencies.keys.none { it.second == example.second }) return@forEach
+            inferUniqueInflection(example.first, subjectTerms)?.let { canonical ->
+                if (example.first != canonical) subjectAdditions[example.first] = canonical
+            }
+            inferUniqueInflection(example.third, objectTerms)?.let { canonical ->
+                if (example.third != canonical) objectAdditions[example.third] = canonical
+            }
+        }
+
+        validateLearnedAliases(subjectAdditions, subjectAliases, subjectTerms)
+        validateLearnedAliases(objectAdditions, objectAliases, objectTerms)
+        require(subjectAliases.size + subjectAdditions.keys.count { it !in subjectAliases } <= MAX_TERM_ALIASES)
+        require(objectAliases.size + objectAdditions.keys.count { it !in objectAliases } <= MAX_TERM_ALIASES)
+        subjectAliases.putAll(subjectAdditions)
+        objectAliases.putAll(objectAdditions)
+        return subjectAdditions.size + objectAdditions.size
+    }
+
+    private fun validateLearnedAliases(
+        additions: Map<String, String>,
+        existing: Map<String, String>,
+        canonicalTerms: List<String>,
+    ) {
+        additions.forEach { (surface, canonical) ->
+            require(canonical in canonicalTerms)
+            require(canonicalTerms.none { it == surface && it != canonical }) {
+                "observed form collides with another canonical term"
+            }
+            require(existing[surface].let { it == null || it == canonical }) {
+                "observed form is already assigned to another term"
+            }
+        }
+    }
+
+    /** Conservative suffix rules; return a result only for one unique canonical term. */
+    private fun inferUniqueInflection(surface: String, canonicalTerms: List<String>): String? {
+        val candidates = canonicalTerms.filter { canonical ->
+            canonical != surface && isConservativeInflection(surface, canonical)
+        }.distinct()
+        return candidates.singleOrNull()
+    }
+
+    private fun isConservativeInflection(surface: String, canonical: String): Boolean {
+        val observed = surface.substringAfterLast(' ')
+        val lemma = canonical.substringAfterLast(' ')
+        if (observed.length <= 2 || lemma.length <= 2) return false
+        val pairs = when {
+            lemma.endsWith("а") -> listOf("ы", "е", "у", "ой", "ам", "ами")
+            lemma.endsWith("я") -> listOf("и", "е", "ю", "ей", "ям", "ями")
+            lemma.endsWith("о") -> listOf("а", "у", "ом", "е", "ам", "ами")
+            lemma.endsWith("е") -> listOf("я", "ю", "ем", "и", "ям", "ями")
+            lemma.endsWith("ь") -> emptyList()
+            lemma.last().isLetter() -> listOf("а", "у", "ом", "ем", "е", "ы", "и", "ов", "ам", "ами")
+            else -> emptyList()
+        }
+        val stem = lemma.dropLast(1)
+        return pairs.any { ending ->
+            observed == stem + ending && ending != lemma.takeLast(1)
+        } && surface.substringBeforeLast(' ', "") == canonical.substringBeforeLast(' ', "")
+    }
+
     fun extractFromText(text: String): List<RelationExample> {
         require(text.isNotBlank() && text.length <= MAX_TEXT_CHARS)
         // A surface explicitly assigned to reverse order is excluded from forward
