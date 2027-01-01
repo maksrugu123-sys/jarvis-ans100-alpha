@@ -111,6 +111,8 @@ data class CanonicalReadoutFeedbackUi(
     val spikeCountsSummary: String,
 )
 
+data class JarvisTerminalEvent(val timestamp: Long, val stage: String, val detail: String, val level: String = "INFO")
+
 data class LocalConversationUiState(
     val messages: List<LocalConversationMessage> = emptyList(),
     val isBusy: Boolean = false,
@@ -133,6 +135,7 @@ data class LocalConversationUiState(
     val understandingIntent: String? = null,
     val reasoningPlanSteps: Int = 0,
     val reasoningNeedsClarification: Boolean = false,
+    val terminalEvents: List<JarvisTerminalEvent> = emptyList(),
 )
 
 data class RuntimeBridgeUiState(
@@ -1862,11 +1865,29 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun appendTerminalEvent(stage: String, detail: String, level: String = "INFO") {
+        mainHandler.post {
+            val current = mutableState.value
+            val events = (current.conversation.terminalEvents + JarvisTerminalEvent(
+                timestamp = System.currentTimeMillis(), stage = stage, detail = detail, level = level,
+            )).takeLast(300)
+            mutableState.value = current.copy(
+                conversation = current.conversation.copy(terminalEvents = events),
+            )
+        }
+    }
+
+    fun clearTerminalLog() {
+        val current = mutableState.value
+        mutableState.value = current.copy(conversation = current.conversation.copy(terminalEvents = emptyList()))
+    }
+
     fun sendConversationMessage(value: String) {
         val clean = value.trim()
         if (clean.isEmpty()) return
         val before = mutableState.value
         if (before.conversation.isBusy) return
+        appendTerminalEvent("ВХОДЯЩЕЕ СООБЩЕНИЕ", "Получен запрос (${clean.length} символов).")
         if (clean.length > LocalConversationRepository.MAX_MESSAGE_CHARS) {
             mutableState.value = before.copy(
                 conversation = before.conversation.copy(
@@ -1972,16 +1993,20 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             ),
         )
         if (searchIntent != null || searchCapabilityQuestion) {
+            appendTerminalEvent("ПОИСК", if (searchIntent != null) "Подготовлен внешний поиск: ${searchIntent.query}" else "Обработка вопроса о возможностях поиска.")
             conversationExecutor.execute {
                 try {
                     val response = if (searchIntent != null) {
+                        appendTerminalEvent("ПОИСК", "Выполняется поиск источников.")
                         val results = androidWebSearch.search(searchIntent.query)
+                        appendTerminalEvent("ПОИСК", "Получены результаты: ${results.size}.")
                         formatAndroidWebSearchReply(searchIntent.query, results)
                     } else {
                         AndroidWebSearchIntent.capabilityReply()
                     }
                     val messages = conversationCoordinator.sendWithExternalResult(clean, response)
                     mainHandler.post {
+                        appendTerminalEvent("ЗАВЕРШЕНО", "Внешний поиск обработан и ответ добавлен в диалог.")
                         val current = mutableState.value
                         mutableState.value = current.copy(
                             conversation = current.conversation.copy(
@@ -1992,6 +2017,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         )
                     }
                 } catch (error: Exception) {
+                    appendTerminalEvent("ОШИБКА", error.message ?: "Не удалось выполнить интернет-поиск.", "ERROR")
                     mainHandler.post {
                         val current = mutableState.value
                         mutableState.value = current.copy(
@@ -2008,10 +2034,12 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         conversationExecutor.execute {
             val turnStartedAtNs = System.nanoTime()
             try {
+                appendTerminalEvent("АНАЛИЗ ЗАПРОСА", "Запущен локальный цикл обработки диалога.")
                 // The eight-population ANS-100 graph is the only dialogue neural network.
                 val hybridDialogueAnalysis = if (!clean.startsWith("/")) {
                     runHybridDialoguePass(clean, before.conversation.messages)
                 } else null
+                appendTerminalEvent("ANS-100", if (hybridDialogueAnalysis != null) "Гибридный нейронный проход завершён." else "Нейронный проход не использован; продолжаю безопасным маршрутом.", if (hybridDialogueAnalysis != null) "INFO" else "WARN")
                 val neuralAnalysisForModel = hybridDialogueAnalysis ?: DialogueNeuralAnalysis(
                     networkNeuronCount = 0,
                     activeFeatureCount = 0,
@@ -2024,6 +2052,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     classifierTrainedExamples = 0,
                     statePersisted = false,
                 )
+                appendTerminalEvent("КОНТЕКСТ", "Подготовка контекста и проверка доступных локальных компонентов.")
                 val runtimeState = mutableState.value.runtime
                 val signalContext = if (!clean.startsWith("/")) {
                     val useTermuxSignal = shouldUseTermuxSignal(
@@ -2073,6 +2102,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 // Neural preprocessing is optional: the normal turn is committed even
                 // when both the Termux endpoint and the in-process checkpoint are unavailable.
+                appendTerminalEvent("ГЕНЕРАЦИЯ", "Передаю запрос локальному координатору диалога.")
                 val taskScopedResponse = conversationCoordinator.sendForTask(
                     taskId = "conversation-${UUID.randomUUID()}",
                     prompt = clean,
@@ -2082,6 +2112,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 val messages = taskScopedResponse.messages
                 val elapsedMs = ((System.nanoTime() - turnStartedAtNs) / 1_000_000L).coerceAtLeast(0L)
                 val coreStatus = conversationCoordinator.status()
+                appendTerminalEvent("ПРОВЕРКА", "Ответ сформирован; длительность обработки: ${elapsedMs} мс.")
                 mainHandler.post {
                     val current = mutableState.value
                     mutableState.value = current.copy(
@@ -2119,6 +2150,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
             } catch (error: Exception) {
+                appendTerminalEvent("ОШИБКА", error.message ?: "Локальный ответ не сохранён.", "ERROR")
                 mainHandler.post {
                     val current = mutableState.value
                     mutableState.value = current.copy(
