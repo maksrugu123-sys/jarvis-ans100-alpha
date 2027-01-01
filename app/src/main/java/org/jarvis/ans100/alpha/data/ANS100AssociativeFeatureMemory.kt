@@ -41,13 +41,17 @@ internal object ANS100MorphologicalNormalizer {
     fun normalize(token: String): String {
         if (token.length < 4) return token
         if (token.all { it.isDigit() }) return token
-        val suffix = russianSuffixes.firstOrNull {
-            token.endsWith(it) && token.length - it.length >= 3
+        val isCyrillic = token.any { it in '\\u0400'..'\\u04FF' }
+        if (isCyrillic) {
+            val suffix = russianSuffixes.firstOrNull {
+                token.endsWith(it) && token.length - it.length >= 3
+            }
+            if (suffix != null) return token.dropLast(suffix.length)
+            return token
         }
-        if (suffix != null) return token.dropLast(suffix.length)
         if (token.endsWith("ies") && token.length > 5) return token.dropLast(3) + "y"
-        if (token.endsWith("es") && token.length > 5) return token.dropLast(2)
-        if (token.endsWith("s") && token.length > 4 && !token.endsWith("ss")) return token.dropLast(1)
+        if (token.endsWith("es") && token.length > 4) return token.dropLast(2)
+        if (token.endsWith("s") && token.length > 3 && !token.endsWith("ss")) return token.dropLast(1)
         return token
     }
 }
