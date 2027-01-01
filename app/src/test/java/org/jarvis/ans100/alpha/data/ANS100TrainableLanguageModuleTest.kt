@@ -442,4 +442,23 @@ class ANS100TrainableLanguageModuleTest {
         assertTrue(module.status().storageError != null)
     }
 
+    @Test
+    fun relationReviewStatusPersistsAcrossModuleReload() {
+        val storage = MemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("столица", "страна", "факт а"),
+        ))
+        module.addConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("столица", "страна", "факт б"),
+        ))
+        val conflicts = module.reviewConceptRelations(
+            listOf(ANS100ConceptRelationLearner.RelationExample("столица", "страна", "факт б")),
+            setOf("страна"),
+        )
+        assertEquals(1, conflicts.size)
+        val restored = ANS100TrainableLanguageModule(storage)
+        assertEquals("DISPUTED", restored.conceptRelationProvenance("столица", "страна", "факт а")?.reviewStatus)
+    }
+
 }
