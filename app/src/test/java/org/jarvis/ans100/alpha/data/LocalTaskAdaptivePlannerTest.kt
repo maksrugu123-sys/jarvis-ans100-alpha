@@ -64,7 +64,7 @@ class LocalTaskAdaptivePlannerTest {
             source = "cycle",
             subtasks = listOf(
                 LocalRequestSubtask("a", "Найди первый источник", LocalTaskOperation.SEARCH, listOf("b"), 0, 1),
-                LocalRequestSubtask("b", "Проанализируй текст", LocalTaskOperation.ANALYZE, listOf("a"), 1, 2),
+                LocalRequestSubtask("b", "Проанализируй его текст", LocalTaskOperation.ANALYZE, listOf("a"), 1, 2),
                 LocalRequestSubtask("c", "Проверь результат", LocalTaskOperation.VERIFY, listOf("unknown"), 2, 3),
             ),
             isMultiStep = true,
