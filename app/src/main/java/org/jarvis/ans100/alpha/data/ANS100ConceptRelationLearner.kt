@@ -14,6 +14,11 @@ import java.util.Locale
  */
 class ANS100ConceptRelationLearner {
     data class RelationExample(val subject: String, val relation: String, val objectValue: String)
+    data class RelationProvenance(
+        val subject: String, val relation: String, val objectValue: String,
+        val source: String, val decision: String,
+        val evidenceSentences: List<String>, val conflictingObjects: List<String>,
+    )
     /**
      * A proposal inferred only from two unambiguous known-entity mentions.
      * It is never stored automatically; the caller must explicitly confirm it.
@@ -47,6 +52,8 @@ class ANS100ConceptRelationLearner {
     )
 
     private val frequencies = LinkedHashMap<Triple<String, String, String>, Int>()
+    private val provenance = LinkedHashMap<Triple<String, String, String>, RelationProvenance>()
+    private val rejectedDiscoveryHistory = ArrayList<RelationProvenance>()
     /** Explicitly supervised surface forms mapped to canonical relation labels. */
     private val relationAliases = LinkedHashMap<String, String>()
     /** Explicitly supervised object-relation-subject surface patterns. */
@@ -76,6 +83,9 @@ class ANS100ConceptRelationLearner {
         require(candidate.size <= MAX_RELATIONS)
         frequencies.clear()
         frequencies.putAll(candidate)
+        provenance.clear()
+        candidate.keys.forEach { key -> provenance[key] = RelationProvenance(key.first, key.second, key.third, "TRAINING_DATA", "ACCEPTED", emptyList(), emptyList()) }
+        rejectedDiscoveryHistory.clear()
         // Replacing the fact table invalidates all supervised mappings tied to its old terms.
         relationAliases.clear()
         reverseRelationPatterns.clear()
@@ -486,8 +496,27 @@ class ANS100ConceptRelationLearner {
         if (frequencies.containsKey(key)) return false
         require(frequencies.size < MAX_RELATIONS) { "relation table is full" }
         frequencies[key] = verified.supportCount.coerceAtMost(MAX_EXAMPLES)
+        provenance[key] = RelationProvenance(candidate.subject, candidate.relation, candidate.objectValue,
+            "DISCOVERED_FROM_TEXT", "CONFIRMED", verified.evidenceSentences.distinct().take(MAX_DISCOVERY_EVIDENCE_SENTENCES), emptyList())
         return true
     }
+
+    fun recordRejectedDiscovery(candidate: DiscoveredRelationCandidate, reason: String): Boolean {
+        require(reason.isNotBlank() && reason.length <= MAX_PROVENANCE_TEXT_CHARS)
+        require(candidate.evidenceSentences.size <= MAX_DISCOVERY_EVIDENCE_SENTENCES)
+        val entry = RelationProvenance(normalize(candidate.subject), normalize(candidate.relation), normalize(candidate.objectValue),
+            "DISCOVERED_FROM_TEXT", "REJECTED: $reason", candidate.evidenceSentences.map(::normalize).distinct(),
+            candidate.conflictingObjects.map(::normalize).distinct())
+        if (rejectedDiscoveryHistory.contains(entry)) return false
+        require(rejectedDiscoveryHistory.size < MAX_REJECTED_HISTORY)
+        rejectedDiscoveryHistory.add(entry)
+        return true
+    }
+
+    fun provenanceFor(subject: String, relation: String, objectValue: String): RelationProvenance? =
+        provenance[normalizedKey(RelationExample(subject, relation, objectValue))]
+
+    fun rejectedDiscoveryRecords(): List<RelationProvenance> = rejectedDiscoveryHistory.toList()
 
     fun extractFromText(text: String): List<RelationExample> {
         require(text.isNotBlank() && text.length <= MAX_TEXT_CHARS)
