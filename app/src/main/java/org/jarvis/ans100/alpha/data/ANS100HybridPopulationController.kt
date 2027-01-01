@@ -20,6 +20,7 @@ class ANS100HybridPopulationController {
         understanding: LocalUnderstanding,
         telemetry: AndroidHybridRunTelemetry,
         emittedSpikeNeuronIds: Set<Int>,
+        activatedConnectionIds: Set<String> = emptySet(),
         processedEventCount: Int,
         pendingEvents: Int,
         budgetExhausted: Boolean,
@@ -149,7 +150,8 @@ class ANS100HybridPopulationController {
             goalRecord?.recordId,
             candidateSignals.getValue(ANS100CandidateSlotContract.Slot.ANSWER)
                 .getValue(ANS100CandidateSlotContract.Polarity.SUPPORT).recordId,
-        ).distinct().take(ANS100Candidate.MAX_EVIDENCE_REFS)
+        ).plus(selectedMemoryRecords.map { it.recordId })
+            .distinct().take(ANS100Candidate.MAX_EVIDENCE_REFS)
         val answerConflict = listOf(
             candidateSignals.getValue(ANS100CandidateSlotContract.Slot.ANSWER)
                 .getValue(ANS100CandidateSlotContract.Polarity.CONFLICT).recordId,
@@ -174,6 +176,45 @@ class ANS100HybridPopulationController {
             candidateSignals.getValue(ANS100CandidateSlotContract.Slot.ABSTAIN)
                 .getValue(ANS100CandidateSlotContract.Polarity.CONFLICT).recordId,
         )
+
+        // Select an approved memory only when its own fixed input projection
+        // propagated through activated edges to neurons that actually spiked.
+        // This is a bounded association signal, not a claim of semantic relevance.
+        val memoryPropagationScores = evidence.records.asSequence()
+            .filter {
+                it.feature == EvidenceFeature.APPROVED_MEMORY_REFERENCE &&
+                    it.source == EvidenceSourceKind.APPROVED_MEMORY &&
+                    it.status == EvidenceStatus.USER_APPROVED_REFERENCE &&
+                    it.value is EvidenceValue.Reference &&
+                    it.activation > 0.0
+            }
+            .mapNotNull { record ->
+                val inputNeuronId = runCatching {
+                    AndroidHybridEvidenceInputAdapter.neuronIdFor(record)
+                }.getOrNull() ?: return@mapNotNull null
+                val propagatedTargets = AndroidHybridTopologyV2
+                    .evidenceAssociationProjection(inputNeuronId)
+                    .filter { (targetId, connectionId) ->
+                        connectionId in activatedConnectionIds &&
+                            targetId in emittedSpikeNeuronIds
+                    }
+                record to propagatedTargets.size
+            }
+            .filter { it.second > 0 }
+            .sortedWith(compareByDescending<Pair<TypedEvidenceRecord, Int>> { it.second }
+                .thenBy { it.first.recordId })
+            .toList()
+        val topMemoryScore = memoryPropagationScores.firstOrNull()?.second ?: 0
+        val topMemoryWinners = memoryPropagationScores.filter { it.second == topMemoryScore }
+        val selectedMemoryRecords = if (
+            status == ANS100DecisionStatus.SELECTED &&
+            topMemoryScore > 0 &&
+            topMemoryWinners.size == 1
+        ) topMemoryWinners.take(ANS100Decision.MAX_SELECTED_MEMORIES).map { it.first }
+        else emptyList()
+        val selectedMemoryIds = selectedMemoryRecords.mapNotNull {
+            (it.value as? EvidenceValue.Reference)?.value
+        }
 
         val candidates = listOf(
             ANS100Candidate(
@@ -283,6 +324,7 @@ class ANS100HybridPopulationController {
             status = status,
             candidates = scoredCandidates,
             selectedCandidateId = if (status == ANS100DecisionStatus.SELECTED) selectedId else null,
+            selectedMemoryIds = selectedMemoryIds,
             abstentionReason = abstentionReason,
             uncertainty = uncertainty,
             missingEvidence = buildList {
@@ -302,6 +344,7 @@ class ANS100HybridPopulationController {
                 "Результат выбран по отдельным спайкам readout; кандидаты конкурируют по нормированной активности поддержки и конфликта с латеральным подавлением; activation не является вероятностью",
                 "Победитель принимается только при положительной активации и достаточном отрыве от второго кандидата",
                 "Сигналы поддержки и конфликта сформированы Core-эвристиками; сеть пока не выводит их смысл самостоятельно и не обучена",
+                "Одобренная память выбирается только при уникальном максимуме реально активированных связей от её входного нейрона к спайкнувшим association-нейронам; это ассоциативный сигнал, не проверка смысловой релевантности",
                 "Сравнение readout: $readoutSummary",
                 "Активация не является вероятностью; при уточнении или отказе не обходи это решение",
             ),
