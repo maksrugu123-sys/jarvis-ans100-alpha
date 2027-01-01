@@ -870,6 +870,7 @@ class ANS100NeuralResponseGeneratorTest {
         assertTrue(generationContext.contains("JARVIS хранит одобренные записи"))
         assertTrue(generator.lastTrace.decisionMemoryContextPrepared)
         assertEquals(listOf(memory.id), generator.lastTrace.selectedDecisionMemoryIds)
+        assertTrue(memory.id in generator.lastTrace.usedMemoryIds)
     }
 
     @Test
