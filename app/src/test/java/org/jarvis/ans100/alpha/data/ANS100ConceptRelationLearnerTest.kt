@@ -121,4 +121,19 @@ class ANS100ConceptRelationLearnerTest {
         assertEquals(2, learner.find("память", "хранит").size)
     }
 
+    @Test
+    fun rejectsSentenceWithMultipleKnownRelationsAsAmbiguous() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(
+            listOf(
+                ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+                ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ),
+        )
+
+        assertTrue(
+            learner.extractFromText("Процессор выполняет инструкции и память хранит данные.").isEmpty(),
+        )
+    }
+
 }
