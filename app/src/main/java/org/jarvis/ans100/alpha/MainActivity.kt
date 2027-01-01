@@ -3604,6 +3604,29 @@ private fun ConversationComposer(
 }
 
 @Composable
+private data class TerminalPopulationEdge(
+    val sourcePopulation: String,
+    val targetPopulation: String,
+    val impulseCount: Int,
+    val averageStrength: Double,
+    val latestTrace: org.jarvis.ans100.alpha.data.AndroidNeuronImpulseTrace,
+)
+
+private val terminalPopulationRanges = listOf(
+    Triple("evidence_input", 0, 1_200),
+    Triple("association", 1_200, 4_000),
+    Triple("working_state", 4_000, 5_800),
+    Triple("candidate", 5_800, 7_300),
+    Triple("critic_uncertainty", 7_300, 8_500),
+    Triple("goal_planning", 8_500, 8_800),
+    Triple("canonical_readout", 8_800, 9_400),
+    Triple("decision_readout", 9_400, 10_000),
+)
+
+private fun terminalPopulationForNeuron(neuronId: Int): String =
+    terminalPopulationRanges.firstOrNull { neuronId >= it.second && neuronId < it.third }?.first
+        ?: "external"
+
 private fun JarvisTerminalScreen(
     events: List<JarvisTerminalEvent>,
     populations: List<org.jarvis.ans100.alpha.data.AndroidNeuronPopulationActivity>,
@@ -3618,6 +3641,34 @@ private fun JarvisTerminalScreen(
     modifier: Modifier = Modifier,
 ) {
     var selectedPopulationId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedEdgeKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val populationEdges = remember(impulseTraces) {
+        impulseTraces.mapNotNull { trace ->
+            val source = terminalPopulationForNeuron(trace.sourceNeuronId)
+            val target = terminalPopulationForNeuron(trace.targetNeuronId)
+            if (source == "external" || target == "external") null else source to target
+        }.let { pairs ->
+            impulseTraces.filter { trace ->
+                terminalPopulationForNeuron(trace.sourceNeuronId) != "external" &&
+                    terminalPopulationForNeuron(trace.targetNeuronId) != "external"
+            }.groupBy { trace ->
+                terminalPopulationForNeuron(trace.sourceNeuronId) to
+                    terminalPopulationForNeuron(trace.targetNeuronId)
+            }.map { (pair, traces) ->
+                TerminalPopulationEdge(
+                    sourcePopulation = pair.first,
+                    targetPopulation = pair.second,
+                    impulseCount = traces.size,
+                    averageStrength = traces.map { it.strength }.average(),
+                    latestTrace = traces.last(),
+                )
+            }.sortedWith(compareByDescending<TerminalPopulationEdge> { it.impulseCount }
+                .thenBy { it.sourcePopulation }.thenBy { it.targetPopulation })
+        }
+    }
+    val selectedEdge = populationEdges.firstOrNull {
+        "${it.sourcePopulation}->${it.targetPopulation}" == selectedEdgeKey
+    } ?: populationEdges.firstOrNull()
     val selectedPopulation = populations.firstOrNull { it.populationId == selectedPopulationId }
         ?: populations.firstOrNull()
     val maxSpikes = populations.maxOfOrNull { it.spikeCount }?.coerceAtLeast(1) ?: 1
@@ -3713,61 +3764,137 @@ private fun JarvisTerminalScreen(
                 }
             }
 
-            Text("РЕАЛЬНЫЕ МАРШРУТЫ ИМПУЛЬСОВ",
+            Text("КАРТА НЕЙРОННОЙ СЕТИ",
                 color = Color(0xFF79D7FF), style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold)
             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1A29)),
-                border = BorderStroke(1.dp, Color(0x332D6388))) {
+                border = BorderStroke(1.dp, Color(0xFF245477))) {
                 Column(Modifier.fillMaxWidth().padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("Связи, по которым движок действительно создал события после срабатывания нейронов.",
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("8 популяций · линии показывают фактически зарегистрированные передачи",
                         color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
-                    if (impulseTraces.isEmpty()) {
-                        Text("В текущем проходе ещё нет зафиксированных исходящих импульсов.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        Text("Последние импульсы · ${impulseTraces.size}",
-                            color = Color(0xFF73D4FF), style = MaterialTheme.typography.labelMedium)
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            items(impulseTraces.asReversed(),
-                                key = { "${it.connectionId}-${it.deliveryTimeNs}-${it.sourceNeuronId}" }) { trace ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .background(Color(0xFF10283A), RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 8.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                ) {
-                                    Column(Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text("Нейрон ${trace.sourceNeuronId}  →  ${trace.targetNeuronId}",
+                    Canvas(modifier = Modifier.fillMaxWidth().height(170.dp)) {
+                        val points = terminalPopulationRanges.mapIndexed { index, _ ->
+                            Offset(
+                                x = size.width * (0.12f + (index % 4) * 0.253f),
+                                y = size.height * if (index < 4) 0.27f else 0.75f,
+                            )
+                        }
+                        val maxCount = populationEdges.maxOfOrNull { it.impulseCount }?.coerceAtLeast(1) ?: 1
+                        populationEdges.forEach { edge ->
+                            val sourceIndex = terminalPopulationRanges.indexOfFirst { it.first == edge.sourcePopulation }
+                            val targetIndex = terminalPopulationRanges.indexOfFirst { it.first == edge.targetPopulation }
+                            if (sourceIndex >= 0 && targetIndex >= 0) {
+                                val selected = edge == selectedEdge
+                                val intensity = edge.impulseCount.toFloat() / maxCount.toFloat()
+                                drawLine(
+                                    color = if (selected) Color(0xFFFFC46B) else Color(0xFF42BFEF),
+                                    start = points[sourceIndex],
+                                    end = points[targetIndex],
+                                    strokeWidth = 1.5.dp.toPx() + intensity * 4.dp.toPx(),
+                                    alpha = 0.35f + intensity * 0.65f,
+                                )
+                            }
+                        }
+                        points.forEachIndexed { index, point ->
+                            drawCircle(
+                                color = if (selectedEdge?.let {
+                                    it.sourcePopulation == terminalPopulationRanges[index].first ||
+                                        it.targetPopulation == terminalPopulationRanges[index].first
+                                } == true) Color(0xFFFFC46B) else Color(0xFF79D7FF),
+                                radius = 8.dp.toPx(),
+                                center = point,
+                            )
+                            drawCircle(
+                                color = Color(0xFF0A1A29),
+                                radius = 3.dp.toPx(),
+                                center = point,
+                            )
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        for (rowStart in listOf(0, 4)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                terminalPopulationRanges.subList(rowStart, rowStart + 4).forEach { range ->
+                                    val involved = selectedEdge?.let {
+                                        it.sourcePopulation == range.first || it.targetPopulation == range.first
+                                    } == true
+                                    Surface(
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(7.dp),
+                                        color = if (involved) Color(0xFF23435A) else Color(0xFF10283A),
+                                        border = BorderStroke(1.dp,
+                                            if (involved) Color(0xFFFFC46B) else Color(0x334A7894)),
+                                    ) {
+                                        Text(range.first.replace("_", "\\n"),
+                                            Modifier.padding(horizontal = 3.dp, vertical = 6.dp),
                                             color = Color(0xFFBDEBFF),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold)
-                                        Text(trace.connectionId,
-                                            color = Color(0xFF8DAFC7),
                                             style = MaterialTheme.typography.labelSmall,
-                                            maxLines = 1)
-                                    }
-                                    Column(horizontalAlignment = Alignment.End,
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(String.format(java.util.Locale.ROOT, "%.3f", trace.strength),
-                                            color = Color(0xFF73D4FF),
-                                            style = MaterialTheme.typography.labelMedium)
-                                        Text(if (trace.coreTainted) "Core-tainted" else "обычный",
-                                            color = if (trace.coreTainted) Color(0xFFFFC46B) else Color(0xFF8DAFC7),
-                                            style = MaterialTheme.typography.labelSmall)
+                                            maxLines = 2)
                                     }
                                 }
                             }
                         }
                     }
-                    Text("Сила — вес переданного события. Направление: источник → цель. Показаны только события после фиксации временного шага.",
-                        color = Color(0xFF718FA5), style = MaterialTheme.typography.labelSmall)
+                    if (populationEdges.isEmpty()) {
+                        Text("Карта заполнится после появления реальных межнейронных передач.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text("АКТИВНЫЕ МАРШРУТЫ · нажми для подробностей",
+                            color = Color(0xFF73D4FF), style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold)
+                        populationEdges.take(24).forEach { edge ->
+                            val key = "${edge.sourcePopulation}->${edge.targetPopulation}"
+                            Card(
+                                onClick = { selectedEdgeKey = key },
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (selectedEdge == edge) Color(0xFF18364A) else Color(0xFF10283A),
+                                ),
+                                border = BorderStroke(1.dp,
+                                    if (selectedEdge == edge) Color(0xFFFFC46B) else Color(0x332D6388)),
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("${edge.sourcePopulation} → ${edge.targetPopulation}",
+                                            color = Color(0xFFBDEBFF),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold)
+                                        Text("${edge.impulseCount} имп. · средняя сила ${String.format(java.util.Locale.ROOT, "%.3f", edge.averageStrength)}",
+                                            color = Color(0xFF8DAFC7),
+                                            style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Text("›", color = Color(0xFF73D4FF),
+                                        style = MaterialTheme.typography.titleMedium)
+                                }
+                            }
+                        }
+                        selectedEdge?.let { edge ->
+                            Column(
+                                Modifier.fillMaxWidth().background(Color(0xFF0B2031), RoundedCornerShape(8.dp))
+                                    .padding(9.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Text("ПАРАМЕТРЫ ВЫБРАННОГО МАРШРУТА",
+                                    color = Color(0xFFFFC46B),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold)
+                                Text("Нейрон ${edge.latestTrace.sourceNeuronId} → ${edge.latestTrace.targetNeuronId}",
+                                    color = Color(0xFFBDEBFF), style = MaterialTheme.typography.bodySmall)
+                                Text("Синапс: ${edge.latestTrace.connectionId}",
+                                    color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
+                                Text("Последняя сила: ${String.format(java.util.Locale.ROOT, "%.3f", edge.latestTrace.strength)} · доставка: ${edge.latestTrace.deliveryTimeNs} нс",
+                                    color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
+                                Text(if (edge.latestTrace.coreTainted) "Сигнал помечен Core-tainted" else "Сигнал без Core-taint",
+                                    color = if (edge.latestTrace.coreTainted) Color(0xFFFFC46B) else Color(0xFF8DAFC7),
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
                 }
             }
         }
