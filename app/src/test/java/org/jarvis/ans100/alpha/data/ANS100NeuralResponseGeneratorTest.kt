@@ -841,9 +841,17 @@ class ANS100NeuralResponseGeneratorTest {
             updatedAt = "2026-12-31T00:00:00Z",
             userApproved = true,
         )
+        val secondMemory = LocalWorkspaceMemory(
+            id = "selected-memory-neurons",
+            content = "Нейронный выбор памяти должен ограничивать контекст генератора.",
+            category = "architecture",
+            updatedAt = "2026-12-31T00:00:00Z",
+            userApproved = true,
+        )
+        val approvedMemories = listOf(memory, secondMemory)
         val decision = hybridDecision(
             status = ANS100DecisionStatus.SELECTED,
-            selectedMemoryIds = listOf(memory.id),
+            selectedMemoryIds = approvedMemories.map { it.id },
         )
         val neural = DialogueNeuralAnalysis(
             networkNeuronCount = 10_000,
@@ -861,16 +869,53 @@ class ANS100NeuralResponseGeneratorTest {
         val prompt = "Объясни квантовую физику"
 
         generator.respond(
+            prompt, emptyList(), approvedMemories, null,
+            LocalUnderstandingPipeline().analyze(prompt), neural,
+        )
+
+        val decisionContext = generator.buildHybridDecisionContext(decision, approvedMemories)
+        val generationContext = generator.buildGenerationContext(emptyList(), decisionContext)
+        assertTrue(generationContext.contains("JARVIS хранит одобренные записи"))
+        assertTrue(generationContext.contains("Нейронный выбор памяти должен ограничивать контекст"))
+        assertTrue(generator.lastTrace.decisionMemoryContextPrepared)
+        assertEquals(approvedMemories.map { it.id }, generator.lastTrace.selectedDecisionMemoryIds)
+        assertEquals(approvedMemories.map { it.id }, generator.lastTrace.usedMemoryIds)
+    }
+
+    @Test
+    fun hybridDecisionDoesNotUseLexicallyMatchingMemoryNotSelectedByNeurons() {
+        val generator = ANS100NeuralResponseGenerator()
+        val memory = LocalWorkspaceMemory(
+            id = "lexical-only-android",
+            content = "Android поддерживает локальное выполнение приложений.",
+            category = "platform",
+            updatedAt = "2026-12-31T00:00:00Z",
+            userApproved = true,
+        )
+        val decision = hybridDecision(status = ANS100DecisionStatus.SELECTED)
+        val neural = DialogueNeuralAnalysis(
+            networkNeuronCount = 10_000,
+            activeFeatureCount = 4,
+            processedEvents = 24,
+            processedNeuronBatches = 9,
+            outputSpikeCount = 2,
+            pendingEvents = 0,
+            classifierLabel = null,
+            classifierConfidenceMargin = null,
+            classifierTrainedExamples = 0,
+            statePersisted = true,
+            hybridDecision = decision,
+        )
+        val prompt = "Что известно про Android?"
+
+        val reply = generator.respond(
             prompt, emptyList(), listOf(memory), null,
             LocalUnderstandingPipeline().analyze(prompt), neural,
         )
 
-        val decisionContext = generator.buildHybridDecisionContext(decision, listOf(memory))
-        val generationContext = generator.buildGenerationContext(emptyList(), decisionContext)
-        assertTrue(generationContext.contains("JARVIS хранит одобренные записи"))
-        assertTrue(generator.lastTrace.decisionMemoryContextPrepared)
-        assertEquals(listOf(memory.id), generator.lastTrace.selectedDecisionMemoryIds)
-        assertTrue(memory.id in generator.lastTrace.usedMemoryIds)
+        assertFalse(reply.contains("Android поддерживает локальное выполнение"))
+        assertTrue(generator.lastTrace.usedMemoryIds.isEmpty())
+        assertTrue(generator.lastTrace.selectedDecisionMemoryIds.isEmpty())
     }
 
     @Test
