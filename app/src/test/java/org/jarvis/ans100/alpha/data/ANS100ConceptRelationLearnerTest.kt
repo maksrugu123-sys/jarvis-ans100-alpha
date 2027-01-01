@@ -780,8 +780,8 @@ class ANS100ConceptRelationLearnerTest {
     fun doesNotLearnAnInflectionWhenSeveralCanonicalTermsMatch() {
         val learner = ANS100ConceptRelationLearner()
         learner.train(listOf(
-            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
-            ANS100ConceptRelationLearner.RelationExample("контроллер", "выполняет", "задача"),
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "задача"),
+            ANS100ConceptRelationLearner.RelationExample("контроллер", "выполняет", "задач"),
         ))
         assertEquals(
             0,
