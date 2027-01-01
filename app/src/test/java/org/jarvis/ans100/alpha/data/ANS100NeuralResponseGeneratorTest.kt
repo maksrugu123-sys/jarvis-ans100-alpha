@@ -579,4 +579,50 @@ class ANS100NeuralResponseGeneratorTest {
         assertFalse(actionReply.contains("Я уже запустил"))
     }
 
+
+    @Test
+    fun learnedGenerationQualityGateAcceptsConfidentNonRepetitiveOutput() {
+        val generation = ANS100TrainableSequenceDecoder.Generation(
+            text = "Нейроны обрабатывают сигналы.",
+            tokens = listOf("ней", "ро", "ны", "об", "ра", "ба", "ты", "ва", "ют"),
+            meanTokenConfidence = 0.42,
+            stoppedAtEndToken = true,
+            unknownPromptTokenCount = 0,
+        )
+
+        assertTrue(ANS100NeuralResponseGenerator.isEligibleLearnedGeneration(generation))
+    }
+
+    @Test
+    fun learnedGenerationQualityGateRejectsLowConfidenceOutput() {
+        val generation = ANS100TrainableSequenceDecoder.Generation(
+            text = "Случайный набор токенов",
+            tokens = listOf("слу", "чай", "ный", "на", "бор"),
+            meanTokenConfidence = 0.02,
+            stoppedAtEndToken = false,
+            unknownPromptTokenCount = 0,
+        )
+
+        assertFalse(ANS100NeuralResponseGenerator.isEligibleLearnedGeneration(generation))
+    }
+
+    @Test
+    fun learnedGenerationQualityGateRejectsRepetitiveOrUnknownOutput() {
+        val repetitive = ANS100TrainableSequenceDecoder.Generation(
+            text = "да да да да да да да",
+            tokens = listOf("да", "да", "да", "да", "да", "да", "да"),
+            meanTokenConfidence = 0.9,
+            stoppedAtEndToken = false,
+            unknownPromptTokenCount = 0,
+        )
+        val unknownPrompt = repetitive.copy(
+            text = "разумный ответ",
+            tokens = listOf("ра", "зум", "ный", "от", "вет"),
+            unknownPromptTokenCount = 1,
+        )
+
+        assertFalse(ANS100NeuralResponseGenerator.isEligibleLearnedGeneration(repetitive))
+        assertFalse(ANS100NeuralResponseGenerator.isEligibleLearnedGeneration(unknownPrompt))
+    }
+
 }
