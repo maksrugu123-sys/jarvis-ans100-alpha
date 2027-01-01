@@ -399,6 +399,27 @@ class ANS100TrainableLanguageModule(
         return count
     }
 
+    @Synchronized
+    fun conceptRelationProvenance(subject: String, relation: String, objectValue: String) =
+        conceptRelations.provenanceFor(subject, relation, objectValue)
+
+    @Synchronized
+    fun rejectedConceptRelationDiscoveries() = conceptRelations.rejectedDiscoveryRecords()
+
+    @Synchronized
+    fun recordRejectedConceptRelationCandidate(
+        candidate: ANS100ConceptRelationLearner.DiscoveredRelationCandidate, reason: String,
+    ): Boolean {
+        val updated = ANS100ConceptRelationLearner().also { it.restoreSnapshot(conceptRelations.exportSnapshot()) }
+        val recorded = updated.recordRejectedDiscovery(candidate, reason)
+        if (recorded) {
+            persistCandidate(decoder, conceptAssociations, updated)
+            conceptRelations = updated
+            storageLoaded = true
+        }
+        return recorded
+    }
+
     /** Returns proposals with distinct evidence and detected competing objects. */
     @Synchronized
     fun discoverConceptRelationCandidates(
