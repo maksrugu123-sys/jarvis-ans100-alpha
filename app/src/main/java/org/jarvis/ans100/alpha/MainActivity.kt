@@ -462,6 +462,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                             populations = ui.conversation.hybridPopulationActivity,
                             impulseTraces = ui.conversation.hybridImpulseTraces,
                             activityTimeline = ui.conversation.hybridActivityTimeline,
+                            canonicalReadoutSynapseCount = ui.conversation.hybridCanonicalReadoutSynapseCount,
                             isBusy = ui.conversation.isBusy,
                             backendLabel = ui.conversation.backendLabel,
                             processedEvents = ui.conversation.ans100ProcessedEvents,
@@ -3634,6 +3635,7 @@ private fun JarvisTerminalScreen(
     populations: List<org.jarvis.ans100.alpha.data.AndroidNeuronPopulationActivity>,
     impulseTraces: List<org.jarvis.ans100.alpha.data.AndroidNeuronImpulseTrace>,
     activityTimeline: List<JarvisNeuronTimelineSample>,
+    canonicalReadoutSynapseCount: Int?,
     isBusy: Boolean,
     backendLabel: String,
     processedEvents: Int,
@@ -3776,6 +3778,12 @@ private fun JarvisTerminalScreen(
                         color = if (totalIsolatedNeurons == 0) Color(0xFF6BE3B0) else Color(0xFFFFC46B),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold)
+                    Text(
+                        canonicalReadoutSynapseCount?.let {
+                            "Обученных синапсов canonical_readout в базе: $it"
+                        } ?: "Число обученных синапсов canonical_readout ещё не измерено.",
+                        color = Color(0xFFFFC46B), style = MaterialTheme.typography.labelSmall,
+                    )
                     Text("Структурные связи считаются отдельно от фактических импульсов текущего прохода. Обученные динамические синапсы в эту сводку не входят.",
                         color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
                     connectivityAudit.forEach { audit ->
