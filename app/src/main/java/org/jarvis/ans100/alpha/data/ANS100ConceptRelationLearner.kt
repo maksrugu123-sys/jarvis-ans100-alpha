@@ -123,6 +123,9 @@ class ANS100ConceptRelationLearner {
             require(surface !in relationAliases) {
                 "surface form is already registered as subject-relation-object order"
             }
+            require(frequencies.keys.none { it.second == surface && it.second != canonical }) {
+                "surface form collides with another canonical relation"
+            }
             val previous = candidate[surface]
             require(previous == null || previous == canonical) {
                 "surface form is already assigned to another relation"
@@ -327,6 +330,7 @@ class ANS100ConceptRelationLearner {
                     require(surface.split(Regex("\\s+")).size <= MAX_RELATION_WORDS)
                     require(candidate.keys.any { it.second == canonical })
                     require(surface !in aliases)
+                    require(candidate.keys.none { it.second == surface && it.second != canonical })
                     require(reversePatterns.put(surface, canonical) == null)
                 }
             }
