@@ -3025,6 +3025,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         hybridTelemetrySummary = telemetrySummary,
                         hybridNetworkStats = hybridNetworkStats,
                         hybridPopulationActivity = telemetry.populations,
+                        hybridDecision = decision,
                     )
                 } catch (_: Exception) {
                     null
