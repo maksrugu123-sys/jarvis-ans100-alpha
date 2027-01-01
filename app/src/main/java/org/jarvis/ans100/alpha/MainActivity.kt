@@ -3644,6 +3644,7 @@ private fun JarvisTerminalScreen(
 ) {
     var selectedPopulationId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedEdgeKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedTimelineIndex by rememberSaveable { mutableStateOf<Int?>(null) }
     val populationEdges = remember(impulseTraces) {
         impulseTraces.filter { trace ->
             terminalPopulationForNeuron(trace.sourceNeuronId) != "external" &&
@@ -3910,6 +3911,7 @@ private fun JarvisTerminalScreen(
                     } else {
                         val maxTimelineImpulses = activityTimeline.maxOfOrNull { it.impulseCount }
                             ?.coerceAtLeast(1) ?: 1
+                        val activeTimelineIndex = (selectedTimelineIndex ?: (activityTimeline.size - 1)).coerceIn(0, activityTimeline.lastIndex)
                         Canvas(Modifier.fillMaxWidth().height(116.dp)) {
                             val left = 2.dp.toPx()
                             val right = size.width - 2.dp.toPx()
@@ -3929,18 +3931,30 @@ private fun JarvisTerminalScreen(
                             points.zipWithNext().forEach { (start, end) ->
                                 drawLine(Color(0xFF42BFEF), start, end, 2.dp.toPx())
                             }
-                            points.forEach { point ->
-                                drawCircle(Color(0xFF79D7FF), 2.dp.toPx(), point)
+                            points.forEachIndexed { index, point ->
+                                drawCircle(
+                                    color = if (index == activeTimelineIndex) Color(0xFFFFC46B) else Color(0xFF79D7FF),
+                                    radius = if (index == activeTimelineIndex) 5.dp.toPx() else 2.dp.toPx(),
+                                    center = point,
+                                )
                             }
                         }
+                        val selectedSample = activityTimeline[activeTimelineIndex]
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { selectedTimelineIndex = (activeTimelineIndex - 1).coerceAtLeast(0) }, enabled = activeTimelineIndex > 0) { Text("← Назад") }
+                            TextButton(onClick = { selectedTimelineIndex = if (activeTimelineIndex >= activityTimeline.lastIndex - 1) null else activeTimelineIndex + 1 }, enabled = activeTimelineIndex < activityTimeline.lastIndex) { Text("Вперёд →") }
+                        }
+                        Text("ШАГ ${activeTimelineIndex + 1} / ${activityTimeline.size} · ${selectedSample.timestampNs} нс · ${selectedSample.impulseCount} импульсов", color = Color(0xFFFFC46B), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("0", color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
                             Text("макс. $maxTimelineImpulses имп./шаг",
                                 color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
                         }
-                        val latestSample = activityTimeline.last()
-                        Text("Точек: ${activityTimeline.size} · последний шаг: ${latestSample.timestampNs} нс · импульсов: ${latestSample.impulseCount}",
-                            color = Color(0xFFBDEBFF), style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            if (selectedTimelineIndex == null || activeTimelineIndex == activityTimeline.lastIndex) "Режим: наблюдение за текущим проходом"
+                            else "Режим: просмотр сохранённого шага · новые точки продолжают записываться",
+                            color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall,
+                        )
                     }
                 }
             }
