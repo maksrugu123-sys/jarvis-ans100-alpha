@@ -134,6 +134,8 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
     var sequenceRelationTriples by rememberSaveable { mutableStateOf("") }
     var sequenceRelationSentences by rememberSaveable { mutableStateOf("") }
     var sequenceReverseRelationPatterns by rememberSaveable { mutableStateOf("") }
+    var sequenceSubjectAliases by rememberSaveable { mutableStateOf("") }
+    var sequenceObjectAliases by rememberSaveable { mutableStateOf("") }
     var sequenceEvaluationCases by rememberSaveable { mutableStateOf("") }
     var sequenceCorrectionPrompt by rememberSaveable { mutableStateOf("") }
     var sequenceCorrectionText by rememberSaveable { mutableStateOf("") }
@@ -567,7 +569,11 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                             onRelationSentencesChange = { sequenceRelationSentences = it.take(32_000) },
                             reverseRelationPatterns = sequenceReverseRelationPatterns,
                             onReverseRelationPatternsChange = { sequenceReverseRelationPatterns = it.take(8_000) },
-                            onTrainRelations = { viewModel.trainConceptRelationsAsync(sequenceRelationTriples, sequenceRelationSentences, sequenceReverseRelationPatterns) },
+                            subjectAliases = sequenceSubjectAliases,
+                            onSubjectAliasesChange = { sequenceSubjectAliases = it.take(8_000) },
+                            objectAliases = sequenceObjectAliases,
+                            onObjectAliasesChange = { sequenceObjectAliases = it.take(8_000) },
+                            onTrainRelations = { viewModel.trainConceptRelationsAsync(sequenceRelationTriples, sequenceRelationSentences, sequenceReverseRelationPatterns, sequenceSubjectAliases, sequenceObjectAliases) },
                             evaluationCases = sequenceEvaluationCases,
                             onEvaluationCasesChange = { sequenceEvaluationCases = it.take(16_000) },
                             correctionPrompt = sequenceCorrectionPrompt,
@@ -4389,6 +4395,10 @@ private fun AnsSequenceTrainingPanel(
     onRelationSentencesChange: (String) -> Unit,
     reverseRelationPatterns: String,
     onReverseRelationPatternsChange: (String) -> Unit,
+    subjectAliases: String,
+    onSubjectAliasesChange: (String) -> Unit,
+    objectAliases: String,
+    onObjectAliasesChange: (String) -> Unit,
     onTrainRelations: () -> Unit,
     evaluationCases: String,
     onEvaluationCasesChange: (String) -> Unit,
@@ -4551,9 +4561,9 @@ private fun AnsSequenceTrainingPanel(
         }
         Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                SectionHeading("C21 · Отношения и порядок слов", "субъект | отношение | объект")
+                SectionHeading("C22 · Формы слов и отношения", "субъект | отношение | объект")
                 Text(
-                    "Укажи проверенные тройки и, при необходимости, обратные формы порядка слов. Для обратной конструкции укажи каноническое отношение и точные фразы через запятую. Например: выполняет | выполняет. Такая фраза будет разбираться только как «объект — отношение — субъект»; обычный прямой разбор этой же фразы отключается, чтобы не гадать о ролях. Это обучаемое правило, а не полноценный морфологический или синтаксический анализ.",
+                    "Укажи проверенные тройки и, при необходимости, обратные формы порядка слов. Для обратной конструкции укажи каноническое отношение и точные фразы через запятую. Например: выполняет | выполняет. Такая фраза будет разбираться только как «объект — отношение — субъект»; обычный прямой разбор этой же фразы отключается, чтобы не гадать о ролях. Это обучаемые точные правила, а не полноценный морфологический или синтаксический анализ.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -4573,6 +4583,31 @@ private fun AnsSequenceTrainingPanel(
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Обратные формы: отношение | фразы через запятую") },
                     placeholder = { Text("выполняет | выполняет\nсоздаёт | создаёт") },
+                    minLines = 2,
+                    maxLines = 4,
+                    enabled = !state.busy,
+                )
+                Text(
+                    "Формы субъекта и объекта задаются отдельно. Строка: каноническая форма | варианты через запятую. Например: процессор | процессора, процессором. Для объекта: инструкция | инструкции, инструкциями. Варианты будут сводиться к указанной форме только при точном совпадении всей части предложения; неизвестные окончания автоматически не угадываются.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = subjectAliases,
+                    onValueChange = onSubjectAliasesChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Формы субъектов: основа | варианты") },
+                    placeholder = { Text("процессор | процессора, процессором") },
+                    minLines = 2,
+                    maxLines = 4,
+                    enabled = !state.busy,
+                )
+                OutlinedTextField(
+                    value = objectAliases,
+                    onValueChange = onObjectAliasesChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Формы объектов: основа | варианты") },
+                    placeholder = { Text("инструкция | инструкции, инструкциями") },
                     minLines = 2,
                     maxLines = 4,
                     enabled = !state.busy,
