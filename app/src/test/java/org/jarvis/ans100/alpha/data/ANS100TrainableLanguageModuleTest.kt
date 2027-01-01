@@ -203,4 +203,30 @@ class ANS100TrainableLanguageModuleTest {
         }
     }
 
+
+    @Test
+    fun conceptAssociationsAreTrainedPersistedAndRestoredWithDecoder() {
+        val storage = MemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        module.trainPairs(
+            listOf(
+                "кот" to "рыба вода",
+                "кот" to "рыба",
+                "кот" to "дом",
+                "пёс" to "рыба",
+                "пёс" to "дом",
+                "пёс" to "дом",
+            ),
+            epochs = 3,
+        )
+
+        val before = module.relatedConcepts("кот")
+        assertTrue(before.any { it.relatedConcept == "рыба" })
+        assertTrue(module.associationContext("кот").contains("рыба"))
+
+        val restored = ANS100TrainableLanguageModule(storage)
+        assertEquals(before, restored.relatedConcepts("кот"))
+        assertEquals(module.associationContext("кот"), restored.associationContext("кот"))
+    }
+
 }
