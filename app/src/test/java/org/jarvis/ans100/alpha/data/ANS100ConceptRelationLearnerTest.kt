@@ -945,4 +945,33 @@ class ANS100ConceptRelationLearnerTest {
         }
     }
 
+    @Test
+    fun confirmedRelationProvenanceSurvivesSnapshotRoundTrip() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+        ))
+        val candidate = learner.discoverRelationCandidates("Процессор контролирует память. Процессор контролирует память эффективно.").single()
+        assertTrue(learner.confirmDiscoveredRelation(candidate))
+        val restored = ANS100ConceptRelationLearner().also { it.restoreSnapshot(learner.exportSnapshot()) }
+        val record = restored.provenanceFor("процессор", "контролирует", "память")
+        assertEquals("DISCOVERED_FROM_TEXT", record?.source)
+        assertEquals("CONFIRMED", record?.decision)
+        assertEquals(2, record?.evidenceSentences?.size)
+    }
+
+    @Test
+    fun rejectedDiscoveryIsAuditableWithoutBecomingKnowledge() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+        ))
+        val candidate = learner.discoverRelationCandidates("Процессор контролирует память.").single()
+        assertTrue(learner.recordRejectedDiscovery(candidate, "insufficient evidence"))
+        assertTrue(learner.find("процессор", "контролирует").isEmpty())
+        val restored = ANS100ConceptRelationLearner().also { it.restoreSnapshot(learner.exportSnapshot()) }
+        assertEquals("REJECTED: insufficient evidence", restored.rejectedDiscoveryRecords().single().decision)
+    }
 }
