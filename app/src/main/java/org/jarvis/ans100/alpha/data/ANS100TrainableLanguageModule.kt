@@ -535,6 +535,96 @@ class ANS100TrainableLanguageModule(
     }
 
     /**
+     * Builds bounded, revisable hypotheses from repeated relation motifs.
+     * Negative examples are only observed bridges with other known outgoing
+     * relations; absence of a relation is never treated as proof of falsity.
+     */
+    @Synchronized
+    fun relationHypothesisAnswer(prompt: String, minPositiveExamples: Int = 2): String? {
+        require(minPositiveExamples in 2..5)
+        if (!Regex("(гипотез|предположен|проверь|проверить|опроверг)", RegexOption.IGNORE_CASE)
+                .containsMatchIn(prompt)) return null
+
+        val relations = conceptRelations.allRelations().filter { relation ->
+            val status = conceptRelations.provenanceFor(
+                relation.subject, relation.relation, relation.objectValue,
+            )?.reviewStatus
+            status != "DISPUTED" && status != "SUPERSEDED"
+        }
+        if (relations.isEmpty()) return "Недостаточно сохранённых отношений для построения гипотез."
+        val competing = relations.groupBy { it.subject to it.relation }
+            .filterValues { it.map(ANS100ConceptRelationLearner.LearnedRelation::objectValue).distinct().size > 1 }
+            .keys
+        val safe = relations.filter { (it.subject to it.relation) !in competing }
+        val outgoing = safe.groupBy { it.subject }
+        data class Candidate(
+            val firstPredicate: String,
+            val secondPredicate: String,
+            val positives: List<Pair<ANS100ConceptRelationLearner.LearnedRelation, ANS100ConceptRelationLearner.LearnedRelation>>,
+            val counterexamples: List<ANS100ConceptRelationLearner.LearnedRelation>,
+        )
+        val candidates = LinkedHashMap<Pair<String, String>, Candidate>()
+        safe.forEach { first ->
+            val knownOutgoing = outgoing[first.objectValue].orEmpty()
+            if (knownOutgoing.isEmpty()) return@forEach
+            knownOutgoing.forEach { second ->
+                if (second.objectValue == first.subject || second.objectValue == first.objectValue) return@forEach
+                val key = first.relation to second.relation
+                val current = candidates[key]
+                val positives = (current?.positives.orEmpty() + (first to second))
+                    .distinctBy { it.first.subject to it.first.objectValue }
+                candidates[key] = Candidate(key.first, key.second, positives, current?.counterexamples.orEmpty())
+            }
+        }
+        // A known bridge with outgoing facts but no occurrence of the proposed
+        // second predicate is weak counterevidence, not a closed-world refutation.
+        safe.filter { first -> outgoing[first.objectValue].orEmpty().isNotEmpty() }
+            .forEach { first ->
+                val bridgeEdges = outgoing[first.objectValue].orEmpty()
+                candidates.keys.toList().forEach { key ->
+                    if (first.relation == key.first && bridgeEdges.none { it.relation == key.second }) {
+                        val current = candidates.getValue(key)
+                        candidates[key] = current.copy(counterexamples =
+                            (current.counterexamples + first).distinctBy { it.subject to it.objectValue })
+                    }
+                }
+            }
+        val ranked = candidates.values.filter { it.positives.size >= minPositiveExamples }
+            .map { candidate ->
+                val total = candidate.positives.size + candidate.counterexamples.size
+                val score = if (total == 0) 0.0 else candidate.positives.size.toDouble() / total
+                candidate to score
+            }.sortedWith(compareByDescending<Pair<Candidate, Double>> { it.second }
+                .thenByDescending { it.first.positives.size }
+                .thenBy { it.first.firstPredicate })
+            .take(2)
+        if (ranked.isEmpty()) {
+            return "Пока нет гипотез с минимумом $minPositiveExamples подтверждающих примеров. " +
+                "Нужно больше разнообразных обученных отношений."
+        }
+        val report = ranked.joinToString("\\n") { (candidate, score) ->
+            val positives = candidate.positives.take(3).joinToString("; ") { (a, b) ->
+                "${a.subject} → ${a.objectValue} → ${b.objectValue}"
+            }
+            val counter = candidate.counterexamples.take(3).joinToString("; ") { edge ->
+                "${edge.subject} → ${edge.objectValue} (у промежуточного понятия есть другие известные связи)"
+            }.ifBlank { "не найдены среди доступных записей" }
+            val status = when {
+                candidate.counterexamples.isEmpty() -> "контрпримеров в доступной памяти не найдено"
+                score < 0.6 -> "гипотеза существенно ослаблена контрпримерами"
+                else -> "есть контрпримеры; гипотеза требует дополнительной проверки"
+            }
+            "• Гипотеза: после отношения «${candidate.firstPredicate}» часто встречается «${candidate.secondPredicate}». " +
+                "Поддержка: ${candidate.positives.size}; наблюдаемые контрпримеры: ${candidate.counterexamples.size}; " +
+                "эвристическая доля поддержки: ${(score * 100).toInt()}%. $status. " +
+                "Примеры: $positives. Контрпримеры: $counter."
+        }
+        return "Предварительные гипотезы по сохранённым данным:\\n$report\\n" +
+            "Оценка не является вероятностью истины. Контрпримеры ограничены известными записями; " +
+            "неполнота памяти не доказывает отсутствие связи. Гипотезы не сохранены как факты."
+    }
+
+    /**
      * Audits repeated two-edge predicate patterns. Repetition is evidence of a
      * corpus pattern, not a universal rule; no generalized facts are persisted.
      */
