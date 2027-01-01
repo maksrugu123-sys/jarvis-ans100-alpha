@@ -309,4 +309,28 @@ class ANS100TrainableLanguageModuleTest {
         assertEquals(module.findConceptRelations("процессор"), restored.findConceptRelations("процессор"))
     }
 
+    @Test
+    fun conceptRelationAliasesPersistThroughModuleSnapshot() {
+        val storage = MemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        module.trainPairs(List(4) { "процессор" to "выполняет инструкции" }, epochs = 2)
+        module.trainConceptRelations(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции")),
+        )
+        module.addConceptRelationAliases("выполняет", listOf("выполнял", "выполняют"))
+
+        val report = module.learnConceptRelationsFromText("Процессор выполнял команды.")
+        assertEquals(1, report.accepted.size)
+        assertEquals("команды", module.findConceptRelations("процессор", "выполняет")
+            .first { it.objectValue == "команды" }.objectValue)
+
+        val restored = ANS100TrainableLanguageModule(storage)
+        assertTrue(restored.findConceptRelations("процессор", "выполняет")
+            .any { it.objectValue == "команды" })
+        val nextReport = restored.learnConceptRelationsFromText("Процессор выполняют тесты.")
+        assertEquals(1, nextReport.accepted.size)
+        assertTrue(restored.findConceptRelations("процессор", "выполняет")
+            .any { it.objectValue == "тесты" })
+    }
+
 }
