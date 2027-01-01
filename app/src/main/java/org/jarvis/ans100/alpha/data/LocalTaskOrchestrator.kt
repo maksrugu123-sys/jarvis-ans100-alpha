@@ -330,11 +330,11 @@ data class LocalTaskStepExecutionResult(
             verified -> LocalTaskFailureCause.NONE
             conflictDetected -> LocalTaskFailureCause.EVIDENCE_CONFLICT
             status == LocalTaskStepExecutionStatus.NO_RESULT -> LocalTaskFailureCause.INSUFFICIENT_EVIDENCE
+            verificationNote.contains("зависимост", ignoreCase = true) ->
+                LocalTaskFailureCause.DEPENDENCY_BLOCKED
             status == LocalTaskStepExecutionStatus.UNSUPPORTED ||
                 (selectedExecutors.isNotEmpty() && selectedExecutors.all { it == LocalTaskExecutorKind.UNSUPPORTED }) ->
                 LocalTaskFailureCause.NO_CAPABILITY
-            verificationNote.contains("зависимост", ignoreCase = true) ->
-                LocalTaskFailureCause.DEPENDENCY_BLOCKED
             verificationNote.contains("исполнитель завершился ошибкой", ignoreCase = true) ||
                 verificationNote.contains("ошибк", ignoreCase = true) ->
                 LocalTaskFailureCause.EXECUTOR_FAILURE
