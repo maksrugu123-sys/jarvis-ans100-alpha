@@ -270,7 +270,7 @@ class ANS100TrainableLanguageModule(
 
     @Synchronized
     fun associationContext(prompt: String, limit: Int = 6): String {
-        val terms = Regex("[\\\\p{L}\\\\p{N}]{2,}")
+        val terms = Regex("[\\p{L}\\p{N}]{2,}")
             .findAll(prompt.lowercase(java.util.Locale.ROOT).replace('ё', 'е'))
             .map { it.value }.distinct().take(8).toList()
         val associations = terms.flatMap { conceptAssociations.relatedConcepts(it, 3) }
@@ -359,7 +359,7 @@ class ANS100TrainableLanguageModule(
 
     private fun persistCandidate(candidate: ANS100TrainableSequenceDecoder, associations: ANS100ConceptAssociationLearner) {
         val snapshot = listOf(MODULE_SNAPSHOT_MAGIC, candidate.exportSnapshot(), associations.exportSnapshot()).joinToString(MODULE_SNAPSHOT_SEPARATOR)
-        if (!storage.writeSnapshot(snapshot)) {
+        require(snapshot.length <= ANS100TrainableSequenceDecoder.MAX_SNAPSHOT_CHARS) {\n            "Combined ANS model and association snapshot exceeds storage limit"\n        }\n        if (!storage.writeSnapshot(snapshot)) {
             throw IllegalStateException(
                 "Не удалось сохранить веса ANS. Предыдущая активная модель не заменена.",
             )
