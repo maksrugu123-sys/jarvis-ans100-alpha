@@ -17,6 +17,8 @@ class ANS100NeuralResponseGenerator(
     private val sequenceLanguageModule: ANS100TrainableLanguageModule? = null,
     private val transferredDecisionIndex: ANS100TransferredRepresentationIndex? = null,
     private val transferApplicabilityEvaluator: ANS100TransferApplicabilityEvaluator = ANS100TransferApplicabilityEvaluator(),
+    /** Only predicates explicitly known to have one active value are audited as exclusive. */
+    private val exclusiveMemoryPredicates: Set<String> = setOf("имеет статус"),
 ) : LocalResponseEngine {
 
     override fun lastUsedTransferRepresentationIds(): List<String> =
@@ -221,6 +223,35 @@ class ANS100NeuralResponseGenerator(
             neuralSelectedMemories
         } else {
             rankedMemories.map { it.second }
+        }
+
+        // Audit only approved, active memories that actually survived retrieval.
+        // Unknown predicates are not treated as single-valued; lexical overlap alone
+        // never becomes a contradiction. A detected conflict blocks every later
+        // response path, including the trained sequence decoder.
+        if (sequenceLanguageModule != null && clean.length <= MAX_MEMORY_AUDIT_TEXT_CHARS) {
+            val auditableMemories = selectedMemories
+                .filter { it.content.length <= MAX_MEMORY_AUDIT_TEXT_CHARS }
+                .take(MAX_AUDIT_MEMORIES)
+                .map { it.id to it.content }
+            if (auditableMemories.isNotEmpty()) {
+                val audit = sequenceLanguageModule.auditApprovedMemoryAgainstRequest(
+                    memoryTexts = auditableMemories,
+                    requestText = clean,
+                    exclusivePredicates = exclusiveMemoryPredicates,
+                )
+                if (audit.hasConflict) {
+                    lastTrace = GenerationTrace(
+                        strategy = "approved_memory_conflict_needs_clarification",
+                        source = "semantic_claim_audit_before_generation",
+                        usedMemoryIds = selectedMemories.map { it.id },
+                        usedTransferRepresentationIds = emptyList(),
+                        usedNeuralReadout = hybridDecision != null,
+                        confidence = 0.0,
+                    )
+                    return "В одобренной памяти обнаружено противоречие с текущим сообщением. Я не буду выбирать одну из версий автоматически. Уточни, какое утверждение считать актуальным."
+                }
+            }
         }
 
         val neuralIntent = neural?.takeIf {
@@ -754,6 +785,8 @@ class ANS100NeuralResponseGenerator(
                 generation.text.length <= LocalConversationRepository.MAX_MESSAGE_CHARS
         }
 
+        const val MAX_AUDIT_MEMORIES = 4
+        const val MAX_MEMORY_AUDIT_TEXT_CHARS = 2_048
         const val MAX_CONTEXT_HISTORY_MESSAGES = 4
         const val MAX_CONTEXT_MESSAGE_CHARS = 280
         const val MAX_SYMBOLIC_REASONING_CONTEXT_CHARS = 1_200
