@@ -82,11 +82,22 @@ data class AndroidNeuronPopulationActivity(
     val outgoingEventCount: Int,
 )
 
+data class AndroidNeuronImpulseTrace(
+    val connectionId: String,
+    val sourceNeuronId: Int,
+    val targetNeuronId: Int,
+    val strength: Double,
+    val deliveryTimeNs: Long,
+    val coreTainted: Boolean,
+)
+
 data class AndroidHybridRunTelemetry(
     val topologyId: String,
     val topologyVersion: Int,
     /** Counters accumulate for the active turn across partial run() calls. */
     val populations: List<AndroidNeuronPopulationActivity>,
+    /** Actual events emitted by committed spikes in the most recently committed timestamp. */
+    val impulses: List<AndroidNeuronImpulseTrace> = emptyList(),
 )
 
 data class AndroidNeuronRunResult(
@@ -692,6 +703,19 @@ class AndroidSparseNeuronNetwork(
                             outgoingEventCount = outgoingEventCounts[index],
                         )
                     },
+                    impulses = generated.mapNotNull { event ->
+                        val match = Regex("^spike-(\\d+)-\\d+-(.+)$").matchEntire(event.eventId)
+                            ?: return@mapNotNull null
+                        val connectionId = match.groupValues[2]
+                        AndroidNeuronImpulseTrace(
+                            connectionId = connectionId,
+                            sourceNeuronId = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null,
+                            targetNeuronId = event.targetNeuronId,
+                            strength = event.strength,
+                            deliveryTimeNs = event.timeNs,
+                            coreTainted = event.coreTainted,
+                        )
+                    }.take(80),
                 )
                 // The timestamp transaction is committed before observers see this snapshot.
                 runCatching { hybridTelemetryListener?.invoke(snapshot) }
