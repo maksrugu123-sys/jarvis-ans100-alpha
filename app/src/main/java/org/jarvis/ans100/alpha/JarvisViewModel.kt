@@ -124,6 +124,7 @@ data class LocalConversationUiState(
     val hybridPopulationActivity: List<org.jarvis.ans100.alpha.data.AndroidNeuronPopulationActivity> = emptyList(),
     val hybridImpulseTraces: List<org.jarvis.ans100.alpha.data.AndroidNeuronImpulseTrace> = emptyList(),
     val hybridActivityTimeline: List<JarvisNeuronTimelineSample> = emptyList(),
+    val hybridCanonicalReadoutSynapseCount: Int? = null,
     val hybridFeedbackAvailable: Boolean = false,
     val hybridFeedbackMessage: String? = null,
     val neuralAssociationFeedback: NeuralAssociationFeedbackUi? = null,
@@ -1915,6 +1916,17 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private fun publishTerminalCanonicalReadoutSynapseCount(count: Int) {
+        mainHandler.post {
+            val current = mutableState.value
+            mutableState.value = current.copy(
+                conversation = current.conversation.copy(
+                    hybridCanonicalReadoutSynapseCount = count,
+                ),
+            )
+        }
+    }
+
     private fun resetTerminalPopulationActivity() {
         mainHandler.post {
             val current = mutableState.value
@@ -1923,6 +1935,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     hybridPopulationActivity = emptyList(),
                     hybridImpulseTraces = emptyList(),
                     hybridActivityTimeline = emptyList(),
+                    hybridCanonicalReadoutSynapseCount = null,
                 ),
             )
         }
@@ -2703,6 +2716,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     val telemetry = result.hybridTelemetry ?: return@submit null
                     // Read authoritative SQLite counters after the bounded run; do not infer activity from topology size.
                     val hybridNetworkStats = hybridNeuronNetwork.stats()
+                    publishTerminalCanonicalReadoutSynapseCount(
+                        hybridNeuronNetwork.canonicalReadoutSynapseCount(),
+                    )
                     // Decode only associations supported by actual shared spikes
                     // in the general association population; no symbolic relation
                     // hypotheses are fed into this neural candidate path.
