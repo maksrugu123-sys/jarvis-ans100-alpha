@@ -1,6 +1,11 @@
 package org.jarvis.ans100.alpha.data
 
 import java.util.Locale
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.util.Base64
 import kotlin.math.ln
 
 /**
@@ -100,11 +105,74 @@ class ANS100ConceptAssociationLearner {
         ).take(limit)
     }
 
+
+    /** Exports bounded association statistics for inclusion in the model checkpoint. */
+    fun exportSnapshot(): String {
+        val bytes = ByteArrayOutputStream()
+        DataOutputStream(bytes).use { output ->
+            output.writeInt(SNAPSHOT_MAGIC)
+            output.writeInt(documentCount)
+            output.writeInt(documentFrequency.size)
+            documentFrequency.toSortedMap().forEach { (concept, count) ->
+                output.writeUTF(concept)
+                output.writeInt(count)
+            }
+            output.writeInt(pairFrequency.size)
+            pairFrequency.toSortedMap(compareBy<Pair<String, String>>({ it.first }, { it.second }))
+                .forEach { (pair, count) ->
+                    output.writeUTF(pair.first)
+                    output.writeUTF(pair.second)
+                    output.writeInt(count)
+                }
+        }
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray())
+    }
+
+    /** Restores only complete, bounded statistics; invalid data never partially mutates this learner. */
+    fun restoreSnapshot(encoded: String) {
+        require(encoded.isNotBlank() && encoded.length <= MAX_SNAPSHOT_CHARS)
+        val decoded = Base64.getUrlDecoder().decode(encoded)
+        DataInputStream(ByteArrayInputStream(decoded)).use { input ->
+            require(input.readInt() == SNAPSHOT_MAGIC)
+            val restoredDocuments = input.readInt()
+            require(restoredDocuments in 1..MAX_DOCUMENTS)
+            val conceptCount = input.readInt()
+            require(conceptCount in 1..MAX_DOCUMENTS * MAX_CONCEPTS_PER_DOCUMENT)
+            val concepts = LinkedHashMap<String, Int>()
+            repeat(conceptCount) {
+                val concept = input.readUTF()
+                val count = input.readInt()
+                require(concept.isNotBlank() && concept.length <= MAX_CONCEPT_CHARS)
+                require(count in 1..restoredDocuments)
+                require(concepts.put(concept, count) == null)
+            }
+            val pairCount = input.readInt()
+            require(pairCount in 1..MAX_PAIR_ASSOCIATIONS)
+            val pairs = LinkedHashMap<Pair<String, String>, Int>()
+            repeat(pairCount) {
+                val left = input.readUTF()
+                val right = input.readUTF()
+                val count = input.readInt()
+                require(left in concepts && right in concepts && left < right)
+                require(count in 1..minOf(concepts.getValue(left), concepts.getValue(right)))
+                require(pairs.put(left to right, count) == null)
+            }
+            require(input.available() == 0)
+            documentCount = restoredDocuments
+            documentFrequency = concepts
+            pairFrequency = pairs
+        }
+    }
+
     private fun normalize(value: String): String =
         value.lowercase(Locale.ROOT).replace('ё', 'е')
 
     private companion object {
         const val MAX_DOCUMENTS = 4_096
+        const val MAX_PAIR_ASSOCIATIONS = 262_144
+        const val MAX_CONCEPT_CHARS = 128
+        const val MAX_SNAPSHOT_CHARS = 4 * 1024 * 1024
+        const val SNAPSHOT_MAGIC = 0x414E4341
         const val MAX_DOCUMENT_CHARS = 8_000
         const val MAX_CONCEPTS_PER_DOCUMENT = 128
         const val MIN_CONCEPT_LENGTH = 2
