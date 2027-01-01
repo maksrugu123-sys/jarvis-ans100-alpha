@@ -324,6 +324,60 @@ class ANS100TrainableLanguageModule(
         return report
     }
 
+    /**
+     * Combines the supervised relation-phrase extractor with conservative discovery
+     * between two known entities. Unknown relation phrases are committed only when
+     * two distinct sentences support the same triple and no competing object exists.
+     */
+    @Synchronized
+    fun learnConceptRelationsFromTextWithDiscovery(
+        text: String,
+        exclusiveRelations: Set<String> = emptySet(),
+    ): ANS100ConceptRelationLearner.ExtractionReport {
+        check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
+        require(text.isNotBlank() && text.length <= 32_000)
+
+        val candidate = ANS100ConceptRelationLearner().also {
+            it.restoreSnapshot(conceptRelations.exportSnapshot())
+        }
+        val discoveries = candidate.discoverRelationCandidates(text)
+        val discoveredAccepted = discoveries.filter { proposal ->
+            proposal.isConfirmable && candidate.confirmDiscoveredRelation(proposal)
+        }.map { proposal ->
+            ANS100ConceptRelationLearner.RelationExample(
+                proposal.subject, proposal.relation, proposal.objectValue,
+            )
+        }
+        val supervised = candidate.learnFromText(text, exclusiveRelations)
+        val discoveryConflicts = discoveries.filter { it.conflictingObjects.isNotEmpty() }.map { proposal ->
+            ANS100ConceptRelationLearner.RelationConflict(
+                subject = proposal.subject,
+                relation = proposal.relation,
+                existingObjects = proposal.existingObjects,
+                proposedObjects = listOf(proposal.objectValue),
+            )
+        }
+        val extracted = (supervised.extracted + discoveries.map { proposal ->
+            ANS100ConceptRelationLearner.RelationExample(
+                proposal.subject, proposal.relation, proposal.objectValue,
+            )
+        }).distinct()
+        val accepted = (supervised.accepted + discoveredAccepted).distinct()
+        val conflicts = (supervised.conflicts + discoveryConflicts).distinct()
+        val report = ANS100ConceptRelationLearner.ExtractionReport(
+            extracted = extracted,
+            accepted = accepted,
+            conflicts = conflicts,
+            rejectedSentenceCount = supervised.rejectedSentenceCount,
+        )
+        if (accepted.isNotEmpty()) {
+            persistCandidate(decoder, conceptAssociations, candidate)
+            conceptRelations = candidate
+            storageLoaded = true
+        }
+        return report
+    }
+
     /** Records a separate batch of observed term forms; activation requires repeated confirmation. */
     @Synchronized
     fun observeConceptTermForms(examples: List<ANS100ConceptRelationLearner.RelationExample>): Int {
