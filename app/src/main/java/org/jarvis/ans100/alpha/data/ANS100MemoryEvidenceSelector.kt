@@ -26,11 +26,21 @@ class ANS100MemoryEvidenceSelector {
         require(limit in 1..ANS100Decision.MAX_SELECTED_MEMORIES)
         require(signals.size <= TypedEvidenceBundle.MAX_RECORDS_PER_TURN)
         require(signals.map { it.record.recordId }.distinct().size == signals.size)
+        val references = signals.mapNotNull {
+            (it.record.value as? EvidenceValue.Reference)?.value
+        }
+        require(references.distinct().size == references.size) {
+            "approved memory references must be unique"
+        }
         require(signals.all {
             it.record.feature == EvidenceFeature.APPROVED_MEMORY_REFERENCE &&
                 it.record.source == EvidenceSourceKind.APPROVED_MEMORY &&
                 it.record.status == EvidenceStatus.USER_APPROVED_REFERENCE &&
-                it.record.value is EvidenceValue.Reference
+                it.record.value is EvidenceValue.Reference &&
+                it.record.activation > 0.0 &&
+                it.propagatedTargetNeuronIds.all { neuronId ->
+                    neuronId in 0 until AndroidHybridTopologyV2.NEURON_COUNT
+                }
         })
 
         val ranked = signals
