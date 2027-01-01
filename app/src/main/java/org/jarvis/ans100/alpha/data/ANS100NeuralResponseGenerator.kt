@@ -164,8 +164,9 @@ class ANS100NeuralResponseGenerator(
             null -> Unit
         }
         val decisionContext = hybridDecision?.let(::buildHybridDecisionContext).orEmpty()
+        val selectedDecisionCandidateId = hybridDecision?.selectedCandidateId
         val selectedDecisionCandidate = hybridDecision?.candidates?.firstOrNull {
-            it.candidateId == hybridDecision.selectedCandidateId
+            it.candidateId == selectedDecisionCandidateId
         }
         val selectedDecisionEvidenceIds = selectedDecisionCandidate
             ?.supportingEvidenceIds.orEmpty()
