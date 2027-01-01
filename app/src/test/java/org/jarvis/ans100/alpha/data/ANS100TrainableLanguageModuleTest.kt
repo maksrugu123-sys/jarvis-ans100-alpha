@@ -289,4 +289,24 @@ class ANS100TrainableLanguageModuleTest {
             .none { it.objectValue == "программой" })
     }
 
+    @Test
+    fun addingConceptRelationsPreservesPreviouslyLearnedTriples() {
+        val storage = MemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        module.trainPairs(List(4) { "память" to "хранит данные" }, epochs = 2)
+        module.trainConceptRelations(
+            listOf(ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные")),
+        )
+
+        module.addConceptRelations(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции")),
+        )
+
+        assertEquals("данные", module.findConceptRelations("память", "хранит").single().objectValue)
+        assertEquals("инструкции", module.findConceptRelations("процессор", "выполняет").single().objectValue)
+        val restored = ANS100TrainableLanguageModule(storage)
+        assertEquals(module.findConceptRelations("память"), restored.findConceptRelations("память"))
+        assertEquals(module.findConceptRelations("процессор"), restored.findConceptRelations("процессор"))
+    }
+
 }
