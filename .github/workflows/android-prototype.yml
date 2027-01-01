@@ -1,10 +1,7 @@
 name: Android first prototype
 
-# Build and test the MVP branch on every push; manual runs remain available.
+# Automatic builds are disabled by request. Start this workflow manually from GitHub Actions.
 on:
-  push:
-    branches:
-      - experiment/neuron-native-dialogue-v1
   workflow_dispatch:
 
 permissions:
