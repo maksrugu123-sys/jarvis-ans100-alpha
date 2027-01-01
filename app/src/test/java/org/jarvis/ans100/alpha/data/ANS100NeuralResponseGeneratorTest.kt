@@ -204,7 +204,7 @@ class ANS100NeuralResponseGeneratorTest {
             ANS100ConceptRelationLearner.RelationExample("омега", "содержит", "тета"),
             ANS100ConceptRelationLearner.RelationExample("тета", "хранит", "йота"),
         ))
-        val before = module.allConceptRelations().size
+        val before = module.findConceptRelations("альфа").size
 
         val answer = module.relationReasoningAnswer("Проанализируй, что следует из сохранённых знаний")
 
