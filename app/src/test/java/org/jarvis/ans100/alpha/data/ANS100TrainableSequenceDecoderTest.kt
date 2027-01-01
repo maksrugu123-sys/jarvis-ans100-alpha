@@ -159,6 +159,24 @@ class ANS100TrainableSequenceDecoderTest {
 
 
     @Test
+    fun decoderDoesNotStopBeforeProducingAResponse() {
+        val decoder = ANS100TrainableSequenceDecoder(hiddenSize = 16, seed = 41)
+        decoder.trainPairs(
+            listOf(
+                "кот" to "ест рыбу.",
+                "пёс" to "ест корм.",
+                "птица" to "ест зерно.",
+            ),
+            epochs = 40,
+        )
+
+        val generated = decoder.generate("кот", maxNewTokens = 8)
+
+        assertTrue(generated.tokens.size >= 3)
+        assertFalse(generated.tokens.any { it in setOf("<bos>", "<eos>", "<unk>") })
+    }
+
+    @Test
     fun beamGenerationIsDeterministicAndRespectsTokenLimit() {
         val decoder = ANS100TrainableSequenceDecoder(hiddenSize = 16, seed = 19)
         decoder.trainPairs(
