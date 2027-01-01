@@ -372,9 +372,11 @@ data class LocalTaskMemoryContext(
     fun toModelContext(): String = buildString {
         appendLine("КОНТЕКСТ ПАМЯТИ ПО ПОДЗАДАЧАМ (подтверждённые записи; не независимая проверка фактов):")
         executionPlan?.let { plan ->
-            appendLine("ПЛАН выполнения: revision=${plan.revision}; допустим=${plan.isValid}; группы=${plan.parallelGroups}; объяснение=${plan.explanation}")
+            appendLine("ПЛАН выполнения: revision=${plan.revision}; допустим=${plan.isValid}; группы=${plan.parallelGroups}; исправлен=${plan.repairApplied}; объяснение=${plan.explanation}")
+            if (plan.repairNotes.isNotEmpty()) plan.repairNotes.forEach { appendLine("   Исправление плана: $it") }
             if (plan.blockedSubtaskIds.isNotEmpty()) appendLine("Заблокированные шаги: ${plan.blockedSubtaskIds}")
-            if (!plan.isValid) appendLine("КЛАССИФИКАЦИЯ: INVALID_DECOMPOSITION; действие=STOP_UNVERIFIED; исходная декомпозиция отклонена, шаги не запускаются.")
+            if (!plan.isValid) appendLine("КЛАССИФИКАЦИЯ: INVALID_DECOMPOSITION; действие=STOP_UNVERIFIED; план не прошёл проверку, шаги не запускаются.")
+            else if (plan.repairApplied) appendLine("ПЕРЕПРОВЕРКА: пересобранный граф зависимостей прошёл топологическую проверку; только теперь разрешён запуск.")
         }
         appendLine("АДАПТИВНЫЙ бюджет: текущий лимит=${currentConcurrencyBudget}; максимум конфигурации=${maxConcurrentTasks}; фактический пик=${maxObservedParallelism}.")
         if (executorHealth.isNotEmpty()) {
