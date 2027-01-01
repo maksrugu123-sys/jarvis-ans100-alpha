@@ -202,7 +202,15 @@ class ANS100NeuralResponseGenerator(
                 .thenBy { it.second.id })
             .take(MAX_MEMORIES_PER_REPLY)
             .toList()
-        val selectedMemories = rankedMemories.map { it.second }
+        val neuralSelectedMemories = hybridDecision?.selectedMemoryIds.orEmpty().mapNotNull { memoryId ->
+            memories.firstOrNull {
+                it.id == memoryId && it.userApproved &&
+                    it.supersededById == null && it.content.isNotBlank()
+            }
+        }
+        val selectedMemories = (neuralSelectedMemories + rankedMemories.map { it.second })
+            .distinctBy { it.id }
+            .take(MAX_MEMORIES_PER_REPLY)
 
         val neuralIntent = neural?.takeIf {
             it.classifierTrainedExamples >= MIN_TRAINED_EXAMPLES &&
