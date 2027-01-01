@@ -7,7 +7,7 @@ import java.security.MessageDigest
  * the hybrid v4 evidence-input population (neuron IDs 0..1199).
  *
  * Typed facts retain stable feature slots. Raw user text additionally produces
- * bounded lexical word and character-ngram pulses in the reserved 1062..1199
+ * bounded lexical word and character-ngram pulses in the reserved user-message feature slots 2..46
  * range. This is a deterministic lexical projection, not semantic understanding.
  * Boolean values use paired false/true slots; provenance is retained in trace.
  */
@@ -16,9 +16,10 @@ object AndroidHybridEvidenceInputAdapter {
     private const val SLOT_WIDTH_PER_FEATURE = 48
     private const val MAX_ORDINAL_PER_FEATURE = SLOT_WIDTH_PER_FEATURE / 2
     private const val ACTIVE_PULSE_STRENGTH = 1.0
-    private const val LEXICAL_INPUT_START = 1_062
-    private const val LEXICAL_INPUT_COUNT = 138
-    private const val MAX_LEXICAL_PULSES_PER_TURN = 24
+    // USER_MESSAGE_TEXT owns IDs 0..47; ordinal 0 is the presence slot.
+    // Lexical features use its remaining 23 even-numbered slots (2..46).
+    private const val LEXICAL_INPUT_COUNT = 23
+    private const val MAX_LEXICAL_PULSES_PER_TURN = 23
 
     /**
      * This order is a persisted input-ID contract. Append new features only;
@@ -125,7 +126,7 @@ object AndroidHybridEvidenceInputAdapter {
         if (!rawMessage?.value.isNullOrBlank()) {
             val lexical = lexicalBuckets(rawMessage!!.value)
             lexical.forEachIndexed { lexicalIndex, (bucket, feature) ->
-                val neuronId = LEXICAL_INPUT_START + bucket
+                val neuronId = bucket * 2 + 2
                 if (usedNeuronIds.add(neuronId)) {
                     val recordIndex = bundle.records.size + lexicalIndex
                     events += AndroidNeuronEvent(
@@ -218,8 +219,8 @@ object AndroidHybridEvidenceInputAdapter {
     }
 
     /**
-     * Hashes bounded whole-word and character-trigram features into the
-     * reserved lexical input lane. Hash collisions are deduplicated per turn.
+     * Hashes bounded whole-word and character-trigram features into unused slots of the
+     * user-message feature lane, leaving concept-memory IDs untouched. Hash collisions are deduplicated per turn.
      * Unicode letters/digits are retained, including Cyrillic.
      */
     internal fun lexicalBuckets(message: String): List<Pair<Int, String>> {
