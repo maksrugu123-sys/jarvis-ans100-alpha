@@ -428,6 +428,68 @@ class ANS100ConceptRelationLearnerTest {
     }
 
         @Test
+    fun resolvesSubjectAndObjectPronounsAcrossAdjacentSentences() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("процессор", "управляет", "инструкции"),
+        ))
+
+        assertEquals(
+            listOf(
+                ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+                ANS100ConceptRelationLearner.RelationExample("процессор", "управляет", "инструкции"),
+            ),
+            learner.extractFromText("Процессор выполняет инструкции. Он управляет ими."),
+        )
+    }
+
+    @Test
+    fun carriesSubjectAcrossMultiplePredicatesWhenTheyAgree() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("процессор", "управляет", "вычислениями"),
+            ANS100ConceptRelationLearner.RelationExample("процессор", "контролирует", "потоки"),
+        ))
+
+        assertEquals(
+            listOf(
+                ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+                ANS100ConceptRelationLearner.RelationExample("процессор", "управляет", "вычислениями"),
+                ANS100ConceptRelationLearner.RelationExample("процессор", "контролирует", "потоки"),
+            ),
+            learner.extractFromText(
+                "Процессор выполняет инструкции и управляет вычислениями. Он контролирует потоки.",
+            ),
+        )
+    }
+
+    @Test
+    fun doesNotGuessObjectAntecedentWhenPreviousSentenceHasDifferentObjects() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("процессор", "управляет", "вычислениями"),
+        ))
+
+        assertEquals(
+            listOf(
+                ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+                ANS100ConceptRelationLearner.RelationExample("процессор", "управляет", "вычислениями"),
+            ),
+            learner.extractFromText(
+                "Процессор выполняет инструкции и управляет вычислениями. Он контролирует ими.",
+            ).take(2),
+        )
+        assertTrue(
+            learner.extractFromText(
+                "Процессор выполняет инструкции и управляет вычислениями. Он контролирует ими.",
+            ).drop(2).isEmpty(),
+        )
+    }
+
+    @Test
     fun resolvesPronounToUniqueSubjectFromImmediatelyPreviousSentence() {
         val learner = ANS100ConceptRelationLearner()
         learner.train(listOf(
