@@ -1006,7 +1006,7 @@ class ANS100ConceptRelationLearnerTest {
     }
 
     @Test
-    fun polarityExtractionRecognizesNarrowRussianAndEnglishNegation() {
+    fun polarityExtractionRecognizesNarrowRussianNegation() {
         val learner = ANS100ConceptRelationLearner()
         learner.train(listOf(
             ANS100ConceptRelationLearner.RelationExample("процессор", "имеет статус", "активен"),
