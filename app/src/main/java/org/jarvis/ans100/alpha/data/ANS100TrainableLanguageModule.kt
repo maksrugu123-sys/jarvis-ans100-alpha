@@ -538,6 +538,39 @@ class ANS100TrainableLanguageModule(
      * Finds explicit learned triples whose subject occurs in the prompt.
      * Returned text is evidence retrieval, not decoder output or inferred truth.
      */
+    /**
+     * Retrieves concise answer material only for subjects explicitly mentioned
+     * in the prompt. Disputed and superseded records are never presented as answers.
+     */
+    @Synchronized
+    fun relationAnswer(prompt: String, limit: Int = 3): String? {
+        require(limit in 1..8)
+        val subjects = Regex("[\\p{L}\\p{N}]{2,}")
+            .findAll(prompt.lowercase(java.util.Locale.ROOT).replace('ё', 'е'))
+            .map { it.value }.distinct().take(16).toList()
+        val matches = subjects.flatMap { conceptRelations.find(it, limit = 4) }
+            .distinctBy { Triple(it.subject, it.relation, it.objectValue) }
+            .filter { relation ->
+                val record = conceptRelations.provenanceFor(
+                    relation.subject, relation.relation, relation.objectValue,
+                )
+                record?.reviewStatus != "DISPUTED" && record?.reviewStatus != "SUPERSEDED"
+            }
+            .sortedWith(compareByDescending<ANS100ConceptRelationLearner.LearnedRelation> { it.support }
+                .thenBy { it.subject }.thenBy { it.relation })
+            .take(limit)
+        if (matches.isEmpty()) return null
+        val facts = matches.joinToString(separator = "\\n") { relation ->
+            val source = conceptRelations.provenanceFor(
+                relation.subject, relation.relation, relation.objectValue,
+            )?.source ?: "UNKNOWN_SOURCE"
+            "• ${relation.subject} — ${relation.relation} — ${relation.objectValue} " +
+                "(источник: $source; примеров: ${relation.support})"
+        }
+        return "В моей сохранённой памяти найдены подходящие записи:\\n$facts\\n" +
+            "Это сведения из обучающих данных или текстовых наблюдений, а не независимо проверенные факты."
+    }
+
     @Synchronized
     fun relationContext(prompt: String, limit: Int = 6): String {
         require(limit in 1..24)
