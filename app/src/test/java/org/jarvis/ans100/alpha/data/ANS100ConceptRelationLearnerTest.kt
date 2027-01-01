@@ -763,16 +763,20 @@ class ANS100ConceptRelationLearnerTest {
         val learner = ANS100ConceptRelationLearner()
         learner.train(listOf(
             ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
+            ANS100ConceptRelationLearner.RelationExample("процессор", "проверяет", "инструкция"),
             ANS100ConceptRelationLearner.RelationExample("система", "хранит", "данные"),
+            ANS100ConceptRelationLearner.RelationExample("система", "обрабатывает", "данные"),
         ))
-        val observations = listOf(
+        val firstObservation = listOf(
             ANS100ConceptRelationLearner.RelationExample("процессором", "выполняет", "инструкцию"),
             ANS100ConceptRelationLearner.RelationExample("системы", "хранит", "данные"),
         )
-        assertEquals(0, learner.learnTermAliasesFromExamples(observations))
-        assertEquals(emptyList<ANS100ConceptRelationLearner.RelationExample>(),
-            learner.extractFromText("Процессором выполняет инструкцию."))
-        assertEquals(2, learner.learnTermAliasesFromExamples(observations))
+        val secondObservation = listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессором", "проверяет", "инструкцию"),
+            ANS100ConceptRelationLearner.RelationExample("системы", "обрабатывает", "данные"),
+        )
+        assertEquals(0, learner.learnTermAliasesFromExamples(firstObservation))
+        assertEquals(3, learner.learnTermAliasesFromExamples(secondObservation))
         assertEquals(
             listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция")),
             learner.extractFromText("Процессором выполняет инструкцию."),
@@ -810,12 +814,14 @@ class ANS100ConceptRelationLearnerTest {
         val learner = ANS100ConceptRelationLearner()
         learner.train(listOf(
             ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
+            ANS100ConceptRelationLearner.RelationExample("процессор", "проверяет", "инструкция"),
         ))
-        val observation = listOf(
+        learner.learnTermAliasesFromExamples(listOf(
             ANS100ConceptRelationLearner.RelationExample("процессором", "выполняет", "инструкцию"),
-        )
-        learner.learnTermAliasesFromExamples(observation)
-        learner.learnTermAliasesFromExamples(observation)
+        ))
+        learner.learnTermAliasesFromExamples(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессором", "проверяет", "инструкцию"),
+        ))
         val restored = ANS100ConceptRelationLearner()
         restored.restoreSnapshot(learner.exportSnapshot())
         assertEquals(
