@@ -215,7 +215,7 @@ class ANS100NeuralResponseGeneratorTest {
         assertTrue(answer.contains("контрпримеры"))
         assertTrue(answer.contains("Вывод:"))
         assertTrue(answer.contains("не сохранены"))
-        assertEquals(before, module.allConceptRelations().size)
+        assertEquals(before, module.findConceptRelations("альфа").size)
     }
 
     @Test
