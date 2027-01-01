@@ -552,6 +552,25 @@ class ANS100TrainableLanguageModuleTest {
     }
 
     @Test
+    fun approvedMemoryAuditDetectsExplicitNegationConflict() {
+        val module = ANS100TrainableLanguageModule(MemoryStorage())
+        module.trainConceptRelations(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "имеет статус", "активен")),
+        )
+
+        val result = module.auditApprovedMemoryAgainstRequest(
+            memoryTexts = listOf("memory-1" to "Процессор имеет статус активен."),
+            requestText = "Процессор не имеет статус активен.",
+        )
+
+        assertTrue(result.hasConflict)
+        assertEquals(
+            ANS100MemorySemanticComparator.ConflictKind.OPPOSITE_POLARITY,
+            result.conflicts.single().kind,
+        )
+    }
+
+    @Test
     fun approvedMemoryAuditDoesNotAssumeEveryRelationIsSingleValued() {
         val module = ANS100TrainableLanguageModule(MemoryStorage())
         module.trainConceptRelations(
