@@ -3672,6 +3672,7 @@ private fun JarvisTerminalScreen(
     val maxSpikes = populations.maxOfOrNull { it.spikeCount }?.coerceAtLeast(1) ?: 1
     val connectivityAudit = remember { AndroidHybridTopologyV2.connectivityAudit() }
     val totalIsolatedNeurons = connectivityAudit.sumOf { it.isolatedNeuronCount }
+    val totalFixedConnections = connectivityAudit.sumOf { it.outgoingConnectionCount }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -3771,7 +3772,7 @@ private fun JarvisTerminalScreen(
                 border = BorderStroke(1.dp, Color(0xFF245477))) {
                 Column(Modifier.fillMaxWidth().padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("25 500 фиксированных связей · изолированных нейронов: ${totalIsolatedNeurons}",
+                    Text("${totalFixedConnections} фиксированных связей · изолированных нейронов: ${totalIsolatedNeurons}",
                         color = if (totalIsolatedNeurons == 0) Color(0xFF6BE3B0) else Color(0xFFFFC46B),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold)
