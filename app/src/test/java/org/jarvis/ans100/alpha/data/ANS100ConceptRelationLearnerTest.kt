@@ -1006,6 +1006,27 @@ class ANS100ConceptRelationLearnerTest {
     }
 
     @Test
+    fun polarityExtractionRecognizesNarrowRussianAndEnglishNegation() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "имеет статус", "активен"),
+            ANS100ConceptRelationLearner.RelationExample("сервер", "является", "доступным"),
+        ))
+
+        val russian = learner.extractWithPolarityFromText("Процессор не имеет статус активен.")
+        assertEquals(1, russian.size)
+        assertTrue(russian.single().denied)
+
+        val english = learner.extractWithPolarityFromText("Server not является доступным.")
+        assertEquals(1, english.size)
+        assertTrue(english.single().denied)
+
+        val positive = learner.extractWithPolarityFromText("Процессор имеет статус активен.")
+        assertEquals(1, positive.size)
+        assertTrue(!positive.single().denied)
+    }
+
+    @Test
     fun currentRelationSnapshotRejectsEveryLegacyVersion() {
         val learner = ANS100ConceptRelationLearner()
         val legacyMagics = listOf(0x414E4351, 0x414E4352, 0x414E4353, 0x414E4354, 0x414E4355, 0x414E4356)
