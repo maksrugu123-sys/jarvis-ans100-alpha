@@ -14,6 +14,20 @@ import android.content.Context
  * a separate four-class canonical output range at 8800..9399. Its incoming
  * synapses are created only by the separately gated neural feedback learner.
  */
+data class AndroidHybridPopulationConnectivityAudit(
+    val populationId: String,
+    val neuronCount: Int,
+    val incomingConnectionCount: Int,
+    val outgoingConnectionCount: Int,
+    val neuronsWithIncoming: Int,
+    val neuronsWithOutgoing: Int,
+    val isolatedNeuronCount: Int,
+)
+
+/**
+ * Audits the immutable, versioned base graph. Learned synapses added at runtime
+ * are intentionally excluded; this reports the topology that ships by default.
+ */
 object AndroidHybridTopologyV2 {
     const val TOPOLOGY_ID = "ans100-hybrid-v2"
     const val TOPOLOGY_VERSION = 5
@@ -186,6 +200,33 @@ object AndroidHybridTopologyV2 {
         }
         require(edges.size <= MAX_CONNECTION_COUNT)
         require(edges.map { it.connectionId }.toSet().size == edges.size)
+    }
+
+    /**
+     * Per-population structural connectivity of the fixed 25,500-edge topology.
+     * Counts are computed from real connection endpoints, not inferred from ranges.
+     */
+    fun connectivityAudit(): List<AndroidHybridPopulationConnectivityAudit> {
+        val edges = connections()
+        return populations.map { population ->
+            val incoming = edges.filter { population.contains(it.targetNeuronId) }
+            val outgoing = edges.filter { population.contains(it.sourceNeuronId) }
+            val incomingNeuronIds = incoming.mapTo(HashSet()) { it.targetNeuronId }
+            val outgoingNeuronIds = outgoing.mapTo(HashSet()) { it.sourceNeuronId }
+            val incidentNeuronIds = HashSet<Int>().apply {
+                addAll(incomingNeuronIds)
+                addAll(outgoingNeuronIds)
+            }
+            AndroidHybridPopulationConnectivityAudit(
+                populationId = population.id,
+                neuronCount = population.size,
+                incomingConnectionCount = incoming.size,
+                outgoingConnectionCount = outgoing.size,
+                neuronsWithIncoming = incomingNeuronIds.size,
+                neuronsWithOutgoing = outgoingNeuronIds.size,
+                isolatedNeuronCount = population.size - incidentNeuronIds.size,
+            )
+        }
     }
 
     /**
