@@ -154,4 +154,63 @@ class ANS100ConceptRelationLearnerTest {
         assertEquals(1, learner.find("процессор", "выполняет").single().support)
     }
 
+    @Test
+    fun explicitlyLearnedInflectionAliasesMapToCanonicalRelation() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+        ))
+        learner.addRelationAliases("выполняет", listOf("выполнял", "выполняют", "выполняя"))
+
+        val extracted = learner.extractFromText(
+            "Процессор выполняет команды. Процессор выполнял расчёты. Процессор выполняют тесты.",
+        )
+
+        assertEquals(3, extracted.size)
+        assertTrue(extracted.all { it.relation == "выполняет" })
+        assertEquals(listOf("команды", "расчеты", "тесты"), extracted.map { it.objectValue })
+    }
+
+    @Test
+    fun relationAliasesSurviveSnapshotAndRejectAmbiguousAssignments() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+        ))
+        learner.addRelationAliases("выполняет", listOf("выполнял"))
+        learner.addRelationAliases("хранит", listOf("сохраняет"))
+        val restored = ANS100ConceptRelationLearner()
+        restored.restoreSnapshot(learner.exportSnapshot())
+        assertEquals(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "команды")),
+            restored.extractFromText("Процессор выполнял команды."),
+        )
+        try {
+            restored.addRelationAliases("хранит", listOf("выполнял"))
+            throw AssertionError("an alias cannot map to two canonical relations")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+    }
+
+    @Test
+    fun legacyRelationSnapshotsRemainReadable() {
+        val bytes = java.io.ByteArrayOutputStream().also { buffer ->
+            java.io.DataOutputStream(buffer).use { output ->
+                output.writeInt(0x414E4352)
+                output.writeInt(1)
+                output.writeUTF("процессор")
+                output.writeUTF("выполняет")
+                output.writeUTF("инструкции")
+                output.writeInt(2)
+            }
+        }.toByteArray()
+        val legacy = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+        val learner = ANS100ConceptRelationLearner()
+        learner.restoreSnapshot(legacy)
+        assertEquals("инструкции", learner.find("процессор").single().objectValue)
+        assertEquals(1, learner.extractFromText("Процессор выполняет команды.").size)
+    }
+
 }
