@@ -121,6 +121,7 @@ data class LocalConversationUiState(
     val hybridNetworkSummary: String? = null,
     val hybridNetworkStats: org.jarvis.ans100.alpha.data.AndroidNeuronNetworkStats? = null,
     val hybridPopulationActivity: List<org.jarvis.ans100.alpha.data.AndroidNeuronPopulationActivity> = emptyList(),
+    val hybridImpulseTraces: List<org.jarvis.ans100.alpha.data.AndroidNeuronImpulseTrace> = emptyList(),
     val hybridFeedbackAvailable: Boolean = false,
     val hybridFeedbackMessage: String? = null,
     val neuralAssociationFeedback: NeuralAssociationFeedbackUi? = null,
@@ -1885,6 +1886,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun publishTerminalPopulationSnapshot(
         populations: List<org.jarvis.ans100.alpha.data.AndroidNeuronPopulationActivity>,
+        impulses: List<org.jarvis.ans100.alpha.data.AndroidNeuronImpulseTrace> = emptyList(),
     ) {
         mainHandler.post {
             val current = mutableState.value
@@ -1899,6 +1901,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             mutableState.value = current.copy(
                 conversation = current.conversation.copy(
                     hybridPopulationActivity = populations,
+                    hybridImpulseTraces = (current.conversation.hybridImpulseTraces + impulses).takeLast(160),
                     terminalEvents = (current.conversation.terminalEvents + event).takeLast(300),
                 ),
             )
@@ -1909,7 +1912,10 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         mainHandler.post {
             val current = mutableState.value
             mutableState.value = current.copy(
-                conversation = current.conversation.copy(hybridPopulationActivity = emptyList()),
+                conversation = current.conversation.copy(
+                    hybridPopulationActivity = emptyList(),
+                    hybridImpulseTraces = emptyList(),
+                ),
             )
         }
     }
@@ -2078,7 +2084,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                             "Нейронов: ${stats.neuronCount}; связей: ${stats.connectionCount}; ожидающих событий: ${stats.pendingEvents}.",
                         )
                     }
-                    publishTerminalPopulationSnapshot(analysis.hybridPopulationActivity)
+                    publishTerminalPopulationSnapshot(analysis.hybridPopulationActivity, emptyList())
                     appendTerminalEvent("НЕЙРОННЫЙ СЛЕД", analysis.hybridTelemetrySummary
                         ?.split("; ")
                         ?.filter { it.startsWith("neural_association_") || it.startsWith("neural_hypotheses") || it.startsWith("canonical_readout_status=") }
@@ -2611,7 +2617,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         val nowNs = System.nanoTime()
                         if (nowNs - lastTerminalTelemetryPublishedAtNs >= 50_000_000L) {
                             lastTerminalTelemetryPublishedAtNs = nowNs
-                            publishTerminalPopulationSnapshot(telemetry.populations)
+                            publishTerminalPopulationSnapshot(telemetry.populations, telemetry.impulses)
                         }
                     }
                     var prior = hybridNeuronNetwork.stats()
