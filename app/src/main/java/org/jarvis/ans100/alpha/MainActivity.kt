@@ -4022,7 +4022,7 @@ private fun SettingsPanel(
                         SectionHeading("Вычислитель нейронов ANS-100", "CPU · GPU · совместная работа")
                         Text("Память рабочего набора нейронов", fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Лимит задаётся вручную в мегабайтах, но не выше безопасного максимума устройства. Последние 100 МБ доступной системной RAM остаются неприкосновенным запасом; это не жёсткий лимит всей памяти процесса.",
+                            "Целевой объём рабочего набора ANS задаётся вручную до 2 ГБ. Кэш заполняется по мере необходимости; фактическое выделение памяти контролирует Android.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -4032,7 +4032,7 @@ private fun SettingsPanel(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            "Максимальная цель кэша ANS: ${ansNeuronRamBudgetMaxMb} МБ",
+                            "Доступный диапазон цели кэша ANS: 1–2 048 МБ",
                             fontWeight = FontWeight.Medium,
                         )
                         var ramBudgetInput by rememberSaveable(ansNeuronRamBudgetMb, ansNeuronRamBudgetMaxMb) {
