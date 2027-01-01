@@ -63,6 +63,8 @@ data class ANS100Decision(
     val decisionProducer: ANS100DecisionProducer = ANS100DecisionProducer.CORE_POLICY_V1,
     val candidates: List<ANS100Candidate>,
     val selectedCandidateId: String? = null,
+    /** Approved workspace records selected through observed ANS-100 evidence propagation. */
+    val selectedMemoryIds: List<String> = emptyList(),
     val abstentionReason: String? = null,
     val uncertainty: Set<ANS100UncertaintyKind> = emptySet(),
     val missingEvidence: List<String> = emptyList(),
@@ -80,6 +82,9 @@ data class ANS100Decision(
         require(turnId.isNotBlank() && turnId.length <= TypedEvidenceRecord.MAX_ID_CHARS)
         require(candidates.size <= MAX_CANDIDATES)
         require(candidates.map { it.candidateId }.distinct().size == candidates.size)
+        require(selectedMemoryIds.size <= MAX_SELECTED_MEMORIES)
+        require(selectedMemoryIds.distinct().size == selectedMemoryIds.size)
+        require(selectedMemoryIds.all { it.isNotBlank() && it.length <= TypedEvidenceRecord.MAX_PROVENANCE_CHARS })
         require(responseGoal.isNotBlank() && responseGoal.length <= MAX_TEXT_CHARS)
         require(responseConstraints.size <= MAX_CONSTRAINTS)
         require(responseConstraints.all { it.isNotBlank() && it.length <= MAX_TEXT_CHARS })
@@ -113,6 +118,17 @@ data class ANS100Decision(
     fun validateAgainst(evidence: TypedEvidenceBundle) {
         require(evidence.turnId == turnId) { "decision and evidence must belong to the same turn" }
         val validIds = evidence.records.map { it.recordId }.toSet()
+        val approvedMemoryIds = evidence.records.asSequence()
+            .filter {
+                it.feature == EvidenceFeature.APPROVED_MEMORY_REFERENCE &&
+                    it.source == EvidenceSourceKind.APPROVED_MEMORY &&
+                    it.status == EvidenceStatus.USER_APPROVED_REFERENCE
+            }
+            .mapNotNull { (it.value as? EvidenceValue.Reference)?.value }
+            .toSet()
+        require(selectedMemoryIds.all { it in approvedMemoryIds }) {
+            "selected memories must reference approved evidence from this turn"
+        }
         candidates.forEach { candidate ->
             require((candidate.supportingEvidenceIds + candidate.conflictingEvidenceIds).all { it in validIds }) {
                 "candidate references unknown evidence"
@@ -127,6 +143,9 @@ data class ANS100Decision(
         if (selectedCandidateId != null) {
             val selected = candidates.first { it.candidateId == selectedCandidateId }
             appendLine("Выбранный кандидат: ${selected.candidateId} — ${selected.summary}")
+        }
+        if (selectedMemoryIds.isNotEmpty()) {
+            appendLine("Одобренные записи памяти, отобранные по реально активированным связям ANS-100: ${selectedMemoryIds.joinToString(",")}")
         }
         candidates.forEach { candidate ->
             appendLine("Кандидат ${candidate.candidateId}: ${candidate.summary}; " +
@@ -148,6 +167,7 @@ data class ANS100Decision(
     companion object {
         const val SCHEMA_V1 = "ANS100_DECISION_V1"
         const val MAX_CANDIDATES = 8
+        const val MAX_SELECTED_MEMORIES = 4
         const val MAX_CONSTRAINTS = 12
         const val MAX_TEXT_CHARS = 512
         const val MAX_POPULATIONS = 16
