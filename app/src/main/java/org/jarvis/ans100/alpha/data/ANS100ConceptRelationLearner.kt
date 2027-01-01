@@ -78,11 +78,18 @@ class ANS100ConceptRelationLearner {
      * Compares proposals against stored subject/relation pairs. Different objects
      * are surfaced as conflicts; no existing fact is silently overwritten.
      */
-    fun checkContradictions(proposals: List<RelationExample>): List<RelationConflict> {
+    fun checkContradictions(
+        proposals: List<RelationExample>,
+        exclusiveRelations: Set<String> = emptySet(),
+    ): List<RelationConflict> {
         require(proposals.size <= MAX_EXTRACTED_EXAMPLES)
+        val exclusive = exclusiveRelations.map(::normalize).toSet()
         val normalized = proposals.map(::normalizedKey)
         val groups = normalized.groupBy { it.first to it.second }
         return groups.mapNotNull { (key, proposed) ->
+            // Multiple objects are normal for many relations ("stores files and photos").
+            // Only caller-designated single-valued relations can conflict by value.
+            if (key.second !in exclusive) return@mapNotNull null
             val existingObjects = frequencies.keys.asSequence()
                 .filter { it.first == key.first && it.second == key.second }
                 .map { it.third }.distinct().toList()
@@ -99,9 +106,12 @@ class ANS100ConceptRelationLearner {
      * knowledge or another proposal in the same batch. Conflicts are returned
      * for review and never automatically overwrite prior entries.
      */
-    fun learnFromText(text: String): ExtractionReport {
+    fun learnFromText(
+        text: String,
+        exclusiveRelations: Set<String> = emptySet(),
+    ): ExtractionReport {
         val extracted = extractFromText(text)
-        val conflicts = checkContradictions(extracted)
+        val conflicts = checkContradictions(extracted, exclusiveRelations)
         val conflictKeys = conflicts.map { it.subject to it.relation }.toSet()
         val accepted = extracted.filter { example ->
             val key = normalizedKey(example)
