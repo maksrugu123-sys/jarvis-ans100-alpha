@@ -399,6 +399,33 @@ class ANS100TrainableLanguageModule(
         return count
     }
 
+    /** Returns uncommitted relation proposals; each includes its source sentence. */
+    @Synchronized
+    fun discoverConceptRelationCandidates(
+        text: String,
+    ): List<ANS100ConceptRelationLearner.DiscoveredRelationCandidate> {
+        check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
+        return conceptRelations.discoverRelationCandidates(text)
+    }
+
+    /** Persists a single relation proposal only after explicit caller confirmation. */
+    @Synchronized
+    fun confirmConceptRelationCandidate(
+        candidate: ANS100ConceptRelationLearner.DiscoveredRelationCandidate,
+    ): Boolean {
+        check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
+        val updated = ANS100ConceptRelationLearner().also {
+            it.restoreSnapshot(conceptRelations.exportSnapshot())
+        }
+        val added = updated.confirmDiscoveredRelation(candidate)
+        if (added) {
+            persistCandidate(decoder, conceptAssociations, updated)
+            conceptRelations = updated
+            storageLoaded = true
+        }
+        return added
+    }
+
     /**
      * Finds explicit learned triples whose subject occurs in the prompt.
      * Returned text is evidence retrieval, not decoder output or inferred truth.
