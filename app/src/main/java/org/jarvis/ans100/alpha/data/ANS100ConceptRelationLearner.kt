@@ -105,7 +105,7 @@ class ANS100ConceptRelationLearner {
         val conflictKeys = conflicts.map { it.subject to it.relation }.toSet()
         val accepted = extracted.filter { example ->
             val key = normalizedKey(example)
-            key.first to key.second !in conflictKeys
+            (key.first to key.second) !in conflictKeys
         }
         accepted.forEach { example ->
             val key = normalizedKey(example)
