@@ -40,4 +40,43 @@ class LocalTaskOrchestratorTest {
     }
 
 
+    @Test
+    fun verifiedDependencyOutputIsHandedToTheNextSubtask() {
+        val decomposition = LocalTaskDecomposition(
+            source = "Проанализируй структуру нейронной сети и суммируй результат",
+            subtasks = listOf(
+                LocalRequestSubtask(
+                    id = "analysis",
+                    objective = "Проанализируй структуру нейронной сети",
+                    operation = LocalTaskOperation.ANALYZE,
+                    dependencyIds = emptyList(),
+                    sourceStart = 0,
+                    sourceEnd = 40,
+                ),
+                LocalRequestSubtask(
+                    id = "summary",
+                    objective = "Суммируй результат анализа",
+                    operation = LocalTaskOperation.SUMMARIZE,
+                    dependencyIds = listOf("analysis"),
+                    sourceStart = 41,
+                    sourceEnd = 72,
+                ),
+            ),
+            isMultiStep = true,
+            truncated = false,
+        )
+
+        val context = LocalTaskMemoryContextBuilder().build(decomposition) { emptyList() }
+        val analysis = context.executionResults.single { it.subtaskId == "analysis" }
+        val summary = context.executionResults.single { it.subtaskId == "summary" }
+        val summaryContext = context.steps.single { it.subtaskId == "summary" }
+
+        assertTrue(analysis.verified)
+        assertTrue(summary.verified)
+        assertEquals(listOf("analysis"), summary.dependencyResultIds)
+        assertEquals(listOf("analysis"), summaryContext.dependencyResults.map { it.subtaskId })
+        assertTrue(summary.output.contains(analysis.output))
+        assertTrue(context.toModelContext().contains("ПЕРЕДАННЫЕ ПРОВЕРЕННЫЕ РЕЗУЛЬТАТЫ"))
+    }
+
 }
