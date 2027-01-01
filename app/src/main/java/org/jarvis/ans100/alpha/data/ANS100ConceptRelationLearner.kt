@@ -33,6 +33,9 @@ class ANS100ConceptRelationLearner {
     private val relationAliases = LinkedHashMap<String, String>()
     /** Explicitly supervised object-relation-subject surface patterns. */
     private val reverseRelationPatterns = LinkedHashMap<String, String>()
+    /** Exact, supervised inflections mapped to canonical subjects and objects. */
+    private val subjectAliases = LinkedHashMap<String, String>()
+    private val objectAliases = LinkedHashMap<String, String>()
 
     val relationCount: Int get() = frequencies.size
     val isTrained: Boolean get() = frequencies.isNotEmpty()
@@ -138,6 +141,49 @@ class ANS100ConceptRelationLearner {
         return reverseRelationPatterns.size
     }
 
+    /**
+     * Registers exact observed forms for a canonical subject already present in facts.
+     * This is supervised lexical normalization, not automatic Russian morphology.
+     */
+    fun addSubjectAliases(canonicalSubject: String, surfaceForms: List<String>): Int =
+        addTermAliases(canonicalSubject, surfaceForms, subjectAliases, isSubject = true)
+
+    /**
+     * Registers exact observed forms for a canonical object already present in facts.
+     * This is supervised lexical normalization, not automatic Russian morphology.
+     */
+    fun addObjectAliases(canonicalObject: String, surfaceForms: List<String>): Int =
+        addTermAliases(canonicalObject, surfaceForms, objectAliases, isSubject = false)
+
+    private fun addTermAliases(
+        canonicalTerm: String,
+        surfaceForms: List<String>,
+        target: LinkedHashMap<String, String>,
+        isSubject: Boolean,
+    ): Int {
+        val canonical = normalize(canonicalTerm)
+        require(canonical.isNotBlank() && canonical.length <= MAX_TERM_CHARS)
+        require(frequencies.keys.any { key ->
+            if (isSubject) key.first == canonical else key.third == canonical
+        }) { "canonical term must exist in the corresponding role in explicit training triples" }
+        require(surfaceForms.isNotEmpty() && surfaceForms.size <= MAX_ALIASES_PER_CALL)
+        val candidate = LinkedHashMap(target)
+        surfaceForms.forEach { raw ->
+            val surface = normalize(raw)
+            require(surface.isNotBlank() && surface.length <= MAX_TERM_CHARS)
+            require(surface.split(Regex("\\s+")).size <= MAX_TERM_WORDS)
+            val previous = candidate[surface]
+            require(previous == null || previous == canonical) {
+                "surface form is already assigned to another canonical term"
+            }
+            candidate[surface] = canonical
+        }
+        require(candidate.size <= MAX_TERM_ALIASES)
+        target.clear()
+        target.putAll(candidate)
+        return target.size
+    }
+
     fun extractFromText(text: String): List<RelationExample> {
         require(text.isNotBlank() && text.length <= MAX_TEXT_CHARS)
         // A surface explicitly assigned to reverse order is excluded from forward
@@ -167,9 +213,12 @@ class ANS100ConceptRelationLearner {
             val (relation, match, reversed) = matches.single()
             val left = cleanTerm(sentence.substring(0, match.range.first))
             val right = cleanTerm(sentence.substring(match.range.last + 1))
-            val subject = if (reversed) right else left
-            val objectValue = if (reversed) left else right
-            if (isUsableTerm(subject) && isUsableTerm(objectValue)) {
+            val rawSubject = if (reversed) right else left
+            val rawObject = if (reversed) left else right
+            val subject = subjectAliases[rawSubject] ?: rawSubject
+            val objectValue = objectAliases[rawObject] ?: rawObject
+            if (isUsableTerm(rawSubject) && isUsableTerm(rawObject) &&
+                isUsableTerm(subject) && isUsableTerm(objectValue)) {
                 results += RelationExample(subject, relation, objectValue)
             }
         }
@@ -261,7 +310,7 @@ class ANS100ConceptRelationLearner {
     fun exportSnapshot(): String {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { output ->
-            output.writeInt(SNAPSHOT_MAGIC_V3)
+            output.writeInt(SNAPSHOT_MAGIC_V4)
             output.writeInt(frequencies.size)
             frequencies.toSortedMap(compareBy<Triple<String, String, String>>({ it.first }, { it.second }, { it.third }))
                 .forEach { (key, support) ->
@@ -280,6 +329,8 @@ class ANS100ConceptRelationLearner {
                 output.writeUTF(surface)
                 output.writeUTF(canonical)
             }
+            writeTermAliases(output, subjectAliases)
+            writeTermAliases(output, objectAliases)
         }
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray())
     }
@@ -291,7 +342,7 @@ class ANS100ConceptRelationLearner {
         val candidate = LinkedHashMap<Triple<String, String, String>, Int>()
         DataInputStream(ByteArrayInputStream(decoded)).use { input ->
             val magic = input.readInt()
-            require(magic == SNAPSHOT_MAGIC_V1 || magic == SNAPSHOT_MAGIC_V2 || magic == SNAPSHOT_MAGIC_V3)
+            require(magic == SNAPSHOT_MAGIC_V1 || magic == SNAPSHOT_MAGIC_V2 || magic == SNAPSHOT_MAGIC_V3 || magic == SNAPSHOT_MAGIC_V4)
             val count = input.readInt()
             require(count in 0..MAX_RELATIONS)
             repeat(count) {
@@ -334,6 +385,8 @@ class ANS100ConceptRelationLearner {
                     require(reversePatterns.put(surface, canonical) == null)
                 }
             }
+            val restoredSubjects = if (magic == SNAPSHOT_MAGIC_V4) readTermAliases(input, candidate, isSubject = true) else LinkedHashMap()
+            val restoredObjects = if (magic == SNAPSHOT_MAGIC_V4) readTermAliases(input, candidate, isSubject = false) else LinkedHashMap()
             require(input.available() == 0)
             frequencies.clear()
             frequencies.putAll(candidate)
@@ -341,8 +394,42 @@ class ANS100ConceptRelationLearner {
             relationAliases.putAll(aliases)
             reverseRelationPatterns.clear()
             reverseRelationPatterns.putAll(reversePatterns)
+            subjectAliases.clear()
+            subjectAliases.putAll(restoredSubjects)
+            objectAliases.clear()
+            objectAliases.putAll(restoredObjects)
             return@use
         }
+    }
+
+    private fun writeTermAliases(output: DataOutputStream, aliases: Map<String, String>) {
+        output.writeInt(aliases.size)
+        aliases.toSortedMap().forEach { (surface, canonical) ->
+            output.writeUTF(surface)
+            output.writeUTF(canonical)
+        }
+    }
+
+    private fun readTermAliases(
+        input: DataInputStream,
+        candidate: Map<Triple<String, String, String>, Int>,
+        isSubject: Boolean,
+    ): LinkedHashMap<String, String> {
+        val count = input.readInt()
+        require(count in 0..MAX_TERM_ALIASES)
+        val aliases = LinkedHashMap<String, String>()
+        repeat(count) {
+            val surface = input.readUTF()
+            val canonical = input.readUTF()
+            require(surface.isNotBlank() && canonical.isNotBlank())
+            require(surface.length <= MAX_TERM_CHARS && canonical.length <= MAX_TERM_CHARS)
+            require(surface.split(Regex("\\s+")).size <= MAX_TERM_WORDS)
+            require(candidate.keys.any { key ->
+                if (isSubject) key.first == canonical else key.third == canonical
+            })
+            require(aliases.put(surface, canonical) == null)
+        }
+        return aliases
     }
 
     private fun normalizedKey(example: RelationExample): Triple<String, String, String> {
@@ -372,9 +459,11 @@ class ANS100ConceptRelationLearner {
         const val SNAPSHOT_MAGIC_V1 = 0x414E4352
         const val SNAPSHOT_MAGIC_V2 = 0x414E4353
         const val SNAPSHOT_MAGIC_V3 = 0x414E4354
+        const val SNAPSHOT_MAGIC_V4 = 0x414E4355
         const val MAX_EXAMPLES = 16_384
         const val MAX_RELATIONS = 8_192
         const val MAX_RELATION_ALIASES = 4_096
+        const val MAX_TERM_ALIASES = 4_096
         const val MAX_ALIASES_PER_CALL = 256
         const val MAX_RELATION_WORDS = 4
         const val MAX_TERM_CHARS = 256
