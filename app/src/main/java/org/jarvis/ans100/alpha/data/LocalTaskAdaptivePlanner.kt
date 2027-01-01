@@ -14,9 +14,12 @@ data class LocalTaskExecutionPlan(
     val parallelGroups: List<List<String>>,
     val blockedSubtaskIds: List<String>,
     val explanation: String,
+    val repairApplied: Boolean = false,
+    val repairNotes: List<String> = emptyList(),
+    val structurallyRejected: Boolean = false,
 ) {
     val isValid: Boolean
-        get() = blockedSubtaskIds.isEmpty() &&
+        get() = !structurallyRejected && blockedSubtaskIds.isEmpty() &&
             orderedSubtasks.map { it.id }.toSet() == dependencyGraph.keys
 }
 
@@ -29,31 +32,45 @@ class LocalTaskAdaptivePlanner(
 
     fun createPlan(decomposition: LocalTaskDecomposition): LocalTaskExecutionPlan {
         val steps = decomposition.subtasks.take(maxSteps)
-        val ids = steps.map { it.id }.toSet()
-        val declaredGraph = steps.associate { it.id to it.dependencyIds }
-        val declaredOrder = topologicalOrder(steps, declaredGraph)
-        if (declaredOrder.size != steps.size || steps.any { step ->
-                step.dependencyIds.any { it !in ids || it == step.id }
-            }
-        ) {
-            val invalidGraph = steps.associate { it.id to it.dependencyIds }
+        val ids = steps.map { it.id }
+        val duplicateIds = ids.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+        val invalidObjectives = steps.filter { it.objective.isBlank() }.map { it.id }
+        if (steps.isEmpty() || duplicateIds.isNotEmpty() || invalidObjectives.isNotEmpty()) {
+            val rejectedIds = (ids + duplicateIds + invalidObjectives).distinct()
             return LocalTaskExecutionPlan(
                 revision = 1,
                 orderedSubtasks = emptyList(),
-                dependencyGraph = invalidGraph,
+                dependencyGraph = steps.associate { it.id to it.dependencyIds },
                 parallelGroups = emptyList(),
-                blockedSubtaskIds = steps.map { it.id },
-                explanation = "План отклонён: исходные зависимости содержат цикл, самоссылку или неизвестный шаг.",
+                blockedSubtaskIds = rejectedIds.ifEmpty { listOf("empty_decomposition") },
+                explanation = when {
+                    steps.isEmpty() -> "План отклонён: декомпозиция не содержит шагов."
+                    duplicateIds.isNotEmpty() -> "План отклонён: повторяются идентификаторы подзадач; безопасно различить их нельзя."
+                    else -> "План отклонён: одна или несколько подзадач не имеют цели."
+                },
+                structurallyRejected = true,
             )
         }
+
+        val idSet = ids.toSet()
+        val declaredGraph = steps.associate { it.id to it.dependencyIds }
+        val declaredOrder = topologicalOrder(steps, declaredGraph)
+        val invalidDeclaredGraph = declaredOrder.size != steps.size || steps.any { step ->
+            step.dependencyIds.any { it !in idSet || it == step.id }
+        }
+        // Keep source objectives unchanged. Only the dependency graph is reconstructed
+        // from the original order and recognized operation types.
+        val repairNotes = if (invalidDeclaredGraph) listOf(
+            "Исходные зависимости содержали цикл, самоссылку или неизвестный шаг.",
+            "Зависимости пересобраны по порядку исходных целей и типам операций; текст целей не изменён.",
+        ) else emptyList()
+
         val graph = LinkedHashMap<String, List<String>>()
         val prior = mutableListOf<LocalRequestSubtask>()
-
         steps.forEach { step ->
-            // The decomposer's linear edges express text order only. The adaptive
-            // planner replaces them with task-semantic dependencies so independent
-            // retrieval, analysis, and calculation steps can share a plan layer.
-            graph[step.id] = inferDependencies(step, prior).distinct().filter { it in ids && it != step.id }
+            graph[step.id] = inferDependencies(step, prior)
+                .distinct()
+                .filter { it in idSet && it != step.id }
             prior += step
         }
 
@@ -61,17 +78,22 @@ class LocalTaskAdaptivePlanner(
         val blocked = if (ordered.size == steps.size) emptyList()
             else steps.map { it.id } - ordered.map { it.id }.toSet()
         val groups = buildParallelGroups(steps, graph)
+        val valid = blocked.isEmpty()
+        val explanation = when {
+            !valid -> "План отклонён: пересобранные зависимости всё ещё образуют неразрешимую структуру."
+            invalidDeclaredGraph -> "Повреждённые зависимости исправлены и повторно проверены; шаги построены только из исходных целей."
+            else -> "План построен из распознанных шагов; зависимости проверены, независимые шаги сгруппированы."
+        }
         return LocalTaskExecutionPlan(
-            revision = 1,
+            revision = if (invalidDeclaredGraph) 2 else 1,
             orderedSubtasks = ordered,
             dependencyGraph = graph,
             parallelGroups = groups,
             blockedSubtaskIds = blocked,
-            explanation = if (blocked.isEmpty()) {
-                "План построен из распознанных шагов; зависимости проверены, независимые шаги сгруппированы."
-            } else {
-                "План отклонён: обнаружен цикл или неразрешимая зависимость."
-            },
+            explanation = explanation,
+            repairApplied = invalidDeclaredGraph && valid,
+            repairNotes = repairNotes,
+            structurallyRejected = !valid,
         )
     }
 
