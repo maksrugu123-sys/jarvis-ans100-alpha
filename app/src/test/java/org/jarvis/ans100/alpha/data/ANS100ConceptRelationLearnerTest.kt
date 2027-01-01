@@ -906,10 +906,10 @@ class ANS100ConceptRelationLearnerTest {
         assertTrue(!repeated.isConfirmable)
 
         val supported = learner.discoverRelationCandidates(
-            "Процессор контролирует память. Процессор управляет памятью.",
-        )
-        // Different surface relation phrases remain separate candidates.
-        assertEquals(2, supported.size)
+            "Процессор контролирует память. Процессор контролирует память эффективно.",
+        ).single()
+        assertEquals(2, supported.supportCount)
+        assertTrue(supported.isConfirmable)
     }
 
     @Test
