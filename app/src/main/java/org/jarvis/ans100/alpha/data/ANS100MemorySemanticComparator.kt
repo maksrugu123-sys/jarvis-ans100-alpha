@@ -66,10 +66,10 @@ class ANS100MemorySemanticComparator(
         val conflicts = LinkedHashMap<String, Conflict>()
 
         safeMemory.forEach { memory ->
-            safeRequest.forEach { request ->
+            safeRequest.forEach requestLoop@ { request ->
                 if (normalize(memory.subject) != normalize(request.subject) ||
                     normalize(memory.predicate) != normalize(request.predicate)
-                ) return@forEach
+                ) return@requestLoop
 
                 val sameObject = normalize(memory.objectValue) == normalize(request.objectValue)
                 val kind = when {
@@ -78,7 +78,7 @@ class ANS100MemorySemanticComparator(
                         request.polarity == Polarity.AFFIRMED &&
                         normalize(memory.predicate) in exclusive -> ConflictKind.EXCLUSIVE_VALUE_MISMATCH
                     else -> null
-                } ?: return@forEach
+                } ?: return@requestLoop
 
                 val conflict = Conflict(
                     subject = memory.subject,
