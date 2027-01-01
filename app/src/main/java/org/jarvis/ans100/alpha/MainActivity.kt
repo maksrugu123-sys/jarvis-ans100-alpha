@@ -459,6 +459,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                         7 -> JarvisTerminalScreen(
                             events = ui.conversation.terminalEvents,
                             populations = ui.conversation.hybridPopulationActivity,
+                            impulseTraces = ui.conversation.hybridImpulseTraces,
                             isBusy = ui.conversation.isBusy,
                             backendLabel = ui.conversation.backendLabel,
                             processedEvents = ui.conversation.ans100ProcessedEvents,
@@ -3606,6 +3607,7 @@ private fun ConversationComposer(
 private fun JarvisTerminalScreen(
     events: List<JarvisTerminalEvent>,
     populations: List<org.jarvis.ans100.alpha.data.AndroidNeuronPopulationActivity>,
+    impulseTraces: List<org.jarvis.ans100.alpha.data.AndroidNeuronImpulseTrace>,
     isBusy: Boolean,
     backendLabel: String,
     processedEvents: Int,
@@ -3711,39 +3713,60 @@ private fun JarvisTerminalScreen(
                 }
             }
 
-            Text("ПРОХОЖДЕНИЕ ИМПУЛЬСОВ",
+            Text("РЕАЛЬНЫЕ МАРШРУТЫ ИМПУЛЬСОВ",
                 color = Color(0xFF79D7FF), style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold)
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1A29))) {
-                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("Входящие события → активность → исходящие события",
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1A29)),
+                border = BorderStroke(1.dp, Color(0x332D6388))) {
+                Column(Modifier.fillMaxWidth().padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("Связи, по которым движок действительно создал события после срабатывания нейронов.",
                         color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(populations, key = { "flow-${it.populationId}" }) { population ->
-                            Column(horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Surface(shape = RoundedCornerShape(8.dp),
-                                    color = Color(0xFF12334A),
-                                    border = BorderStroke(1.dp, Color(0xFF347FA8))) {
-                                    Text(population.populationId,
-                                        Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                        color = Color(0xFFBDEBFF),
-                                        style = MaterialTheme.typography.labelSmall)
+                    if (impulseTraces.isEmpty()) {
+                        Text("В текущем проходе ещё нет зафиксированных исходящих импульсов.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text("Последние импульсы · ${impulseTraces.size}",
+                            color = Color(0xFF73D4FF), style = MaterialTheme.typography.labelMedium)
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            items(impulseTraces.asReversed(),
+                                key = { "${it.connectionId}-${it.deliveryTimeNs}-${it.sourceNeuronId}" }) { trace ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .background(Color(0xFF10283A), RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                ) {
+                                    Column(Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text("Нейрон ${trace.sourceNeuronId}  →  ${trace.targetNeuronId}",
+                                            color = Color(0xFFBDEBFF),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold)
+                                        Text(trace.connectionId,
+                                            color = Color(0xFF8DAFC7),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1)
+                                    }
+                                    Column(horizontalAlignment = Alignment.End,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(String.format(java.util.Locale.ROOT, "%.3f", trace.strength),
+                                            color = Color(0xFF73D4FF),
+                                            style = MaterialTheme.typography.labelMedium)
+                                        Text(if (trace.coreTainted) "Core-tainted" else "обычный",
+                                            color = if (trace.coreTainted) Color(0xFFFFC46B) else Color(0xFF8DAFC7),
+                                            style = MaterialTheme.typography.labelSmall)
+                                    }
                                 }
-                                Text("${population.receivedEventCount} ↓  ${population.outgoingEventCount} ↑",
-                                    color = Color(0xFF73D4FF),
-                                    style = MaterialTheme.typography.labelSmall)
-                                Text("${population.spikeCount} имп.",
-                                    color = Color(0xFF8DAFC7),
-                                    style = MaterialTheme.typography.labelSmall)
-                            }
-                            if (population != populations.last()) {
-                                Text("›", color = Color(0xFF55C7F5),
-                                    style = MaterialTheme.typography.titleMedium)
                             }
                         }
                     }
-                    Text("Показаны счётчики телеметрии последнего завершённого прохода; это не непрерывная анимация.",
+                    Text("Сила — вес переданного события. Направление: источник → цель. Показаны только события после фиксации временного шага.",
                         color = Color(0xFF718FA5), style = MaterialTheme.typography.labelSmall)
                 }
             }
