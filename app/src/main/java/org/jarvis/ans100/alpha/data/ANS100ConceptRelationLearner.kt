@@ -1124,6 +1124,9 @@ class ANS100ConceptRelationLearner {
 
     private fun cleanTerm(value: String): String = normalize(value)
         .replace(LEADING_FILLER, "")
+        // Keep a narrow negation marker out of the subject/object term; polarity
+        // is captured separately by extractWithPolarityFromText.
+        .replace(Regex("\\s+(?:не|not|never)$", RegexOption.IGNORE_CASE), "")
         .replace(TRAILING_PUNCTUATION, "")
         .trim()
 
