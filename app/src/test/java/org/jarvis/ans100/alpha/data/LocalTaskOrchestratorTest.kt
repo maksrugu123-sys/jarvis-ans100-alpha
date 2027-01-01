@@ -79,4 +79,37 @@ class LocalTaskOrchestratorTest {
         assertTrue(context.toModelContext().contains("ПЕРЕДАННЫЕ ПРОВЕРЕННЫЕ РЕЗУЛЬТАТЫ"))
     }
 
+
+    @Test
+    fun noResultTriggersExactlyOneExpandedRecoveryAttempt() {
+        val queries = mutableListOf<String>()
+        val decomposition = LocalTaskDecomposition(
+            source = "Суммируй доступный контекст",
+            subtasks = listOf(
+                LocalRequestSubtask(
+                    id = "summary",
+                    objective = "Суммируй доступный контекст",
+                    operation = LocalTaskOperation.SUMMARIZE,
+                    dependencyIds = emptyList(),
+                    sourceStart = 0,
+                    sourceEnd = 30,
+                ),
+            ),
+            isMultiStep = false,
+            truncated = false,
+        )
+
+        val context = LocalTaskMemoryContextBuilder().build(decomposition) { query ->
+            queries += query
+            emptyList()
+        }
+
+        val result = context.executionResults.single()
+        assertEquals(LocalTaskStepExecutionStatus.NO_RESULT, result.status)
+        assertEquals(1, result.retryCount)
+        assertEquals(2, queries.size)
+        assertTrue(queries.last().contains("сведения факты контекст примеры"))
+        assertTrue(result.verificationNote.contains("пересмотр"))
+    }
+
 }
