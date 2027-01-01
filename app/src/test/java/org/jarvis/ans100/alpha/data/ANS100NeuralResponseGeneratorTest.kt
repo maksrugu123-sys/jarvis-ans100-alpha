@@ -790,6 +790,46 @@ class ANS100NeuralResponseGeneratorTest {
     }
 
     @Test
+    fun selectedNeuralDecisionSignalsReachTheResponseGenerator() {
+        val generator = ANS100NeuralResponseGenerator()
+        val decision = hybridDecision(
+            status = ANS100DecisionStatus.SELECTED,
+            supportingEvidenceIds = listOf("evidence_user_message", "evidence_goal"),
+            responseGoal = "Объяснить механизм, не выдавая гипотезу за факт",
+            responseConstraints = listOf("Отделять обученные связи от проверенных фактов"),
+        )
+        val neural = DialogueNeuralAnalysis(
+            networkNeuronCount = 10_000,
+            activeFeatureCount = 4,
+            processedEvents = 24,
+            processedNeuronBatches = 9,
+            outputSpikeCount = 2,
+            pendingEvents = 0,
+            classifierLabel = null,
+            classifierConfidenceMargin = null,
+            classifierTrainedExamples = 0,
+            statePersisted = true,
+            hybridDecision = decision,
+        )
+        val prompt = "Объясни квантовую физику"
+
+        generator.respond(
+            prompt, emptyList(), emptyList(), null,
+            LocalUnderstandingPipeline().analyze(prompt), neural,
+        )
+
+        val decisionContext = generator.buildHybridDecisionContext(decision)
+        assertTrue(decisionContext.contains("Объяснить механизм"))
+        assertTrue(decisionContext.contains("evidence_user_message"))
+        assertTrue(decisionContext.contains("Отделять обученные связи"))
+        assertEquals(ANS100CandidateSlotContract.Slot.ANSWER.candidateId,
+            generator.lastTrace.selectedDecisionCandidateId)
+        assertEquals(listOf("evidence_user_message", "evidence_goal"),
+            generator.lastTrace.selectedDecisionEvidenceIds)
+        assertTrue(generator.lastTrace.decisionContextInjected)
+    }
+
+    @Test
     fun hybridSelectedNonAnswerCandidateIsRejected() {
         val generator = ANS100NeuralResponseGenerator()
         val neural = DialogueNeuralAnalysis(
@@ -824,6 +864,9 @@ class ANS100NeuralResponseGeneratorTest {
         selectedCandidateId: String? = if (status == ANS100DecisionStatus.SELECTED) {
             ANS100CandidateSlotContract.Slot.ANSWER.candidateId
         } else null,
+        supportingEvidenceIds: List<String> = emptyList(),
+        responseGoal: String = "test response goal",
+        responseConstraints: List<String> = emptyList(),
     ): ANS100Decision = ANS100Decision(
         turnId = "test-hybrid-turn",
         topologyVersion = ANS100TopologyVersion.HYBRID_SPARSE_POPULATIONS_V1,
@@ -833,7 +876,11 @@ class ANS100NeuralResponseGeneratorTest {
             ANS100Candidate(
                 candidateId = slot.candidateId,
                 summary = "test candidate ${slot.name}",
-                supportingEvidenceIds = emptyList(),
+                supportingEvidenceIds = if (slot.candidateId == selectedCandidateId) {
+                    supportingEvidenceIds
+                } else {
+                    emptyList()
+                },
             )
         },
         selectedCandidateId = selectedCandidateId,
@@ -843,7 +890,8 @@ class ANS100NeuralResponseGeneratorTest {
         } else {
             setOf(ANS100UncertaintyKind.AMBIGUOUS_REQUEST)
         },
-        responseGoal = "test response goal",
+        responseGoal = responseGoal,
+        responseConstraints = responseConstraints,
     )
 
     @Test
