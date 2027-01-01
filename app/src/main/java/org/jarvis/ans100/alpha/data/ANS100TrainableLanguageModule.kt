@@ -541,7 +541,7 @@ class ANS100TrainableLanguageModule(
     @Synchronized
     fun relationPatternAnswer(prompt: String, minIndependentExamples: Int = 2): String? {
         require(minIndependentExamples in 2..5)
-        val asksForPatterns = Regex("(закономерност|закономерност|паттерн|правил|повтор|совпаден)", RegexOption.IGNORE_CASE)
+        val asksForPatterns = Regex("(закономерност|паттерн|правил|повтор|совпаден)", RegexOption.IGNORE_CASE)
             .containsMatchIn(prompt)
         if (!asksForPatterns) return null
 
@@ -566,9 +566,10 @@ class ANS100TrainableLanguageModule(
         relations.forEach { first ->
             if ((first.subject to first.relation) in competingKeys) return@forEach
             outgoing[first.objectValue].orEmpty().forEach { second ->
-                if (second.objectValue == first.subject || second.objectValue == first.objectValue) return@forEach
-                val key = first.relation to second.relation
-                patterns.getOrPut(key) { mutableListOf() }.add(PatternExample(first, second))
+                if (second.objectValue != first.subject && second.objectValue != first.objectValue) {
+                    val key = first.relation to second.relation
+                    patterns.getOrPut(key) { mutableListOf() }.add(PatternExample(first, second))
+                }
             }
         }
         val ranked = patterns.mapNotNull { (signature, examples) ->
@@ -581,7 +582,7 @@ class ANS100TrainableLanguageModule(
         if (ranked.isEmpty()) return "В сохранённых отношениях пока не найдено повторяющихся двухшаговых сочетаний."
 
         val conflictCount = competingKeys.size
-        val rendered = ranked.joinToString("\\n") { (signature, examples, independentCount) ->
+        val rendered = ranked.joinToString("\n") { (signature, examples, independentCount) ->
             val classification = if (independentCount >= minIndependentExamples) {
                 "повторяется в независимых связках; предварительная закономерность"
             } else {
@@ -597,7 +598,7 @@ class ANS100TrainableLanguageModule(
         val reliability = "Проверка качества: спорные/заменённые записи исключены; " +
             "отношения с несколькими конкурирующими объектами не использовались (${conflictCount}). " +
             "Повторяемость в этой памяти не доказывает причинность или универсальное правило."
-        return "Аудит закономерностей в сохранённой памяти:\\n$rendered\\n$reliability"
+        return "Аудит закономерностей в сохранённой памяти:\n$rendered\n$reliability"
     }
 
     private data class RelationPathNode(
