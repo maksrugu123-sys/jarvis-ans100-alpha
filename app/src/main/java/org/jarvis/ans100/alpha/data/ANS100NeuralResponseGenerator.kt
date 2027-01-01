@@ -431,6 +431,9 @@ class ANS100NeuralResponseGenerator(
         val associationNote = sequenceLanguageModule?.associationContext(prompt)?.takeIf { it.isNotBlank() }
             ?.let { "\\nНайденные статистические связи из обучения (не подтверждённые факты):\\n" + it }
             .orEmpty()
+        val relationNote = sequenceLanguageModule?.relationContext(prompt)?.takeIf { it.isNotBlank() }
+            ?.let { "\\nЯвно обученные отношения из примеров (требуют проверки источника):\\n" + it }
+            .orEmpty()
         val leadIn = when {
             normalized.contains("почему") || normalized.contains("зачем") ->
                 "Разберём возможные причины по теме «$subject». "
@@ -441,7 +444,7 @@ class ANS100NeuralResponseGenerator(
             else ->
                 "По теме «$subject»: "
         }
-        return leadIn + reasoning + transferNote + associationNote
+        return leadIn + reasoning + transferNote + associationNote + relationNote
     }
 
     private fun isCapabilityQuestion(normalized: String): Boolean = listOf(
