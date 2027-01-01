@@ -205,12 +205,18 @@ class AndroidSparseNeuronNetwork(
     private val hot = LinkedHashMap<Int, AndroidNeuronState>(hotSetCapacity, 0.75f, true)
     private val hotFeatures = LinkedHashMap<Int, ANS100NeuronFeatureState>(hotSetCapacity, 0.75f, true)
     private val hybridTelemetryLock = Any()
+    @Volatile private var hybridTelemetryListener: ((AndroidHybridRunTelemetry) -> Unit)? = null
     private var hybridTelemetryTurnId: String? = null
     private val hybridReceivedEvents = IntArray(AndroidHybridTopologyV2.populations.size)
     private val hybridProcessedNeuronIds = Array(AndroidHybridTopologyV2.populations.size) { HashSet<Int>() }
     private val hybridSpikingNeuronIds = Array(AndroidHybridTopologyV2.populations.size) { HashSet<Int>() }
     private val hybridSpikeCounts = IntArray(AndroidHybridTopologyV2.populations.size)
     private val hybridOutgoingEventCounts = IntArray(AndroidHybridTopologyV2.populations.size)
+
+    /** Receives committed per-timestamp telemetry; listener work must be non-blocking. */
+    fun setHybridTelemetryListener(listener: ((AndroidHybridRunTelemetry) -> Unit)?) {
+        hybridTelemetryListener = listener
+    }
 
     private fun resetHybridTelemetry(turnId: String) = synchronized(hybridTelemetryLock) {
         hybridTelemetryTurnId = turnId
@@ -669,6 +675,27 @@ class AndroidSparseNeuronNetwork(
             processedBatches += byTarget.size
             clock = timestamp
             timestamps++
+
+            if (isHybridTopology && receivedEvents != null && processedNeuronIds != null &&
+                spikingNeuronIds != null && spikeCounts != null && outgoingEventCounts != null
+            ) {
+                val snapshot = AndroidHybridRunTelemetry(
+                    topologyId = AndroidHybridTopologyV2.TOPOLOGY_ID,
+                    topologyVersion = AndroidHybridTopologyV2.TOPOLOGY_VERSION,
+                    populations = hybridPopulations.mapIndexed { index, population ->
+                        AndroidNeuronPopulationActivity(
+                            populationId = population.id,
+                            receivedEventCount = receivedEvents[index],
+                            uniqueNeuronsProcessed = processedNeuronIds[index].size,
+                            uniqueSpikingNeurons = spikingNeuronIds[index].size,
+                            spikeCount = spikeCounts[index],
+                            outgoingEventCount = outgoingEventCounts[index],
+                        )
+                    },
+                )
+                // The timestamp transaction is committed before observers see this snapshot.
+                runCatching { hybridTelemetryListener?.invoke(snapshot) }
+            }
         }
 
         val finalStats = store.stats(hot.size, hotSetCapacity)
