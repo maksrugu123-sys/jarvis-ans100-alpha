@@ -645,7 +645,7 @@ class ANS100ConceptRelationLearner {
             // Only caller-designated single-valued relations can conflict by value.
             if (key.second !in exclusive) return@mapNotNull null
             val existingObjects = frequencies.keys.asSequence()
-                .filter { it.first == key.first && it.second == key.second }
+                .filter { it.first == key.first && it.second == key.second && provenance[it]?.reviewStatus != "SUPERSEDED" }
                 .map { it.third }.distinct().toList()
             val proposedObjects = proposed.map { it.third }.distinct()
             val allObjects = (existingObjects + proposedObjects).distinct()
@@ -748,6 +748,7 @@ class ANS100ConceptRelationLearner {
 
     /** Returns the bounded explicit relation table, including observed support counts. */
     fun allRelations(): List<LearnedRelation> = frequencies.entries
+        .filter { provenance[it.key]?.reviewStatus != "SUPERSEDED" }
         .sortedWith(compareBy<Map.Entry<Triple<String, String, String>, Int>>(
             { it.key.first }, { it.key.second }, { it.key.third },
         ))
@@ -764,7 +765,8 @@ class ANS100ConceptRelationLearner {
         }
         return frequencies.entries.asSequence()
             .filter { (key, _) -> key.first == normalizedSubject &&
-                (normalizedRelation == null || key.second == normalizedRelation) }
+                (normalizedRelation == null || key.second == normalizedRelation) &&
+                provenance[key]?.reviewStatus != "SUPERSEDED" }
             .sortedWith(compareByDescending<Map.Entry<Triple<String, String, String>, Int>> { it.value }
                 .thenBy { it.key.second }.thenBy { it.key.third })
             .take(limit)
