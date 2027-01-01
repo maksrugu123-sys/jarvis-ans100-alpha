@@ -40,6 +40,29 @@ class ANS100NeuralResponseGeneratorTest {
     }
 
     @Test
+    fun connectionQuestionUsesBoundedLearnedPathWithoutCreatingDirectFact() {
+        val module = ANS100TrainableLanguageModule(RelationMemoryStorage())
+        module.trainConceptRelations(listOf(
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ANS100ConceptRelationLearner.RelationExample("данные", "обрабатываются", "мозгом"),
+        ))
+        val generator = ANS100NeuralResponseGenerator(sequenceLanguageModule = module)
+        val prompt = "Как память связана с мозгом?"
+        val reply = generator.respond(
+            prompt, emptyList(), emptyList(), null,
+            LocalUnderstandingPipeline().analyze(prompt), null,
+        )
+
+        assertTrue(reply.contains("память — хранит → данные"))
+        assertTrue(reply.contains("данные — обрабатываются → мозгом"))
+        assertTrue(reply.contains("не доказательство прямой связи"))
+        assertTrue(reply.contains("Новые факты не создавались"))
+        assertEquals("retrieved_relation_path", generator.lastTrace.strategy)
+        assertEquals("persistent_relation_path_with_edge_provenance", generator.lastTrace.source)
+        assertTrue(module.findConceptRelations("память").none { it.objectValue == "мозгом" })
+    }
+
+    @Test
     fun responseIsGeneratedWithoutAnyLanguageModel() {
         val generator = ANS100NeuralResponseGenerator()
         val reply = generator.respond(
