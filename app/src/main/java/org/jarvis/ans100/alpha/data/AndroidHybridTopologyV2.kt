@@ -211,8 +211,8 @@ object AndroidHybridTopologyV2 {
         return populations.map { population ->
             val incoming = edges.filter { population.contains(it.targetNeuronId) }
             val outgoing = edges.filter { population.contains(it.sourceNeuronId) }
-            val incomingNeuronIds = incoming.mapTo(HashSet()) { it.targetNeuronId }
-            val outgoingNeuronIds = outgoing.mapTo(HashSet()) { it.sourceNeuronId }
+            val incomingNeuronIds = incoming.mapTo(HashSet<Int>()) { it.targetNeuronId }
+            val outgoingNeuronIds = outgoing.mapTo(HashSet<Int>()) { it.sourceNeuronId }
             val incidentNeuronIds = HashSet<Int>().apply {
                 addAll(incomingNeuronIds)
                 addAll(outgoingNeuronIds)
