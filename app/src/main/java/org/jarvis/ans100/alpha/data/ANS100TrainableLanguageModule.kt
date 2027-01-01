@@ -287,6 +287,28 @@ class ANS100TrainableLanguageModule(
     }
 
     /**
+     * Extracts relation candidates from ordinary sentences using only relation
+     * phrases already learned from explicit triples. Conflicts are reported and
+     * excluded; accepted additions are persisted before becoming active.
+     */
+    @Synchronized
+    fun learnConceptRelationsFromText(
+        text: String,
+    ): ANS100ConceptRelationLearner.ExtractionReport {
+        check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
+        val candidate = ANS100ConceptRelationLearner().also {
+            it.restoreSnapshot(conceptRelations.exportSnapshot())
+        }
+        val report = candidate.learnFromText(text)
+        if (report.accepted.isNotEmpty()) {
+            persistCandidate(decoder, conceptAssociations, candidate)
+            conceptRelations = candidate
+            storageLoaded = true
+        }
+        return report
+    }
+
+    /**
      * Finds explicit learned triples whose subject occurs in the prompt.
      * Returned text is evidence retrieval, not decoder output or inferred truth.
      */
