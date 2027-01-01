@@ -718,7 +718,7 @@ class ANS100ConceptRelationLearner {
         selectedObject: String,
         reason: String,
     ): Boolean {
-        require(reason.isNotBlank() && reason.length <= MAX_PROVENANCE_TEXT_CHARS)
+        require(reason.isNotBlank() && reason.length <= MAX_PROVENANCE_TEXT_CHARS - 32)
         val normalizedSubject = normalize(subject)
         val normalizedRelation = normalize(relation)
         val selected = normalize(selectedObject)
@@ -740,9 +740,12 @@ class ANS100ConceptRelationLearner {
     fun relationConfidence(subject: String, relation: String, objectValue: String): Double? {
         val key = normalizedKey(RelationExample(subject, relation, objectValue))
         val support = frequencies[key] ?: return null
-        val evidenceCount = provenance[key]?.evidenceSentences?.distinct()?.size ?: 0
+        val record = provenance[key]
+        if (record?.reviewStatus == "DISPUTED" || record?.reviewStatus == "SUPERSEDED") return 0.0
+        val evidenceCount = record?.evidenceSentences?.distinct()?.size ?: 0
+        val reviewAdjustment = if (record?.reviewStatus == "CONFIRMED") 0.1 else 0.0
         // Heuristic evidence score, not a calibrated probability of truth.
-        return (0.25 + 0.1 * (support - 1).coerceAtMost(5) + 0.05 * evidenceCount.coerceAtMost(5))
+        return (0.25 + 0.1 * (support - 1).coerceAtMost(5) + 0.05 * evidenceCount.coerceAtMost(5) + reviewAdjustment)
             .coerceIn(0.0, 0.9)
     }
 
