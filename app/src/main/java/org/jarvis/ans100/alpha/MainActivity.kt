@@ -428,7 +428,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                 Column(
                     modifier = Modifier.fillMaxSize()
                         .padding(contentPadding)
-                        .then(if (selectedTab == 0) Modifier else Modifier.verticalScroll(rememberScrollState()))
+                        .then(if (selectedTab == 0 || selectedTab == 7) Modifier else Modifier.verticalScroll(rememberScrollState()))
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
