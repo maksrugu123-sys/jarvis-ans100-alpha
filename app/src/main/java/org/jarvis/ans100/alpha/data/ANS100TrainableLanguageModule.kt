@@ -972,23 +972,27 @@ class ANS100TrainableLanguageModule(
         require(requestText.length <= MAX_MEMORY_AUDIT_TEXT_CHARS)
 
         val memoryClaims = memoryTexts.flatMap { (memoryId, text) ->
-            conceptRelations.extractFromText(text).map { relation ->
+            conceptRelations.extractWithPolarityFromText(text).map { relation ->
                 ANS100MemorySemanticComparator.Claim(
                     subject = relation.subject,
                     predicate = relation.relation,
                     objectValue = relation.objectValue,
                     source = ANS100MemorySemanticComparator.Source.APPROVED_MEMORY,
                     evidenceRef = "memory:$memoryId",
+                    polarity = if (relation.denied) ANS100MemorySemanticComparator.Polarity.DENIED
+                        else ANS100MemorySemanticComparator.Polarity.AFFIRMED,
                 )
             }
         }.take(ANS100MemorySemanticComparator.MAX_CLAIMS_PER_SIDE)
-        val requestClaims = conceptRelations.extractFromText(requestText).map { relation ->
+        val requestClaims = conceptRelations.extractWithPolarityFromText(requestText).map { relation ->
             ANS100MemorySemanticComparator.Claim(
                 subject = relation.subject,
                 predicate = relation.relation,
                 objectValue = relation.objectValue,
                 source = ANS100MemorySemanticComparator.Source.CURRENT_USER_REQUEST,
                 evidenceRef = "current_request",
+                polarity = if (relation.denied) ANS100MemorySemanticComparator.Polarity.DENIED
+                    else ANS100MemorySemanticComparator.Polarity.AFFIRMED,
             )
         }.take(ANS100MemorySemanticComparator.MAX_CLAIMS_PER_SIDE)
         return ANS100MemorySemanticComparator().compare(memoryClaims, requestClaims, exclusivePredicates)
