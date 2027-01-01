@@ -50,6 +50,24 @@ class ANS100TrainableLanguageModuleTest {
     }
 
     @Test
+    fun dialogueTrainingPersistsContextConditionedModel() {
+        val storage = MemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        val example = ANS100TrainableSequenceDecoder.DialogueTrainingExample(
+            context = "[dialogue context] user: привет ans: здравствуй",
+            prompt = "что ты ответил?",
+            answer = "я поздоровался.",
+        )
+        module.trainDialoguePairs(List(8) { example }, epochs = 30)
+        val context = example.context
+        val before = module.generateWithContext(example.prompt, context)
+        assertNotNull(before)
+
+        val restored = ANS100TrainableLanguageModule(storage)
+        assertEquals(before, restored.generateWithContext(example.prompt, context))
+    }
+
+    @Test
     fun failedPersistenceDoesNotReplaceActiveModel() {
         val storage = MemoryStorage()
         val module = ANS100TrainableLanguageModule(storage)
