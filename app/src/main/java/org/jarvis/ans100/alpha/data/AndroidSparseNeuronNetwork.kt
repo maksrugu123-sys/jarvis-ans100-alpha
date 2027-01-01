@@ -94,6 +94,8 @@ data class AndroidNeuronImpulseTrace(
 data class AndroidHybridRunTelemetry(
     val topologyId: String,
     val topologyVersion: Int,
+    /** Model time of the timestamp transaction that has just committed. */
+    val timestampNs: Long = 0L,
     /** Counters accumulate for the active turn across partial run() calls. */
     val populations: List<AndroidNeuronPopulationActivity>,
     /** Actual events emitted by committed spikes in the most recently committed timestamp. */
@@ -693,6 +695,7 @@ class AndroidSparseNeuronNetwork(
                 val snapshot = AndroidHybridRunTelemetry(
                     topologyId = AndroidHybridTopologyV2.TOPOLOGY_ID,
                     topologyVersion = AndroidHybridTopologyV2.TOPOLOGY_VERSION,
+                    timestampNs = timestamp,
                     populations = hybridPopulations.mapIndexed { index, population ->
                         AndroidNeuronPopulationActivity(
                             populationId = population.id,
