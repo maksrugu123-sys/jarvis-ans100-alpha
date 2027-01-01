@@ -229,6 +229,18 @@ class ANS100NeuralResponseGenerator(
         // Explicit relation memory is a structured answer source, not a decorative
         // note. Prefer it over unconstrained sequence completion for factual questions.
         if (intent in setOf("question", "explanation") && selectedMemories.isEmpty()) {
+            val relationReasoningAnswer = sequenceLanguageModule?.relationReasoningAnswer(clean)
+            if (relationReasoningAnswer != null) {
+                lastTrace = GenerationTrace(
+                    strategy = "evidence_driven_relation_reasoning",
+                    source = "persistent_relation_evidence_compare_and_select",
+                    usedMemoryIds = emptyList(),
+                    usedTransferRepresentationIds = emptyList(),
+                    usedNeuralReadout = hybridDecision != null || intent == neuralIntent,
+                    confidence = 0.0,
+                )
+                return relationReasoningAnswer.take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+            }
             val relationHypothesisAnswer = sequenceLanguageModule?.relationHypothesisAnswer(clean)
             if (relationHypothesisAnswer != null) {
                 lastTrace = GenerationTrace(
