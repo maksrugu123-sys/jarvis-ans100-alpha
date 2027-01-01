@@ -1,0 +1,59 @@
+package org.jarvis.ans100.alpha.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ANS100ConceptRelationLearnerTest {
+    @Test
+    fun learnsOnlyExplicitSubjectRelationObjectTriples() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(
+            listOf(
+                ANS100ConceptRelationLearner.RelationExample("Процессор", "выполняет", "инструкции"),
+                ANS100ConceptRelationLearner.RelationExample("процессор", "ВЫПОЛНЯЕТ", "инструкции"),
+                ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ),
+        )
+
+        val found = learner.find("ПРОЦЕССОР", "выполняет")
+        assertEquals(1, found.size)
+        assertEquals("инструкции", found.single().objectValue)
+        assertEquals(2, found.single().support)
+        assertTrue(learner.find("процессор", "хранит").isEmpty())
+    }
+
+    @Test
+    fun relationSnapshotRestoresExactTriples() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(
+            listOf(
+                ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+                ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ),
+        )
+        val restored = ANS100ConceptRelationLearner()
+        restored.restoreSnapshot(learner.exportSnapshot())
+        assertEquals(learner.find("процессор"), restored.find("процессор"))
+        assertEquals(learner.find("память"), restored.find("память"))
+    }
+
+    @Test
+    fun rejectsBlankOrOversizedRelationTraining() {
+        val learner = ANS100ConceptRelationLearner()
+        try {
+            learner.train(listOf(ANS100ConceptRelationLearner.RelationExample(" ", "делает", "вещь")))
+            throw AssertionError("blank terms must be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+        try {
+            learner.train(List(8_193) {
+                ANS100ConceptRelationLearner.RelationExample("s$it", "r", "o$it")
+            })
+            throw AssertionError("too many unique triples must be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+    }
+}
