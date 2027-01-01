@@ -231,12 +231,17 @@ class ANS100ConceptRelationLearner {
             val (relation, match, reversed) = matches.single()
             val left = cleanTerm(sentence.substring(0, match.range.first))
             val right = cleanTerm(sentence.substring(match.range.last + 1))
-            val rawSubject = if (reversed) right else left
-            val rawObject = if (reversed) left else right
-            val subject = subjectAliases[rawSubject] ?: rawSubject
-            val objectValue = objectAliases[rawObject] ?: rawObject
-            if (isUsableTerm(rawSubject) && isUsableTerm(rawObject) &&
-                isUsableTerm(subject) && isUsableTerm(objectValue)) {
+            val subjectPart = if (reversed) right else left
+            val objectPart = if (reversed) left else right
+            val subject = resolveKnownTerm(subjectPart, isSubject = true) ?: run {
+                if (containsKnownTerm(subjectPart, isSubject = true)) return@forEach
+                subjectAliases[subjectPart] ?: subjectPart
+            }
+            val objectValue = resolveKnownTerm(objectPart, isSubject = false) ?: run {
+                if (containsKnownTerm(objectPart, isSubject = false)) return@forEach
+                objectAliases[objectPart] ?: objectPart
+            }
+            if (isUsableTerm(subject) && isUsableTerm(objectValue)) {
                 results += RelationExample(subject, relation, objectValue)
             }
         }
@@ -452,6 +457,42 @@ class ANS100ConceptRelationLearner {
             require(aliases.put(surface, canonical) == null)
         }
         return aliases
+    }
+
+    /**
+     * Finds a uniquely known canonical term inside a clause side, allowing
+     * surrounding descriptive/adverbial words. Multiple distinct known terms
+     * are ambiguous and are deliberately rejected by the caller.
+     */
+    private fun resolveKnownTerm(segment: String, isSubject: Boolean): String? {
+        val mappings = LinkedHashMap<String, String>()
+        frequencies.keys.forEach { key ->
+            val canonical = if (isSubject) key.first else key.third
+            mappings[canonical] = canonical
+        }
+        val aliases = if (isSubject) subjectAliases else objectAliases
+        mappings.putAll(aliases)
+        val found = mappings.entries.filter { (surface, _) ->
+            val pattern = Regex(
+                "(?<![\\\\p{L}\\\\p{N}])" + Regex.escape(surface) + "(?![\\\\p{L}\\\\p{N}])",
+            )
+            pattern.containsMatchIn(segment)
+        }.map { it.value }.distinct()
+        return found.singleOrNull()
+    }
+
+    private fun containsKnownTerm(segment: String, isSubject: Boolean): Boolean {
+        val mappings = LinkedHashMap<String, String>()
+        frequencies.keys.forEach { key ->
+            val canonical = if (isSubject) key.first else key.third
+            mappings[canonical] = canonical
+        }
+        mappings.putAll(if (isSubject) subjectAliases else objectAliases)
+        return mappings.keys.any { surface ->
+            Regex(
+                "(?<![\\\\p{L}\\\\p{N}])" + Regex.escape(surface) + "(?![\\\\p{L}\\\\p{N}])",
+            ).containsMatchIn(segment)
+        }
     }
 
     private fun normalizedKey(example: RelationExample): Triple<String, String, String> {
