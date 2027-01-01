@@ -1005,4 +1005,31 @@ class ANS100ConceptRelationLearnerTest {
         assertEquals("SUPERSEDED", restored.provenanceFor("столица", "страна", "факт а")?.reviewStatus)
     }
 
+    @Test
+    fun currentRelationSnapshotRejectsEveryLegacyVersion() {
+        val learner = ANS100ConceptRelationLearner()
+        val legacyMagics = listOf(0x414E4351, 0x414E4352, 0x414E4353, 0x414E4354, 0x414E4355, 0x414E4356)
+        legacyMagics.forEach { magic ->
+            val bytes = java.io.ByteArrayOutputStream().also { out ->
+                java.io.DataOutputStream(out).use { it.writeInt(magic) }
+            }.toByteArray()
+            val encoded = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+            var rejected = false
+            try { learner.restoreSnapshot(encoded) } catch (_: IllegalArgumentException) { rejected = true }
+            assertTrue(rejected)
+        }
+    }
+
+    @Test
+    fun disputedFactsHaveZeroHeuristicConfidenceUntilExplicitlyResolved() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(listOf(ANS100ConceptRelationLearner.RelationExample("столица", "страна", "факт а")))
+        assertTrue((learner.relationConfidence("столица", "страна", "факт а") ?: 0.0) > 0.0)
+        learner.reviewStoredRelations(
+            listOf(ANS100ConceptRelationLearner.RelationExample("столица", "страна", "факт б")),
+            setOf("страна"),
+        )
+        assertEquals(0.0, learner.relationConfidence("столица", "страна", "факт а") ?: -1.0, 0.0001)
+    }
+
 }
