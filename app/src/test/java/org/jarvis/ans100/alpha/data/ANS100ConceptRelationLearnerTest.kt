@@ -136,4 +136,22 @@ class ANS100ConceptRelationLearnerTest {
         )
     }
 
+    @Test
+    fun addMergesSupportWithoutReplacingExistingRelations() {
+        val learner = ANS100ConceptRelationLearner()
+        learner.train(
+            listOf(
+                ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+                ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ),
+        )
+
+        learner.add(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции")),
+        )
+
+        assertEquals(2, learner.find("память", "хранит").single().support)
+        assertEquals(1, learner.find("процессор", "выполняет").single().support)
+    }
+
 }
