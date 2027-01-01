@@ -113,21 +113,37 @@ data class ANS100Decision(
             }
         }
         if (computeBudgetExhausted) require(ANS100UncertaintyKind.BUDGET_EXHAUSTED in uncertainty)
+        if (selectedMemoryIds.isNotEmpty()) {
+            require(status == ANS100DecisionStatus.SELECTED &&
+                selectedCandidateId == ANS100CandidateSlotContract.Slot.ANSWER.candidateId) {
+                "memory selection is only valid for a selected answer route"
+            }
+        }
     }
 
     fun validateAgainst(evidence: TypedEvidenceBundle) {
         require(evidence.turnId == turnId) { "decision and evidence must belong to the same turn" }
         val validIds = evidence.records.map { it.recordId }.toSet()
-        val approvedMemoryIds = evidence.records.asSequence()
-            .filter {
-                it.feature == EvidenceFeature.APPROVED_MEMORY_REFERENCE &&
-                    it.source == EvidenceSourceKind.APPROVED_MEMORY &&
-                    it.status == EvidenceStatus.USER_APPROVED_REFERENCE
-            }
-            .mapNotNull { (it.value as? EvidenceValue.Reference)?.value }
-            .toSet()
+        val approvedMemoryRecords = evidence.records.filter {
+            it.feature == EvidenceFeature.APPROVED_MEMORY_REFERENCE &&
+                it.source == EvidenceSourceKind.APPROVED_MEMORY &&
+                it.status == EvidenceStatus.USER_APPROVED_REFERENCE &&
+                it.value is EvidenceValue.Reference
+        }
+        val approvedMemoryIds = approvedMemoryRecords.mapNotNull {
+            (it.value as? EvidenceValue.Reference)?.value
+        }.toSet()
         require(selectedMemoryIds.all { it in approvedMemoryIds }) {
             "selected memories must reference approved evidence from this turn"
+        }
+        val selectedMemoryRecordIds = approvedMemoryRecords.filter {
+            (it.value as? EvidenceValue.Reference)?.value in selectedMemoryIds
+        }.map { it.recordId }.toSet()
+        val answerCandidate = candidates.firstOrNull {
+            it.candidateId == ANS100CandidateSlotContract.Slot.ANSWER.candidateId
+        }
+        require(selectedMemoryRecordIds.all { it in answerCandidate?.supportingEvidenceIds.orEmpty() }) {
+            "selected memory references must be attached to the answer candidate evidence"
         }
         candidates.forEach { candidate ->
             require((candidate.supportingEvidenceIds + candidate.conflictingEvidenceIds).all { it in validIds }) {
