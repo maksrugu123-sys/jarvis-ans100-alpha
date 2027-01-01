@@ -195,7 +195,7 @@ class ANS100ConceptRelationLearnerTest {
     }
 
     @Test
-    fun legacyRelationSnapshotsRemainReadable() {
+    fun legacyRelationSnapshotsAreRejected() {
         val bytes = java.io.ByteArrayOutputStream().also { buffer ->
             java.io.DataOutputStream(buffer).use { output ->
                 output.writeInt(0x414E4352)
@@ -208,9 +208,12 @@ class ANS100ConceptRelationLearnerTest {
         }.toByteArray()
         val legacy = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
         val learner = ANS100ConceptRelationLearner()
-        learner.restoreSnapshot(legacy)
-        assertEquals("инструкции", learner.find("процессор").single().objectValue)
-        assertEquals(1, learner.extractFromText("Процессор выполняет команды.").size)
+        try {
+            learner.restoreSnapshot(legacy)
+            throw AssertionError("legacy snapshot must be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected: only the current snapshot format is supported.
+        }
     }
 
     @Test
