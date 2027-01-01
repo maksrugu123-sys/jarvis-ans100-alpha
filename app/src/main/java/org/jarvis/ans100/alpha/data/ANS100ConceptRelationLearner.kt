@@ -14,6 +14,18 @@ import java.util.Locale
  */
 class ANS100ConceptRelationLearner {
     data class RelationExample(val subject: String, val relation: String, val objectValue: String)
+    /**
+     * A proposal inferred only from two unambiguous known-entity mentions.
+     * It is never stored automatically; the caller must explicitly confirm it.
+     */
+    data class DiscoveredRelationCandidate(
+        val subject: String,
+        val relation: String,
+        val objectValue: String,
+        val evidenceSentence: String,
+        val existingObjects: List<String>,
+        val alreadyKnown: Boolean,
+    )
     data class LearnedRelation(val subject: String, val relation: String, val objectValue: String, val support: Int)
     data class ExtractionReport(
         val extracted: List<RelationExample>,
@@ -383,6 +395,79 @@ class ANS100ConceptRelationLearner {
         }
         return observed in candidates &&
             surface.substringBeforeLast(' ', "") == canonical.substringBeforeLast(' ', "")
+    }
+
+    /**
+     * Proposes a relation phrase found between exactly two distinct known entities.
+     * This is lexical candidate discovery, not syntactic understanding: the exact
+     * source sentence is returned and no proposal is added to the knowledge table.
+     */
+    fun discoverRelationCandidates(text: String): List<DiscoveredRelationCandidate> {
+        require(text.isNotBlank() && text.length <= MAX_TEXT_CHARS)
+        val entities = LinkedHashMap<String, String>()
+        frequencies.keys.forEach { key ->
+            entities[key.first] = key.first
+            entities[key.third] = key.third
+        }
+        subjectAliases.forEach { (surface, canonical) ->
+            if (entities[surface] == null || entities[surface] == canonical) entities[surface] = canonical
+            else entities.remove(surface)
+        }
+        objectAliases.forEach { (surface, canonical) ->
+            if (entities[surface] == null || entities[surface] == canonical) entities[surface] = canonical
+            else entities.remove(surface)
+        }
+        if (entities.size < 2) return emptyList()
+
+        val proposals = LinkedHashMap<Triple<String, String, String>, DiscoveredRelationCandidate>()
+        text.split(SENTENCE_BOUNDARY).take(MAX_SENTENCES).forEach { raw ->
+            val sentence = normalize(raw).trim()
+            if (sentence.isBlank()) return@forEach
+            val mentions = entities.entries.flatMap { (surface, canonical) ->
+                Regex("(?<![\\\\p{L}\\\\p{N}])" + Regex.escape(surface) + "(?![\\\\p{L}\\\\p{N}])")
+                    .findAll(sentence).map { Triple(canonical, it.range, surface) }.toList()
+            }.distinctBy { Triple(it.first, it.second.first, it.second.last) }
+                .sortedBy { it.second.first }
+            // Multiple mentions, repeated entities, and overlapping ambiguity are rejected.
+            if (mentions.size != 2 || mentions[0].first == mentions[1].first) return@forEach
+            val left = mentions[0]
+            val right = mentions[1]
+            if (left.second.last >= right.second.first) return@forEach
+            val relation = cleanTerm(sentence.substring(left.second.last + 1, right.second.first))
+            if (!isUsableTerm(relation) || relation.split(Regex("\\\\s+")).size > MAX_RELATION_WORDS) return@forEach
+            val subject = left.first
+            val objectValue = right.first
+            val existingObjects = frequencies.keys.asSequence()
+                .filter { it.first == subject && it.second == relation }
+                .map { it.third }.distinct().sorted().toList()
+            val candidate = DiscoveredRelationCandidate(
+                subject = subject,
+                relation = relation,
+                objectValue = objectValue,
+                evidenceSentence = sentence,
+                existingObjects = existingObjects,
+                alreadyKnown = objectValue in existingObjects,
+            )
+            proposals.putIfAbsent(Triple(subject, relation, objectValue), candidate)
+        }
+        return proposals.values.take(MAX_EXTRACTED_EXAMPLES)
+    }
+
+    /** Adds one proposal only after the caller explicitly confirms its source evidence. */
+    fun confirmDiscoveredRelation(candidate: DiscoveredRelationCandidate): Boolean {
+        require(candidate.evidenceSentence.isNotBlank() && candidate.evidenceSentence.length <= MAX_TEXT_CHARS)
+        val verified = discoverRelationCandidates(candidate.evidenceSentence).any {
+            it.subject == candidate.subject &&
+                it.relation == candidate.relation &&
+                it.objectValue == candidate.objectValue &&
+                it.evidenceSentence == candidate.evidenceSentence
+        }
+        require(verified) { "candidate does not match an unambiguous known-entity observation" }
+        val key = normalizedKey(RelationExample(candidate.subject, candidate.relation, candidate.objectValue))
+        if (frequencies.containsKey(key)) return false
+        require(frequencies.size < MAX_RELATIONS) { "relation table is full" }
+        frequencies[key] = 1
+        return true
     }
 
     fun extractFromText(text: String): List<RelationExample> {
