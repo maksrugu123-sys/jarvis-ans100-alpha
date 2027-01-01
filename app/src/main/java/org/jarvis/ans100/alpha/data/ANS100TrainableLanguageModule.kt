@@ -19,6 +19,7 @@ class ANS100TrainableLanguageModule(
 
     private var decoder = newDecoder()
     private var conceptAssociations = ANS100ConceptAssociationLearner()
+    private var conceptRelations = ANS100ConceptRelationLearner()
     private var storageLoaded = false
     private var storageError: String? = null
     private var requiresOpenVocabularyUpgrade = false
@@ -27,14 +28,19 @@ class ANS100TrainableLanguageModule(
         try {
             val snapshot = storage.readSnapshot()
             if (snapshot != null) {
-                val parts = snapshot.split(MODULE_SNAPSHOT_SEPARATOR, limit = 3)
-                val isModuleSnapshot = parts.size == 3 && parts[0] == MODULE_SNAPSHOT_MAGIC
+                val parts = snapshot.split(MODULE_SNAPSHOT_SEPARATOR, limit = 4)
+                val isV1Snapshot = parts.size == 3 && parts[0] == MODULE_SNAPSHOT_MAGIC_V1
+                val isV2Snapshot = parts.size == 4 && parts[0] == MODULE_SNAPSHOT_MAGIC
+                val isModuleSnapshot = isV1Snapshot || isV2Snapshot
                 val candidate = newDecoder()
                 candidate.restoreSnapshot(if (isModuleSnapshot) parts[1] else snapshot)
                 val associations = ANS100ConceptAssociationLearner()
+                val relations = ANS100ConceptRelationLearner()
                 if (isModuleSnapshot) associations.restoreSnapshot(parts[2])
+                if (isV2Snapshot) relations.restoreSnapshot(parts[3])
                 decoder = candidate
                 conceptAssociations = associations
+                conceptRelations = relations
                 storageLoaded = true
                 requiresOpenVocabularyUpgrade = candidate.requiresOpenVocabularyUpgrade
             }
@@ -263,6 +269,32 @@ class ANS100TrainableLanguageModule(
     private fun validationTokens(value: String): List<String> =
         normalizeValidationText(value).split(Regex("\\s+")).filter { it.isNotBlank() }
 
+    /**
+     * Replaces explicitly supplied subject-relation-object knowledge and persists it
+     * alongside the current decoder. No relations are inferred from word co-occurrence.
+     */
+    @Synchronized
+    fun trainConceptRelations(
+        examples: List<ANS100ConceptRelationLearner.RelationExample>,
+    ): Int {
+        check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
+        val candidate = ANS100ConceptRelationLearner()
+        val count = candidate.train(examples)
+        persistCandidate(decoder, conceptAssociations, candidate)
+        conceptRelations = candidate
+        storageLoaded = true
+        return count
+    }
+
+    /** Retrieves only exact normalized subject/relation matches from supplied training triples. */
+    @Synchronized
+    fun findConceptRelations(
+        subject: String,
+        relation: String? = null,
+        limit: Int = 8,
+    ): List<ANS100ConceptRelationLearner.LearnedRelation> =
+        conceptRelations.find(subject, relation, limit)
+
     /** Statistical co-occurrence suggestions; these are hints, not verified facts. */
     @Synchronized
     fun relatedConcepts(concept: String, limit: Int = 6): List<ANS100ConceptAssociationLearner.Association> =
@@ -345,6 +377,7 @@ class ANS100TrainableLanguageModule(
         check(storage.clearSnapshot()) { "Не удалось удалить повреждённый ANS checkpoint." }
         decoder = newDecoder()
         conceptAssociations = ANS100ConceptAssociationLearner()
+        conceptRelations = ANS100ConceptRelationLearner()
         storageLoaded = false
         storageError = null
         requiresOpenVocabularyUpgrade = false
@@ -359,11 +392,21 @@ class ANS100TrainableLanguageModule(
         storageError = storageError,
     )
 
-    private fun persistCandidate(candidate: ANS100TrainableSequenceDecoder, associations: ANS100ConceptAssociationLearner) {
-        val snapshot = listOf(MODULE_SNAPSHOT_MAGIC, candidate.exportSnapshot(), associations.exportSnapshot()).joinToString(MODULE_SNAPSHOT_SEPARATOR)
+    private fun persistCandidate(
+        candidate: ANS100TrainableSequenceDecoder,
+        associations: ANS100ConceptAssociationLearner,
+        relations: ANS100ConceptRelationLearner = conceptRelations,
+    ) {
+        val snapshot = listOf(
+            MODULE_SNAPSHOT_MAGIC,
+            candidate.exportSnapshot(),
+            associations.exportSnapshot(),
+            relations.exportSnapshot(),
+        ).joinToString(MODULE_SNAPSHOT_SEPARATOR)
         require(snapshot.length <= ANS100TrainableSequenceDecoder.MAX_SNAPSHOT_CHARS) {
-            "Combined ANS model and association snapshot exceeds storage limit"
-        }\n        if (!storage.writeSnapshot(snapshot)) {
+            "Combined ANS model, association and relation snapshot exceeds storage limit"
+        }
+        if (!storage.writeSnapshot(snapshot)) {
             throw IllegalStateException(
                 "Не удалось сохранить веса ANS. Предыдущая активная модель не заменена.",
             )
@@ -377,7 +420,8 @@ class ANS100TrainableLanguageModule(
 
     private companion object {
         const val MAX_CONTEXT_CHARS = 4_000
-        const val MODULE_SNAPSHOT_MAGIC = "ANS100-MODULE-1"
+        const val MODULE_SNAPSHOT_MAGIC_V1 = "ANS100-MODULE-1"
+        const val MODULE_SNAPSHOT_MAGIC = "ANS100-MODULE-2"
         const val MODULE_SNAPSHOT_SEPARATOR = "::ANS-PART::"
         const val DEFAULT_VALIDATION_FRACTION = 0.2
         const val DEFAULT_VALIDATION_SEED = 100
