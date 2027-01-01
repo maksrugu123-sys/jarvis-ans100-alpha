@@ -156,6 +156,35 @@ class ANS100TrainableLanguageModuleTest {
     }
 
     @Test
+    fun dialogueHistoryTrainingHoldsOutPromptGroupsAndPersistsContextModel() {
+        val storage = MemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        val examples = listOf(
+            ANS100TrainableSequenceDecoder.DialogueTrainingExample("user: привет ans: здравствуй", "что ты сказал?", "я поздоровался."),
+            ANS100TrainableSequenceDecoder.DialogueTrainingExample("user: задача ans: понял", "какой следующий шаг?", "проверить результат."),
+            ANS100TrainableSequenceDecoder.DialogueTrainingExample("user: память ans: сохранена", "где она хранится?", "в локальном хранилище."),
+            ANS100TrainableSequenceDecoder.DialogueTrainingExample("user: обучение ans: началось", "что изучаем?", "контекст диалога."),
+            ANS100TrainableSequenceDecoder.DialogueTrainingExample("user: сеть ans: активна", "что делает сеть?", "обрабатывает последовательности."),
+            ANS100TrainableSequenceDecoder.DialogueTrainingExample("user: тест ans: готов", "что проверяем?", "качество генерации."),
+        )
+
+        val report = module.trainDialoguePairsWithHeldOutValidation(
+            examples = examples,
+            validationFraction = 0.2,
+            splitSeed = 17,
+            epochs = 3,
+        )
+        assertEquals(5, report.trainingExampleCount)
+        assertEquals(1, report.heldOutExampleCount)
+        assertTrue(report.meanTokenOverlap in 0.0..1.0)
+        assertNotNull(storage.snapshot)
+
+        val restored = ANS100TrainableLanguageModule(storage)
+        val sample = examples.first()
+        assertNotNull(restored.generateWithContext(sample.prompt, sample.context))
+    }
+
+    @Test
     fun heldOutValidationRejectsTooFewDistinctPrompts() {
         val module = ANS100TrainableLanguageModule(MemoryStorage())
         try {
