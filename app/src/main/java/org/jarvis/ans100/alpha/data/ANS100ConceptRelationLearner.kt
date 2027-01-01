@@ -607,7 +607,7 @@ class ANS100ConceptRelationLearner {
                 require(candidate.put(Triple(subject, relation, objectValue), support) == null)
             }
             val aliases = LinkedHashMap<String, String>()
-            if (magic == SNAPSHOT_MAGIC_V2 || magic == SNAPSHOT_MAGIC_V3) {
+            if (magic == SNAPSHOT_MAGIC_V2 || magic == SNAPSHOT_MAGIC_V3 || magic == SNAPSHOT_MAGIC_V4 || magic == SNAPSHOT_MAGIC_V5) {
                 val aliasCount = input.readInt()
                 require(aliasCount in 0..MAX_RELATION_ALIASES)
                 repeat(aliasCount) {
@@ -621,7 +621,7 @@ class ANS100ConceptRelationLearner {
                 }
             }
             val reversePatterns = LinkedHashMap<String, String>()
-            if (magic == SNAPSHOT_MAGIC_V3) {
+            if (magic == SNAPSHOT_MAGIC_V3 || magic == SNAPSHOT_MAGIC_V4 || magic == SNAPSHOT_MAGIC_V5) {
                 val reverseCount = input.readInt()
                 require(reverseCount in 0..MAX_RELATION_ALIASES)
                 repeat(reverseCount) {
@@ -636,8 +636,8 @@ class ANS100ConceptRelationLearner {
                     require(reversePatterns.put(surface, canonical) == null)
                 }
             }
-            val restoredSubjects = if (magic == SNAPSHOT_MAGIC_V4) readTermAliases(input, candidate, isSubject = true) else LinkedHashMap<String, String>()
-            val restoredObjects = if (magic == SNAPSHOT_MAGIC_V4) readTermAliases(input, candidate, isSubject = false) else LinkedHashMap<String, String>()
+            val restoredSubjects = if (magic == SNAPSHOT_MAGIC_V4 || magic == SNAPSHOT_MAGIC_V5) readTermAliases(input, candidate, isSubject = true) else LinkedHashMap<String, String>()
+            val restoredObjects = if (magic == SNAPSHOT_MAGIC_V4 || magic == SNAPSHOT_MAGIC_V5) readTermAliases(input, candidate, isSubject = false) else LinkedHashMap<String, String>()
             val subjectEvidenceState = if (magic == SNAPSHOT_MAGIC_V5) {
                 readAliasEvidence(input, candidate.keys.map { it.first }.toSet())
             } else LinkedHashMap<String, AliasEvidence>() to LinkedHashSet<String>()
