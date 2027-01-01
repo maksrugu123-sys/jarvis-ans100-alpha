@@ -567,8 +567,8 @@ class ANS100TrainableLanguageModule(
         safe.forEach { first ->
             val knownOutgoing = outgoing[first.objectValue].orEmpty()
             if (knownOutgoing.isEmpty()) return@forEach
-            knownOutgoing.forEach { second ->
-                if (second.objectValue == first.subject || second.objectValue == first.objectValue) return@forEach
+            knownOutgoing.forEach secondLoop@{ second ->
+                if (second.objectValue == first.subject || second.objectValue == first.objectValue) return@secondLoop
                 val key = first.relation to second.relation
                 val current = candidates[key]
                 val positives = (current?.positives.orEmpty() + (first to second))
@@ -602,7 +602,7 @@ class ANS100TrainableLanguageModule(
             return "Пока нет гипотез с минимумом $minPositiveExamples подтверждающих примеров. " +
                 "Нужно больше разнообразных обученных отношений."
         }
-        val report = ranked.joinToString("\\n") { (candidate, score) ->
+        val report = ranked.joinToString("\n") { (candidate, score) ->
             val positives = candidate.positives.take(3).joinToString("; ") { (a, b) ->
                 "${a.subject} → ${a.objectValue} → ${b.objectValue}"
             }
@@ -619,7 +619,7 @@ class ANS100TrainableLanguageModule(
                 "эвристическая доля поддержки: ${(score * 100).toInt()}%. $status. " +
                 "Примеры: $positives. Контрпримеры: $counter."
         }
-        return "Предварительные гипотезы по сохранённым данным:\\n$report\\n" +
+        return "Предварительные гипотезы по сохранённым данным:\n$report\n" +
             "Оценка не является вероятностью истины. Контрпримеры ограничены известными записями; " +
             "неполнота памяти не доказывает отсутствие связи. Гипотезы не сохранены как факты."
     }
