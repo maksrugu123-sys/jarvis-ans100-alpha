@@ -25,7 +25,13 @@ class ANS100ConceptRelationLearner {
         val evidenceSentence: String,
         val existingObjects: List<String>,
         val alreadyKnown: Boolean,
-    )
+        val evidenceSentences: List<String> = listOf(evidenceSentence),
+        val conflictingObjects: List<String> = emptyList(),
+    ) {
+        val supportCount: Int get() = evidenceSentences.distinct().size
+        val isConfirmable: Boolean get() = supportCount >= MIN_DISCOVERY_EVIDENCE &&
+            conflictingObjects.isEmpty() && !alreadyKnown
+    }
     data class LearnedRelation(val subject: String, val relation: String, val objectValue: String, val support: Int)
     data class ExtractionReport(
         val extracted: List<RelationExample>,
@@ -419,7 +425,7 @@ class ANS100ConceptRelationLearner {
         }
         if (entities.size < 2) return emptyList()
 
-        val proposals = LinkedHashMap<Triple<String, String, String>, DiscoveredRelationCandidate>()
+        val evidence = LinkedHashMap<Triple<String, String, String>, LinkedHashSet<String>>()
         text.split(SENTENCE_BOUNDARY).take(MAX_SENTENCES).forEach { raw ->
             val sentence = normalize(raw).trim()
             if (sentence.isBlank()) return@forEach
@@ -428,45 +434,58 @@ class ANS100ConceptRelationLearner {
                     .findAll(sentence).map { Triple(canonical, it.range, surface) }.toList()
             }.distinctBy { Triple(it.first, it.second.first, it.second.last) }
                 .sortedBy { it.second.first }
-            // Multiple mentions, repeated entities, and overlapping ambiguity are rejected.
             if (mentions.size != 2 || mentions[0].first == mentions[1].first) return@forEach
             val left = mentions[0]
             val right = mentions[1]
             if (left.second.last >= right.second.first) return@forEach
             val relation = cleanTerm(sentence.substring(left.second.last + 1, right.second.first))
             if (!isUsableTerm(relation) || relation.split(Regex("\\s+")).size > MAX_RELATION_WORDS) return@forEach
-            val subject = left.first
-            val objectValue = right.first
+            val key = Triple(left.first, relation, right.first)
+            evidence.getOrPut(key) { LinkedHashSet() }.add(sentence)
+        }
+        return evidence.entries.map { (key, sentences) ->
+            val (subject, relation, objectValue) = key
             val existingObjects = frequencies.keys.asSequence()
                 .filter { it.first == subject && it.second == relation }
                 .map { it.third }.distinct().sorted().toList()
-            val candidate = DiscoveredRelationCandidate(
+            val competingObjects = evidence.keys.asSequence()
+                .filter { it.first == subject && it.second == relation && it.third != objectValue }
+                .map { it.third }.toSet()
+            val conflicts = (existingObjects.filter { it != objectValue } + competingObjects)
+                .distinct().sorted()
+            DiscoveredRelationCandidate(
                 subject = subject,
                 relation = relation,
                 objectValue = objectValue,
-                evidenceSentence = sentence,
+                evidenceSentence = sentences.first(),
                 existingObjects = existingObjects,
                 alreadyKnown = objectValue in existingObjects,
+                evidenceSentences = sentences.toList().take(MAX_DISCOVERY_EVIDENCE_SENTENCES),
+                conflictingObjects = conflicts,
             )
-            proposals.putIfAbsent(Triple(subject, relation, objectValue), candidate)
-        }
-        return proposals.values.take(MAX_EXTRACTED_EXAMPLES)
+        }.sortedWith(compareByDescending<DiscoveredRelationCandidate> { it.supportCount }
+            .thenBy { it.subject }.thenBy { it.relation }.thenBy { it.objectValue })
+            .take(MAX_EXTRACTED_EXAMPLES)
     }
 
-    /** Adds one proposal only after the caller explicitly confirms its source evidence. */
+    /** Adds a candidate only after two distinct observations and no detected conflict. */
     fun confirmDiscoveredRelation(candidate: DiscoveredRelationCandidate): Boolean {
-        require(candidate.evidenceSentence.isNotBlank() && candidate.evidenceSentence.length <= MAX_TEXT_CHARS)
-        val verified = discoverRelationCandidates(candidate.evidenceSentence).any {
+        require(candidate.evidenceSentences.isNotEmpty())
+        require(candidate.evidenceSentences.size <= MAX_DISCOVERY_EVIDENCE_SENTENCES)
+        require(candidate.evidenceSentences.all { it.isNotBlank() && it.length <= MAX_TERM_CHARS * MAX_TERM_WORDS })
+        val verified = discoverRelationCandidates(candidate.evidenceSentences.joinToString(". ")).firstOrNull {
             it.subject == candidate.subject &&
                 it.relation == candidate.relation &&
-                it.objectValue == candidate.objectValue &&
-                it.evidenceSentence == candidate.evidenceSentence
+                it.objectValue == candidate.objectValue
+        } ?: throw IllegalArgumentException("candidate evidence could not be revalidated")
+        require(verified.evidenceSentences.distinct().size == candidate.evidenceSentences.distinct().size) {
+            "candidate evidence count changed"
         }
-        require(verified) { "candidate does not match an unambiguous known-entity observation" }
+        require(verified.isConfirmable) { "candidate lacks independent evidence or has conflicting facts" }
         val key = normalizedKey(RelationExample(candidate.subject, candidate.relation, candidate.objectValue))
         if (frequencies.containsKey(key)) return false
         require(frequencies.size < MAX_RELATIONS) { "relation table is full" }
-        frequencies[key] = 1
+        frequencies[key] = verified.supportCount.coerceAtMost(MAX_EXAMPLES)
         return true
     }
 
@@ -976,6 +995,8 @@ class ANS100ConceptRelationLearner {
         const val MAX_ALIASES_PER_CALL = 256
         const val MIN_ALIAS_CONFIRMATIONS = 2
         const val MAX_ALIAS_CONFIRMATIONS = 100
+        const val MIN_DISCOVERY_EVIDENCE = 2
+        const val MAX_DISCOVERY_EVIDENCE_SENTENCES = 16
         const val MAX_RELATION_WORDS = 4
         const val MAX_TERM_CHARS = 256
         const val MAX_SNAPSHOT_CHARS = 2 * 1024 * 1024
