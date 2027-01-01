@@ -273,6 +273,7 @@ data class LocalTaskStepMemoryContext(
     val dependencyIds: List<String>,
     val dependencyObjectives: List<String>,
     val memories: List<LocalWorkspaceMemory>,
+    val dependencyResults: List<LocalTaskStepExecutionResult> = emptyList(),
 )
 
 /**
@@ -343,6 +344,13 @@ data class LocalTaskMemoryContext(
                 appendLine("   Проверка: ${result.verificationNote}")
                 if (result.dependencyResultIds.isNotEmpty()) {
                     appendLine("   Переданные результаты зависимостей: ${result.dependencyResultIds.joinToString(", ")}")
+                }
+            }
+            if (step.dependencyResults.isNotEmpty()) {
+                appendLine("   ПЕРЕДАННЫЕ ПРОВЕРЕННЫЕ РЕЗУЛЬТАТЫ:")
+                step.dependencyResults.forEach { dependency ->
+                    appendLine("      ${dependency.subtaskId}: ${dependency.output.take(420)}")
+                    appendLine("      Проверка: ${dependency.verificationNote.take(240)}")
                 }
             }
             if (step.dependencyIds.isNotEmpty()) {
@@ -418,6 +426,7 @@ class LocalTaskMemoryContextBuilder(
                         dependencyIds = dependencies.map { it.subtaskId },
                         dependencyObjectives = dependencies.map { it.objective },
                         memories = memories,
+                        dependencyResults = dependencyResults.filter { it.verified },
                     )
                     completedContexts[subtask.id] = context
                     Triple(subtask, context, dependencyResults)
