@@ -1032,7 +1032,7 @@ class ANS100TrainableLanguageModule(
             .take(limit)
         if (associations.isEmpty()) return ""
         return associations.joinToString(separator = "; ", prefix = "[learned co-occurrence hints; not verified facts] ") {
-            it.concept + " ~ " + it.relatedConcept
+            it.concept + " ~ " + it.relatedConcept + " (поддержка: " + it.support + ")"
         }
     }
 
