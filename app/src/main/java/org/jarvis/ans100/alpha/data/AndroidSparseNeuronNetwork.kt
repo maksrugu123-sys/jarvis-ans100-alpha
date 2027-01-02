@@ -104,10 +104,18 @@ data class AndroidHybridRunTelemetry(
     val impulses: List<AndroidNeuronImpulseTrace> = emptyList(),
 )
 
+data class AndroidNeuronSpikeEvent(
+    val neuronId: Int,
+    val timestampNs: Long,
+    val spikeSequence: Long,
+)
+
 data class AndroidNeuronRunResult(
     val processedEvents: Int,
     val processedNeuronBatches: Int,
     val emittedSpikes: List<Pair<Int, Long>>,
+    /** Real spike timestamps retained separately from the legacy per-neuron sequence counter. */
+    val emittedSpikeEvents: List<AndroidNeuronSpikeEvent> = emptyList(),
     val pendingEvents: Int,
     val budgetExhausted: Boolean,
     val currentTimeNs: Long,
@@ -547,6 +555,7 @@ class AndroidSparseNeuronNetwork(
         var timestamps = 0
         var exhausted = false
         val spikes = mutableListOf<Pair<Int, Long>>()
+        val spikeEvents = mutableListOf<AndroidNeuronSpikeEvent>()
         val coreTaintedNeuronIds = LinkedHashSet<Int>()
         val activatedConnectionIds = LinkedHashSet<String>()
         val isHybridTopology = store.matchesTopology(
@@ -655,6 +664,7 @@ class AndroidSparseNeuronNetwork(
                     }
                     val spikeSequence = updatedState.spikeSequence
                     spikes += targetId to spikeSequence
+                    spikeEvents += AndroidNeuronSpikeEvent(targetId, timestamp, spikeSequence)
                     if (spikingNeuronIds != null && spikeCounts != null) {
                         val indexInPopulation = populationIndex(targetId)
                         if (indexInPopulation >= 0) {
@@ -752,6 +762,7 @@ class AndroidSparseNeuronNetwork(
             processedEvents = processedEvents,
             processedNeuronBatches = processedBatches,
             emittedSpikes = spikes,
+            emittedSpikeEvents = spikeEvents,
             activatedConnectionIds = activatedConnectionIds,
             coreTaintedNeuronIds = coreTaintedNeuronIds,
             pendingEvents = finalStats.pendingEvents,
