@@ -5,7 +5,6 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.util.Base64
-import kotlin.math.sqrt
 
 /**
  * Sparse supervised association from real spiking-neuron IDs to decoder tokens.
@@ -42,9 +41,9 @@ internal class ANS100SpikeTokenReadout {
         }
         if (participating == 0 || totals.isEmpty()) return emptyMap()
         val scale = 1.0 / sqrt(participating.toDouble())
-        val raw = totals.mapValues { (_, value) -> (value * scale).coerceIn(0.0, MAX_LOGIT_BIAS) }
-        val maximum = raw.values.maxOrNull() ?: return emptyMap()
-        return raw.mapValues { (_, value) -> (value - maximum).coerceIn(-MAX_LOGIT_BIAS, 0.0) }
+        return totals.mapValues { (_, value) ->
+            (value * scale).coerceIn(0.0, MAX_LOGIT_BIAS)
+        }
     }
 
     fun exportSnapshot(): String {
