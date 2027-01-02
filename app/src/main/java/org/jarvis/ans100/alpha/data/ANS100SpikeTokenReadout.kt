@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.util.Base64
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
@@ -31,7 +32,7 @@ internal class ANS100SpikeTokenReadout {
             val row = weights.getOrPut(neuronId) { LinkedHashMap() }
             uniqueTargets.forEach { (token, count) ->
                 row[token] = ((row[token] ?: 0.0) + count * LEARNING_RATE)
-                    .coerceAtMost(MAX_WEIGHT)
+                    .coerceIn(-MAX_WEIGHT, MAX_WEIGHT)
             }
         }
         trim()
@@ -277,12 +278,12 @@ internal class ANS100SpikeTokenReadout {
 
     private fun trim() {
         while (weights.size > MAX_STORED_NEURONS) {
-            val leastUsed = weights.minByOrNull { (_, row) -> row.values.sum() }?.key ?: break
+            val leastUsed = weights.minByOrNull { (_, row) -> row.values.sumOf { abs(it) } }?.key ?: break
             weights.remove(leastUsed)
         }
         weights.values.forEach { row ->
             while (row.size > MAX_TOKENS_PER_NEURON) {
-                val leastUsed = row.minByOrNull { it.value }?.key ?: break
+                val leastUsed = row.minByOrNull { abs(it.value) }?.key ?: break
                 row.remove(leastUsed)
             }
         }
