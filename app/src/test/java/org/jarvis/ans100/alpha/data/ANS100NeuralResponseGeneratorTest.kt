@@ -1337,4 +1337,57 @@ class ANS100NeuralResponseGeneratorTest {
         assertTrue(unrelated.accepted)
     }
 
+    @Test
+    fun taskCompletionAuditNoteClearlyRejectsIncompleteExecution() {
+        val audit = LocalTaskCompletionAudit(
+            status = LocalTaskCompletionStatus.INCOMPLETE,
+            plannedStepCount = 3,
+            verifiedStepCount = 1,
+            missingStepIds = listOf("search"),
+            failedStepIds = listOf("verify"),
+            missingDependencyHandoffs = listOf("verify->fix"),
+            evidenceMemoryIds = emptyList(),
+        )
+
+        val note = ANS100NeuralResponseGenerator.taskCompletionAuditNote(audit)
+
+        assertTrue(note.contains("подтверждено 1 из 3 этапов"))
+        assertTrue(note.contains("Полное решение не подтверждено"))
+        assertTrue(note.contains("search"))
+        assertTrue(note.contains("verify"))
+    }
+
+    @Test
+    fun taskCompletionAuditNoteDistinguishesVerifiedPlanFromSemanticTruth() {
+        val audit = LocalTaskCompletionAudit(
+            status = LocalTaskCompletionStatus.VERIFIED_COMPLETE,
+            plannedStepCount = 2,
+            verifiedStepCount = 2,
+            missingStepIds = emptyList(),
+            failedStepIds = emptyList(),
+            missingDependencyHandoffs = emptyList(),
+            evidenceMemoryIds = listOf("memory-1"),
+        )
+
+        val note = ANS100NeuralResponseGenerator.taskCompletionAuditNote(audit)
+
+        assertTrue(note.contains("подтверждены все 2 этапов"))
+        assertTrue(note.contains("не доказывает истинность"))
+    }
+
+    @Test
+    fun taskCompletionAuditNoteDoesNotInventVerificationWhenNoPlanExists() {
+        val audit = LocalTaskCompletionAudit(
+            status = LocalTaskCompletionStatus.NO_PLAN,
+            plannedStepCount = 0,
+            verifiedStepCount = 0,
+            missingStepIds = emptyList(),
+            failedStepIds = emptyList(),
+            missingDependencyHandoffs = emptyList(),
+            evidenceMemoryIds = emptyList(),
+        )
+
+        assertEquals("", ANS100NeuralResponseGenerator.taskCompletionAuditNote(audit))
+    }
+
 }
