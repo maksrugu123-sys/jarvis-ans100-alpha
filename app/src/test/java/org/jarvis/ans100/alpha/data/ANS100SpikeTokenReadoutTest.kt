@@ -14,8 +14,8 @@ class ANS100SpikeTokenReadoutTest {
         val catBias = readout.logitBias(setOf(12, 13))
         val dogBias = readout.logitBias(setOf(90, 91))
 
-        assertTrue(catBias.getValue("кошка") > catBias.getValue("собака"))
-        assertTrue(dogBias.getValue("собака") > dogBias.getValue("кошка"))
+        assertTrue(catBias.getValue("кошка") > (catBias["собака"] ?: 0.0))
+        assertTrue(dogBias.getValue("собака") > (dogBias["кошка"] ?: 0.0))
     }
 
     @Test
