@@ -253,6 +253,8 @@ data class DialogueNeuralAnalysis(
     val hybridPopulationActivity: List<AndroidNeuronPopulationActivity> = emptyList(),
     /** Authoritative hybrid controller decision for this exact dialogue turn. */
     val hybridDecision: ANS100Decision? = null,
+    /** Exact neuron IDs that emitted spikes during the completed hybrid pass. */
+    val hybridSpikingNeuronIds: Set<Int> = emptySet(),
 ) {
     init {
         require(networkNeuronCount in 0..25_000)
@@ -269,6 +271,8 @@ data class DialogueNeuralAnalysis(
         require(classifierLabel == null || classifierTrainedExamples > 0)
         require(networkOutputScores.keys.all { it in setOf("greeting", "question", "thanks", "farewell") })
         require(networkOutputScores.values.all { it.isFinite() && it in 0.0..1.0 })
+        require(hybridSpikingNeuronIds.size <= 25_000)
+        require(hybridSpikingNeuronIds.all { it in 0 until 25_000 })
     }
 
     fun toModelContext(): String = buildString {
