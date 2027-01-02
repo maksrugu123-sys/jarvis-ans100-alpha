@@ -1034,6 +1034,7 @@ class ANS100TrainableLanguageModule(
         prompt: String,
         spikingNeuronIds: Set<Int> = emptySet(),
         spikeEvents: List<AndroidNeuronSpikeEvent> = emptyList(),
+        approvedMemoryTexts: List<String> = emptyList(),
     ): ANS100TrainableSequenceDecoder.Generation? = if (decoder.isTrained && !requiresOpenVocabularyUpgrade) {
         val bias = if (spikeEvents.isNotEmpty()) spikeTokenReadout.logitBias(spikeEvents)
             else spikeTokenReadout.logitBias(spikingNeuronIds)
@@ -1042,6 +1043,8 @@ class ANS100TrainableLanguageModule(
             spikeLogitBias = bias,
             sequenceTransitionBias = spikeTokenReadout.sequenceTransitionBias(),
             contextualTransitionBias = spikeTokenReadout.contextualTransitionBias(),
+            responseValidator = responseValidator(approvedMemoryTexts),
+            responseValidator = responseValidator(approvedMemoryTexts),
         )
     } else null
 
@@ -1056,18 +1059,21 @@ class ANS100TrainableLanguageModule(
         context: String,
         spikingNeuronIds: Set<Int> = emptySet(),
         spikeEvents: List<AndroidNeuronSpikeEvent> = emptyList(),
+        approvedMemoryTexts: List<String> = emptyList(),
     ): ANS100TrainableSequenceDecoder.Generation? {
         if (!decoder.isTrained || requiresOpenVocabularyUpgrade) return null
         require(prompt.isNotBlank() && prompt.length <= LocalConversationRepository.MAX_MESSAGE_CHARS)
         require(context.length <= MAX_CONTEXT_CHARS)
         val bias = if (spikeEvents.isNotEmpty()) spikeTokenReadout.logitBias(spikeEvents)
             else spikeTokenReadout.logitBias(spikingNeuronIds)
+        val validator = responseValidator(approvedMemoryTexts)
         return if (context.isBlank()) {
             decoder.generate(
                 prompt,
                 spikeLogitBias = bias,
                 sequenceTransitionBias = spikeTokenReadout.sequenceTransitionBias(),
             contextualTransitionBias = spikeTokenReadout.contextualTransitionBias(),
+                responseValidator = validator,
             )
         } else {
             decoder.generateWithContext(
@@ -1076,8 +1082,52 @@ class ANS100TrainableLanguageModule(
                 spikeLogitBias = bias,
                 sequenceTransitionBias = spikeTokenReadout.sequenceTransitionBias(),
             contextualTransitionBias = spikeTokenReadout.contextualTransitionBias(),
+                responseValidator = validator,
             )
         }
+    }
+
+    /** Validates candidate claims against facts in approved memory before beam selection. */
+    @Synchronized
+    fun validateGeneratedAnswerAgainstApprovedMemory(answer: String, approvedMemoryTexts: List<String>): Boolean {
+        if (approvedMemoryTexts.isEmpty() || !conceptRelations.isTrained) return true
+        if (answer.isBlank() || answer.length > ANS100TrainableSequenceDecoder.MAX_EXAMPLE_CHARS) return false
+        require(approvedMemoryTexts.size <= MAX_APPROVED_AUDIT_MEMORIES)
+        val comparator = ANS100MemorySemanticComparator()
+        val memoryClaims = approvedMemoryTexts.filter { it.isNotBlank() }
+            .flatMapIndexed { index, text ->
+                conceptRelations.extractWithPolarityFromText(text.take(MAX_AUDIT_TEXT_CHARS)).map { relation ->
+                    ANS100MemorySemanticComparator.Claim(
+                        relation.subject, relation.relation, relation.objectValue,
+                        ANS100MemorySemanticComparator.Source.APPROVED_MEMORY,
+                        "approved_memory:$index",
+                        if (relation.denied) ANS100MemorySemanticComparator.Polarity.DENIED
+                        else ANS100MemorySemanticComparator.Polarity.AFFIRMED,
+                    )
+                }
+            }.take(ANS100MemorySemanticComparator.MAX_CLAIMS_PER_SIDE)
+        if (memoryClaims.isEmpty()) return true
+        val generatedClaims = conceptRelations.extractWithPolarityFromText(answer)
+            .take(ANS100MemorySemanticComparator.MAX_CLAIMS_PER_SIDE).map { relation ->
+                ANS100MemorySemanticComparator.Claim(
+                    relation.subject, relation.relation, relation.objectValue,
+                    ANS100MemorySemanticComparator.Source.GENERATED_RESPONSE,
+                    "generated_response",
+                    if (relation.denied) ANS100MemorySemanticComparator.Polarity.DENIED
+                    else ANS100MemorySemanticComparator.Polarity.AFFIRMED,
+                )
+            }
+        if (generatedClaims.isEmpty()) return true
+        return !comparator.compare(
+            memoryClaims, generatedClaims, exclusivePredicates = setOf("имеет статус"),
+        ).hasConflict
+    }
+
+    private fun responseValidator(approvedMemoryTexts: List<String>): ((String) -> Boolean)? {
+        if (approvedMemoryTexts.isEmpty() || !conceptRelations.isTrained) return null
+        val bounded = approvedMemoryTexts.take(MAX_APPROVED_AUDIT_MEMORIES)
+            .map { it.take(MAX_AUDIT_TEXT_CHARS) }
+        return { candidate -> validateGeneratedAnswerAgainstApprovedMemory(candidate, bounded) }
     }
 
     /** True only when a trained association matches this turn's real spike activity. */
@@ -1211,6 +1261,8 @@ class ANS100TrainableLanguageModule(
     )
 
     private companion object {
+        const val MAX_APPROVED_AUDIT_MEMORIES = 4
+        const val MAX_AUDIT_TEXT_CHARS = 4_096
         const val MAX_CONTEXT_CHARS = 4_000
         const val MAX_MEMORY_AUDIT_RECORDS = 4
         const val MAX_MEMORY_AUDIT_TEXT_CHARS = 2_048
