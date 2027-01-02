@@ -268,6 +268,7 @@ class ANS100TrainableSequenceDecoder(
         maxNewTokens: Int = DEFAULT_MAX_NEW_TOKENS,
         spikeLogitBias: Map<String, Double> = emptyMap(),
         sequenceTransitionBias: Map<String, Double> = emptyMap(),
+        contextualTransitionBias: Map<String, Double> = emptyMap(),
     ): Generation {
         check(trained) { "decoder must be trained before generation" }
         require(prompt.isNotBlank() && prompt.length <= MAX_EXAMPLE_CHARS)
