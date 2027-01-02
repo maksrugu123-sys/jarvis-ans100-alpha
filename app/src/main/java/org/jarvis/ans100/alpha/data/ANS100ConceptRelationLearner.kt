@@ -124,7 +124,7 @@ class ANS100ConceptRelationLearner {
             frequencies[key] = ((frequencies[key] ?: 0) + count).coerceAtMost(MAX_EXAMPLES)
             val previous = provenance[key]
             provenance[key] = previous?.copy(source = "TRAINING_DATA_MERGE")
-                ?: RelationProvenance(key.first, key.second, key.third, "TRAINING_DATA_MERGE", "ACCEPTED", emptyList(), emptyList())
+                ?: RelationProvenance(key.first, key.second, key.third, "TRAINING_DATA", "ACCEPTED", emptyList(), emptyList())
         }
         return frequencies.size
     }
@@ -1031,6 +1031,12 @@ class ANS100ConceptRelationLearner {
         } else if (subjectPart in ANAPHORIC_SUBJECT_PRONOUNS) {
             val antecedent = previousSentenceSubject ?: return null
             if (!isSubjectPronounCompatible(subjectPart, antecedent)) return null
+            // A subject pronoun is ambiguous when the previous sentence also
+            // contains a different, grammatically compatible object antecedent.
+            val competingObject = previousSentenceObject
+            if (competingObject != null && competingObject != antecedent &&
+                isSubjectPronounCompatible(subjectPart, competingObject)
+            ) return null
             antecedent
         } else resolveKnownTerm(subjectPart, isSubject = true) ?: run {
             if (containsKnownTerm(subjectPart, isSubject = true) ||
