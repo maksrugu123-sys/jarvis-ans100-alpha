@@ -54,7 +54,7 @@ class ANS100WorkspaceConceptInputBridgeTest {
         assertEquals(1, result.eligibleConceptCount)
         assertEquals(1, result.activeConceptCount)
         assertEquals(1, result.batch.conceptTrace.size)
-        assertEquals(2, result.batch.events.size)
+        assertEquals(evidenceBatch().events.size + 1, result.batch.events.size)
         assertEquals(
             ANS100ConceptMemory.NEURAL_INPUT_START,
             result.batch.conceptTrace.single().neuronId,
