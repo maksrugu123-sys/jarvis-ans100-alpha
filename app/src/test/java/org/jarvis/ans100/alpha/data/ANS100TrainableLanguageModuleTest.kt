@@ -25,6 +25,7 @@ class ANS100TrainableLanguageModuleTest {
     @Test
     fun generatedAnswerValidatorRejectsContradictionWithApprovedMemory() {
         val module = ANS100TrainableLanguageModule(MemoryStorage())
+        module.trainPairs(List(4) { "процессор" to "выполняет инструкции" }, epochs = 2)
         module.trainConceptRelations(
             listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции")),
         )
