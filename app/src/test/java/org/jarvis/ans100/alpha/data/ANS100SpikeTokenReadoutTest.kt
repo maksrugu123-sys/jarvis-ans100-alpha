@@ -35,4 +35,55 @@ class ANS100SpikeTokenReadoutTest {
         readout.train(setOf(1, 2), listOf("обученный"))
         assertTrue(readout.logitBias(setOf(200, 201)).isEmpty())
     }
+
+    @Test
+    fun differentSpikeOrderProducesDifferentTemporalTokenPreferences() {
+        val readout = ANS100SpikeTokenReadout()
+        val forward = listOf(
+            AndroidNeuronSpikeEvent(10, 1_000_000L, 1L),
+            AndroidNeuronSpikeEvent(20, 2_000_000L, 1L),
+            AndroidNeuronSpikeEvent(30, 3_000_000L, 1L),
+        )
+        val reverse = listOf(
+            AndroidNeuronSpikeEvent(30, 1_000_000L, 2L),
+            AndroidNeuronSpikeEvent(20, 2_000_000L, 2L),
+            AndroidNeuronSpikeEvent(10, 3_000_000L, 2L),
+        )
+        readout.train(forward, listOf("вперёд", "вперёд"))
+        readout.train(reverse, listOf("назад", "назад"))
+
+        val forwardBias = readout.logitBias(forward)
+        val reverseBias = readout.logitBias(reverse)
+
+        assertTrue(forwardBias.getValue("вперёд") > forwardBias.getValue("назад"))
+        assertTrue(reverseBias.getValue("назад") > reverseBias.getValue("вперёд"))
+    }
+
+    @Test
+    fun temporalAssociationsSurviveSnapshotRoundTrip() {
+        val original = ANS100SpikeTokenReadout()
+        val events = listOf(
+            AndroidNeuronSpikeEvent(101, 10_000_000L, 1L),
+            AndroidNeuronSpikeEvent(202, 20_000_000L, 1L),
+            AndroidNeuronSpikeEvent(303, 30_000_000L, 1L),
+        )
+        original.train(events, listOf("временная", "связь"))
+        val restored = ANS100SpikeTokenReadout().also {
+            it.restoreSnapshot(original.exportSnapshot())
+        }
+
+        assertEquals(original.logitBias(events), restored.logitBias(events))
+    }
+
+    @Test
+    fun simultaneousSpikesAreEncodedAsUnorderedCoActivation() {
+        val readout = ANS100SpikeTokenReadout()
+        val firstOrder = listOf(
+            AndroidNeuronSpikeEvent(7, 50L, 1L),
+            AndroidNeuronSpikeEvent(8, 50L, 1L),
+        )
+        val reverseOrder = firstOrder.reversed()
+        readout.train(firstOrder, listOf("одновременно"))
+        assertEquals(readout.logitBias(firstOrder), readout.logitBias(reverseOrder))
+    }
 }
