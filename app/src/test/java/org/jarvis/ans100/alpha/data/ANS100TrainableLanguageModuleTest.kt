@@ -134,6 +134,40 @@ class ANS100TrainableLanguageModuleTest {
     }
 
     @Test
+    fun explicitCorrectionTransfersConceptAssociationToLaterPrompt() {
+        val storage = MemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        val examples = listOf(
+            "кот" to "ест рыбу",
+            "пёс" to "бежит быстро",
+            "дом" to "стоит крепко",
+            "лес" to "растёт густо",
+            "снег" to "тает весной",
+            "река" to "течёт быстро",
+            "солнце" to "светит ярко",
+            "птица" to "летит высоко",
+        )
+        module.trainPairs(examples, epochs = 12)
+        val before = module.associationContext("кот")
+
+        val report = module.applyFeedback(
+            ANS100SequenceFeedbackTrainer.Feedback(
+                prompt = "кот",
+                correctedContinuation = "ест рыбу",
+                source = ANS100SequenceFeedbackTrainer.Source.EXPLICIT_USER_CORRECTION,
+            ),
+        )
+
+        assertNotNull(report)
+        val after = module.associationContext("кот")
+        assertTrue(after.contains("ест") || after.contains("рыбу"))
+        assertTrue(after != before)
+        val restored = ANS100TrainableLanguageModule(storage)
+        val restoredHints = restored.associationContext("кот")
+        assertTrue(restoredHints.contains("ест") || restoredHints.contains("рыбу"))
+    }
+
+    @Test
     fun modelGeneratedFeedbackIsIgnored() {
         val storage = MemoryStorage()
         val module = ANS100TrainableLanguageModule(storage)
