@@ -30,12 +30,12 @@ data class AndroidHybridPopulationConnectivityAudit(
  */
 object AndroidHybridTopologyV2 {
     const val TOPOLOGY_ID = "ans100-hybrid-v2"
-    const val TOPOLOGY_VERSION = 5
+    const val TOPOLOGY_VERSION = 6
     const val DATABASE_NAME = "jarvis_ans100_hybrid_v4.db"
     const val BENCHMARK_DATABASE_NAME = "jarvis_ans100_benchmark_v1.db"
-    const val NEURON_COUNT = 10_000
+    const val NEURON_COUNT = 25_000
     const val MAX_CONNECTION_COUNT = 100_000
-    const val EXPECTED_CONNECTION_COUNT = 25_500
+    const val EXPECTED_CONNECTION_COUNT = 70_500
     const val CONNECTION_DELAY_NS = 1_000_000L
     const val FEED_FORWARD_WEIGHT = 1.0
     const val CONCEPT_ASSOCIATION_INITIAL_WEIGHT = 0.75
@@ -66,6 +66,7 @@ object AndroidHybridTopologyV2 {
         Population("goal_planning", 8_500, 8_800),
         Population("canonical_readout", 8_800, 9_400),
         Population("decision_readout", 9_400, 10_000),
+        Population("adaptive_expansion", 10_000, 25_000),
     )
 
     fun open(
@@ -194,6 +195,12 @@ object AndroidHybridTopologyV2 {
         // The old full-goal projection would leak candidate-lane activity into the
         // new canonical output neurons. Keep this fixed route inside planningCore.
         addProjection("working-to-goal", working, planningCore, 1, 97)
+
+        // C64: all 15,000 added neurons take part in sparse processing.
+        val expansion = populations[8]
+        addProjection("expansion-association", expansion, generalAssociation, 2, 211)
+        addProjection("expansion-working", expansion, generalWorking, 1, 223)
+        addProjection("expansion-recurrent", expansion, expansion, 1, 227, recurrent = true)
     }.also { edges ->
         require(edges.size == EXPECTED_CONNECTION_COUNT) {
             "candidate-slot topology edge count mismatch: ${edges.size}"
