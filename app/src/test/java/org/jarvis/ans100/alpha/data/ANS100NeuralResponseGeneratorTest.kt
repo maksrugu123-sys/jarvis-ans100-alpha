@@ -1390,4 +1390,47 @@ class ANS100NeuralResponseGeneratorTest {
         assertEquals("", ANS100NeuralResponseGenerator.taskCompletionAuditNote(audit))
     }
 
+    @Test
+    fun taskAnswerAuditNoteWarnsWhenOnlySomeStepResultsAreReflected() {
+        val audit = LocalTaskAnswerAudit(
+            status = LocalTaskAnswerAuditStatus.PARTIALLY_SUPPORTED,
+            coverage = 0.4,
+            stepCoverage = emptyList(),
+            unsupportedStepIds = listOf("summary"),
+        )
+
+        val note = ANS100NeuralResponseGenerator.taskAnswerAuditNote(audit)
+
+        assertTrue(note.contains("не всех этапов"))
+        assertTrue(note.contains("summary"))
+    }
+
+    @Test
+    fun taskAnswerAuditNoteDoesNotCallUnsupportedTextVerified() {
+        val audit = LocalTaskAnswerAudit(
+            status = LocalTaskAnswerAuditStatus.UNSUPPORTED_BY_RESULTS,
+            coverage = 0.0,
+            stepCoverage = emptyList(),
+            unsupportedStepIds = listOf("analysis"),
+        )
+
+        val note = ANS100NeuralResponseGenerator.taskAnswerAuditNote(audit)
+
+        assertTrue(note.contains("не найдено лексических подтверждений"))
+        assertTrue(note.contains("нельзя считать подтверждённым"))
+    }
+
+    @Test
+    fun taskAnswerAuditNoteDisclosesWhenAuditCannotRun() {
+        val audit = LocalTaskAnswerAudit(
+            status = LocalTaskAnswerAuditStatus.NO_VERIFIED_RESULTS,
+            coverage = 0.0,
+            stepCoverage = emptyList(),
+            unsupportedStepIds = emptyList(),
+        )
+
+        assertTrue(ANS100NeuralResponseGenerator.taskAnswerAuditNote(audit)
+            .contains("нет подтверждённых результатов"))
+    }
+
 }
