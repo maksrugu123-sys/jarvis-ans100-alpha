@@ -245,6 +245,7 @@ class ANS100TrainableSequenceDecoder(
         prompt: String,
         maxNewTokens: Int = DEFAULT_MAX_NEW_TOKENS,
         spikeLogitBias: Map<String, Double> = emptyMap(),
+        sequenceTransitionBias: Map<String, Double> = emptyMap(),
     ): Generation {
         check(trained) { "decoder must be trained before generation" }
         require(prompt.isNotBlank() && prompt.length <= MAX_EXAMPLE_CHARS)
@@ -252,7 +253,7 @@ class ANS100TrainableSequenceDecoder(
 
         val promptTokens = tokenize(prompt).takeLast(MAX_TOKENS_PER_EXAMPLE)
         require(promptTokens.isNotEmpty()) { "prompt contains no usable tokens" }
-        return generateFromTokens(promptTokens, maxNewTokens, spikeLogitBias)
+        return generateFromTokens(promptTokens, maxNewTokens, spikeLogitBias, sequenceTransitionBias)
     }
 
     /**
@@ -265,6 +266,7 @@ class ANS100TrainableSequenceDecoder(
         context: String,
         maxNewTokens: Int = DEFAULT_MAX_NEW_TOKENS,
         spikeLogitBias: Map<String, Double> = emptyMap(),
+        sequenceTransitionBias: Map<String, Double> = emptyMap(),
     ): Generation {
         check(trained) { "decoder must be trained before generation" }
         require(prompt.isNotBlank() && prompt.length <= MAX_EXAMPLE_CHARS)
@@ -278,19 +280,20 @@ class ANS100TrainableSequenceDecoder(
         } else {
             tokenize(context).takeLast(remainingContextTokens)
         }
-        return generateFromTokens(contextTokens + promptTokens, maxNewTokens, spikeLogitBias)
+        return generateFromTokens(contextTokens + promptTokens, maxNewTokens, spikeLogitBias, sequenceTransitionBias)
     }
 
     private fun generateFromTokens(
         promptTokens: List<String>,
         maxNewTokens: Int,
         spikeLogitBias: Map<String, Double>,
+        sequenceTransitionBias: Map<String, Double>,
     ): Generation {
         var hidden = DoubleArray(hiddenSize)
         hidden = step(BOS_ID, hidden)
         promptTokens.forEach { token -> hidden = step(tokenToId[token] ?: UNK_ID, hidden) }
         val unknownPromptTokenCount = promptTokens.count { it == UNK_TOKEN || it !in tokenToId }
-        val decoded = beamDecode(hidden, maxNewTokens, DEFAULT_BEAM_WIDTH, spikeLogitBias)
+        val decoded = beamDecode(hidden, maxNewTokens, DEFAULT_BEAM_WIDTH, spikeLogitBias, sequenceTransitionBias)
         val generated = decoded.tokenIds.map { vocabulary[it] }
         return Generation(
             text = detokenize(generated),
@@ -325,6 +328,7 @@ class ANS100TrainableSequenceDecoder(
         maxNewTokens: Int,
         beamWidth: Int,
         spikeLogitBias: Map<String, Double>,
+        sequenceTransitionBias: Map<String, Double>,
     ): DecodedSequence {
         var beams = listOf(
             DecodeBeam(
@@ -346,6 +350,19 @@ class ANS100TrainableSequenceDecoder(
                         val tokenId = tokenToId[token]
                         if (tokenId != null && tokenId !in RESERVED_TOKENS.indices && bias.isFinite()) {
                             adjustedLogits[tokenId] += bias.coerceIn(-MAX_SPIKE_LOGIT_BIAS, MAX_SPIKE_LOGIT_BIAS)
+                        }
+                    }
+                    val previousToken = beam.tokenIds.lastOrNull()?.let { vocabulary[it] }
+                    if (previousToken != null && sequenceTransitionBias.isNotEmpty()) {
+                        for (tokenId in RESERVED_TOKENS.size until adjustedLogits.size) {
+                            val transition = previousToken + SEQUENCE_TRANSITION_SEPARATOR + vocabulary[tokenId]
+                            val bias = sequenceTransitionBias[transition]
+                            if (bias != null && bias.isFinite()) {
+                                adjustedLogits[tokenId] += bias.coerceIn(
+                                    -MAX_SEQUENCE_TRANSITION_LOGIT_BIAS,
+                                    MAX_SEQUENCE_TRANSITION_LOGIT_BIAS,
+                                )
+                            }
                         }
                     }
                     beam.tokenIds.toSet().forEach { usedId ->
@@ -859,6 +876,8 @@ class ANS100TrainableSequenceDecoder(
         const val DEFAULT_MAX_NEW_TOKENS = 24
         const val DEFAULT_BEAM_WIDTH = 3
         private const val MAX_SPIKE_LOGIT_BIAS = 2.0
+        private const val MAX_SEQUENCE_TRANSITION_LOGIT_BIAS = 0.75
+        private const val SEQUENCE_TRANSITION_SEPARATOR = "\u001F"
         private const val REPEATED_TOKEN_LOGIT_PENALTY = 0.45
         private const val REPEATED_BIGRAM_LOGIT_PENALTY = 0.65
         private const val MIN_TOKEN_PROBABILITY = 1e-12
