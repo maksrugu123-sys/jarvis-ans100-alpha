@@ -418,6 +418,19 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                                     unselectedIconColor = Color(0xFF7595AE),
                                     unselectedTextColor = Color(0xFF7595AE),
                                 ),
+                                selected = selectedTab == 8,
+                                onClick = { selectedTab = 8 },
+                                icon = { Text("▤") },
+                                label = { Text("Статистика") },
+                            )
+                            NavigationBarItem(
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = Color(0xFF62CFFF),
+                                    selectedTextColor = Color(0xFFBDEBFF),
+                                    indicatorColor = Color(0xFF12344D),
+                                    unselectedIconColor = Color(0xFF7595AE),
+                                    unselectedTextColor = Color(0xFF7595AE),
+                                ),
                                 selected = selectedTab == 4,
                                 onClick = { selectedTab = 4 },
                                 icon = { Text("☰") },
@@ -430,7 +443,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                 Column(
                     modifier = Modifier.fillMaxSize()
                         .padding(contentPadding)
-                        .then(if (selectedTab == 0 || selectedTab == 7) Modifier else Modifier.verticalScroll(rememberScrollState()))
+                        .then(if (selectedTab == 0 || selectedTab == 7 || selectedTab == 8) Modifier else Modifier.verticalScroll(rememberScrollState()))
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -456,6 +469,10 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                             onOpenTasks = { selectedTab = 2 },
                             onOpenSettings = { selectedTab = 3; settingsCategory = "model" },
                             onOpenNeural = { selectedTab = 3; settingsCategory = "neural" },
+                        )
+                        8 -> SystemStatisticsScreen(
+                            context = context,
+                            modifier = Modifier.fillMaxSize(),
                         )
                         7 -> JarvisTerminalScreen(
                             events = ui.conversation.terminalEvents,
