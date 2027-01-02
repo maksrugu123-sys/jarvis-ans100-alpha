@@ -384,10 +384,15 @@ class ANS100NeuralResponseGenerator(
             // With no dialogue history, feed the exact prompt alone.
             // Untrained memory/analysis markers are deliberately excluded from decoder input.
             val spikingNeuronIds = neural?.hybridSpikingNeuronIds.orEmpty()
-            val spikeReadoutActive = sequenceLanguageModule?.hasSpikeTokenAssociations(spikingNeuronIds) == true
+            val spikeEvents = neural?.hybridSpikeEvents.orEmpty()
+            val spikeReadoutActive = if (spikeEvents.isNotEmpty()) {
+                sequenceLanguageModule?.hasSpikeTokenAssociations(spikeEvents) == true
+            } else {
+                sequenceLanguageModule?.hasSpikeTokenAssociations(spikingNeuronIds) == true
+            }
             val learned = sequenceLanguageModule?.let { module ->
-                if (modelContext.isBlank()) module.generate(clean, spikingNeuronIds)
-                else module.generateWithContext(clean, modelContext, spikingNeuronIds)
+                if (modelContext.isBlank()) module.generate(clean, spikingNeuronIds, spikeEvents)
+                else module.generateWithContext(clean, modelContext, spikingNeuronIds, spikeEvents)
             }
             if (learned != null && isEligibleLearnedGeneration(learned)) {
                 lastTrace = GenerationTrace(
