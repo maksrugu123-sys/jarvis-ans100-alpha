@@ -1214,6 +1214,7 @@ class ANS100ConceptRelationLearner {
         const val MAX_ANTECEDENT_SENTENCES = 3
         const val MAX_EXTRACTED_EXAMPLES = 1_024
         const val MAX_TERM_WORDS = 12
+        val FEMININE_SOFT_SIGN_NOUNS = setOf("память", "связь", "скорость", "мощность", "область")
         val SENTENCE_BOUNDARY = Regex("[.!?;\\n]+")
         val CLAUSE_CONNECTOR = Regex("(?:,\\s*|\\s+)(?:и|а|но|однако)(?:\\s+)")
         val LEADING_FILLER = Regex("^(?:это|также|затем|однако|система|устройство)\\s+")
