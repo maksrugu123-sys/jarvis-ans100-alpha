@@ -472,6 +472,7 @@ class JarvisCore(
     private var lastSignalContext: ConversationSignalContext? = null
     private var lastDialogueNeuralAnalysis: DialogueNeuralAnalysis? = null
     private var lastDialogueNeuralPrompt: String? = null
+    private var lastDialogueNeuralExchangeIds: Pair<String, String>? = null
     private var lastUnderstanding: LocalUnderstanding? = null
     private var lastRetrievedMemoryCount: Int = 0
 
@@ -490,6 +491,12 @@ class JarvisCore(
         val clean = prompt.trim()
         if (clean.isEmpty() || clean != lastDialogueNeuralPrompt) return null
         val analysis = lastDialogueNeuralAnalysis ?: return null
+        val committedExchange = repository.load().takeLast(2)
+        if (committedExchange.size != 2 ||
+            committedExchange[0].role != ConversationRole.USER ||
+            committedExchange[1].role != ConversationRole.ASSISTANT ||
+            (committedExchange[0].id to committedExchange[1].id) != lastDialogueNeuralExchangeIds
+        ) return null
         return ANS100DialogueSpikeSnapshot(
             neuronIds = analysis.hybridSpikingNeuronIds,
             events = analysis.hybridSpikeEvents,
@@ -556,6 +563,7 @@ class JarvisCore(
         lastSignalContext = null
         lastDialogueNeuralAnalysis = null
         lastDialogueNeuralPrompt = null
+        lastDialogueNeuralExchangeIds = null
         lastRetrievedMemoryCount = 0
         val answer = responseEngine.respond(
             clean,
@@ -611,6 +619,11 @@ class JarvisCore(
         ) {
             throw LocalConversationException("Сообщение должно содержать от 1 до 4 000 символов.")
         }
+
+        // A new send invalidates the previous feedback binding until this exchange commits.
+        lastDialogueNeuralAnalysis = null
+        lastDialogueNeuralPrompt = null
+        lastDialogueNeuralExchangeIds = null
 
         val fullHistory = repository.load()
         val context = fullHistory.takeLast(MAX_CONTEXT_MESSAGES)
@@ -704,6 +717,15 @@ class JarvisCore(
             throw LocalConversationException("Компонент ответа вернул некорректный ответ.")
         }
         val updatedHistory = repository.appendExchange(clean, response)
+        if (dialogueNeuralAnalysis != null && lastDialogueNeuralPrompt == clean) {
+            val committedExchange = updatedHistory.takeLast(2)
+            if (committedExchange.size == 2 &&
+                committedExchange[0].role == ConversationRole.USER &&
+                committedExchange[1].role == ConversationRole.ASSISTANT
+            ) {
+                lastDialogueNeuralExchangeIds = committedExchange[0].id to committedExchange[1].id
+            }
+        }
         if (semanticMemoryStorage != null && command != "/memory reset") {
             val extracted = LocalSemanticDialogueMemory.fromHistory(updatedHistory, persistedSemanticMemory)
             if (!semanticMemoryStorage.write(extracted)) {
@@ -798,6 +820,7 @@ class JarvisCore(
         }
         lastDialogueNeuralAnalysis = null
         lastDialogueNeuralPrompt = null
+        lastDialogueNeuralExchangeIds = null
         lastUnderstanding = null
         lastSignalContext = null
         lastRetrievedMemoryCount = 0
