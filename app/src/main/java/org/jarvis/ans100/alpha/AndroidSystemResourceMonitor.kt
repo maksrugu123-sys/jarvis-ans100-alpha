@@ -93,7 +93,7 @@ object AndroidSystemResourceMonitor {
             val values = parts.drop(1).mapNotNull { it.toLongOrNull() }
             if (values.size < 4) return@mapNotNull null
             val idle = values.getOrElse(3) { 0L } + values.getOrElse(4) { 0L }
-            CpuCounters(values.sum(), idle)
+            CpuCounters(values.take(8).sum(), idle)
         }
         return CpuSample(parsed.firstOrNull(), parsed.drop(1))
     }
