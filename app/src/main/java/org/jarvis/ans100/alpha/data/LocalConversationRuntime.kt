@@ -226,7 +226,7 @@ internal object LocalConversationCodec {
 }
 
 /**
- * Bounded measurements from the Android 10,000-node sparse dialogue network.
+ * Bounded measurements from the Android sparse dialogue network and 25,000-neuron hybrid topology.
  *
  * This is evidence for the response model, not a claim that the network has
  * independently understood the user's message. The four output units are a tiny feedback-trained readout and must not be
@@ -245,7 +245,7 @@ data class DialogueNeuralAnalysis(
     val statePersisted: Boolean,
     val activeHiddenNeuronCount: Int = 0,
     val networkOutputScores: Map<String, Double> = emptyMap(),
-    /** Descriptive seven-population activity from the hybrid dialogue graph. */
+    /** Descriptive population activity from the hybrid dialogue graph. */
     val hybridTelemetrySummary: String? = null,
     /** Snapshot read from the hybrid SQLite network after this real run. */
     val hybridNetworkStats: AndroidNeuronNetworkStats? = null,
@@ -255,7 +255,7 @@ data class DialogueNeuralAnalysis(
     val hybridDecision: ANS100Decision? = null,
 ) {
     init {
-        require(networkNeuronCount in 0..10_000)
+        require(networkNeuronCount in 0..25_000)
         require(activeFeatureCount in 0..128)
         require(activeHiddenNeuronCount in 0..996)
         require(processedEvents in 0..100_000)
