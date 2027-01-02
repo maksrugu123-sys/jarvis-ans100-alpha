@@ -472,6 +472,9 @@ class JarvisCore(
     val backendLabel: String
         get() = "JARVIS Core → ${responseEngine.backendLabel}"
 
+    /** Exact spikes from the most recently committed dialogue turn; empty when no hybrid pass ran. */
+    fun latestHybridSpikeNeuronIds(): Set<Int> = lastDialogueNeuralAnalysis?.hybridSpikingNeuronIds.orEmpty()
+
     fun status(): JarvisCoreStatus {
         val snapshot = memoryCache.snapshot()
         val signal = lastSignalContext
@@ -947,6 +950,12 @@ class LocalConversationCoordinator(
         )
         if (result.learningApplied) {
             addApprovedDecisionExample(exchange[0].text, corrected, experienceId)
+            // Pair the corrected answer only with spikes captured for this exact
+            // latest exchange. No generated answer is ever used as supervision.
+            sequenceLanguageModule?.trainSpikeTokenReadout(
+                core.latestHybridSpikeNeuronIds(),
+                corrected,
+            )
         }
         return result
     }
