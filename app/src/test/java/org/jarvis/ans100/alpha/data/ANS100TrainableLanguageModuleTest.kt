@@ -605,4 +605,24 @@ class ANS100TrainableLanguageModuleTest {
         assertNotNull(restored.generateWithContext("кот", "", spikes))
     }
 
+    @Test
+    fun timestampedSpikeReadoutPersistsAndConditionsGeneration() {
+        val storage = MemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        module.trainPairs(List(8) { "кот" to "кошка ест рыбу." }, epochs = 40)
+        val events = listOf(
+            AndroidNeuronSpikeEvent(44, 10_000_000L, 1L),
+            AndroidNeuronSpikeEvent(45, 20_000_000L, 1L),
+            AndroidNeuronSpikeEvent(46, 30_000_000L, 1L),
+        )
+
+        assertTrue(module.trainSpikeTokenReadout(events, "кошка ест рыбу.") > 0)
+        assertTrue(module.hasSpikeTokenAssociations(events))
+        assertNotNull(module.generateWithContext("кот", "", spikeEvents = events))
+
+        val restored = ANS100TrainableLanguageModule(storage)
+        assertTrue(restored.hasSpikeTokenAssociations(events))
+        assertNotNull(restored.generateWithContext("кот", "", spikeEvents = events))
+    }
+
 }
