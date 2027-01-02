@@ -763,6 +763,7 @@ class ANS100ConceptRelationLearnerTest {
             ANS100ConceptRelationLearner.RelationExample("память", "хранит", "система"),
             ANS100ConceptRelationLearner.RelationExample("память", "использует", "ресурсы"),
         ))
+        learner.addObjectAliases("система", listOf("систему"))
         assertEquals(
             listOf(ANS100ConceptRelationLearner.RelationExample("память", "хранит", "система")),
             learner.extractFromText("Память хранит систему. Она использует ресурсы."),
