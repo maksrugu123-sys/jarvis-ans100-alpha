@@ -42,6 +42,16 @@ class ANS100TrainableSequenceDecoder(
         val answer: String,
     )
 
+    data class ResponseValidation(
+        val accepted: Boolean,
+        val conflictingTerms: Set<String> = emptySet(),
+    ) {
+        init {
+            require(conflictingTerms.size <= MAX_RESPONSE_CONFLICT_TERMS)
+            require(conflictingTerms.all { it.isNotBlank() && it.length <= MAX_RESPONSE_CONFLICT_TERM_CHARS })
+        }
+    }
+
     data class Generation(
         val text: String,
         val tokens: List<String>,
@@ -247,7 +257,7 @@ class ANS100TrainableSequenceDecoder(
         spikeLogitBias: Map<String, Double> = emptyMap(),
         sequenceTransitionBias: Map<String, Double> = emptyMap(),
         contextualTransitionBias: Map<String, Double> = emptyMap(),
-        responseValidator: ((String) -> Boolean)? = null,
+        responseValidator: ((String) -> ResponseValidation)? = null,
     ): Generation {
         check(trained) { "decoder must be trained before generation" }
         require(prompt.isNotBlank() && prompt.length <= MAX_EXAMPLE_CHARS)
@@ -299,7 +309,7 @@ class ANS100TrainableSequenceDecoder(
         spikeLogitBias: Map<String, Double>,
         sequenceTransitionBias: Map<String, Double>,
         contextualTransitionBias: Map<String, Double>,
-        responseValidator: ((String) -> Boolean)?,
+        responseValidator: ((String) -> ResponseValidation)?,
     ): Generation {
         var hidden = DoubleArray(hiddenSize)
         hidden = step(BOS_ID, hidden)
@@ -406,6 +416,11 @@ class ANS100TrainableSequenceDecoder(
                             }
                         }
                     }
+                    contradictionPenaltyTokenIds.forEach { blockedId ->
+                        if (blockedId in adjustedLogits.indices && blockedId !in RESERVED_TOKENS.indices) {
+                            adjustedLogits[blockedId] -= MAX_CONTRADICTION_RETRY_LOGIT_PENALTY
+                        }
+                    }
                     beam.tokenIds.toSet().forEach { usedId ->
                         adjustedLogits[usedId] -= REPEATED_TOKEN_LOGIT_PENALTY
                     }
@@ -447,16 +462,39 @@ class ANS100TrainableSequenceDecoder(
                 .take(beamWidth)
             if (beams.all { it.ended }) break
         }
-        val best = beams.sortedByDescending(::beamRankingScore).firstOrNull { candidate ->
-            responseValidator?.let { validator ->
+        val ranked = beams.sortedByDescending(::beamRankingScore)
+        val rejectedTerms = LinkedHashSet<String>()
+        var best: DecodeBeam? = null
+        ranked.forEach { candidate ->
+            if (best != null) return@forEach
+            val validation = responseValidator?.let { validator ->
                 runCatching {
                     validator(detokenize(candidate.tokenIds.map { vocabulary[it] }))
-                }.getOrDefault(false)
-            } ?: true
-        } ?: DecodeBeam(initialHidden, emptyList(), 0.0, 0.0, false)
-        val meanConfidence = if (best.tokenIds.isEmpty()) 0.0 else
-            exp(best.confidenceLogSum / best.tokenIds.size).coerceIn(0.0, 1.0)
-        return DecodedSequence(best.tokenIds, meanConfidence, best.ended)
+                }.getOrElse { ResponseValidation(accepted = false) }
+            } ?: ResponseValidation(accepted = true)
+            if (validation.accepted) {
+                best = candidate
+            } else {
+                validation.conflictingTerms.take(MAX_RESPONSE_CONFLICT_TERMS).forEach(rejectedTerms::add)
+            }
+        }
+        if (best == null && contradictionPenaltyTokenIds.isEmpty() && rejectedTerms.isNotEmpty()) {
+            val blockedIds = rejectedTerms.flatMap(::tokenize)
+                .mapNotNull(tokenToId::get)
+                .filter { it !in RESERVED_TOKENS.indices }
+                .toSet()
+            if (blockedIds.isNotEmpty()) {
+                return beamDecode(
+                    initialHidden, maxNewTokens, beamWidth, spikeLogitBias,
+                    sequenceTransitionBias, contextualTransitionBias,
+                    promptContextTokenIds, responseValidator, blockedIds,
+                )
+            }
+        }
+        val selected = best ?: DecodeBeam(initialHidden, emptyList(), 0.0, 0.0, false)
+        val meanConfidence = if (selected.tokenIds.isEmpty()) 0.0 else
+            exp(selected.confidenceLogSum / selected.tokenIds.size).coerceIn(0.0, 1.0)
+        return DecodedSequence(selected.tokenIds, meanConfidence, selected.ended)
     }
 
     private fun beamRankingScore(beam: DecodeBeam): Double {
@@ -921,6 +959,9 @@ class ANS100TrainableSequenceDecoder(
         const val DEFAULT_LEARNING_RATE = 0.04
         const val DEFAULT_MAX_NEW_TOKENS = 24
         const val DEFAULT_BEAM_WIDTH = 3
+        const val MAX_RESPONSE_CONFLICT_TERMS = 8
+        const val MAX_RESPONSE_CONFLICT_TERM_CHARS = 160
+        private const val MAX_CONTRADICTION_RETRY_LOGIT_PENALTY = 2.5
         private const val MAX_SPIKE_LOGIT_BIAS = 2.0
         private const val MAX_SEQUENCE_TRANSITION_LOGIT_BIAS = 0.75
         private const val MAX_CONTEXTUAL_TRANSITION_LOGIT_BIAS = 0.5
