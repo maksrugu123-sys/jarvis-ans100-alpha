@@ -16,6 +16,8 @@ import kotlin.math.sqrt
 internal class ANS100SpikeTokenReadout {
     private val weights = LinkedHashMap<Int, LinkedHashMap<String, Double>>()
     private val temporalWeights = LinkedHashMap<String, LinkedHashMap<String, Double>>()
+    /** Signed next-token transitions learned from complete, explicitly corrected answers. */
+    private val sequenceTransitionWeights = LinkedHashMap<String, Double>()
 
     fun train(spikingNeuronIds: Set<Int>, targetTokens: List<String>): Int {
         require(spikingNeuronIds.all { it in 0 until MAX_NEURONS })
@@ -56,6 +58,8 @@ internal class ANS100SpikeTokenReadout {
         // fades slightly, while the current pattern is reinforced immediately below.
         decayUnreinforcedAssociations()
         val positiveUpdates = train(spikeEvents, accepted)
+        val sequenceUpdates = adjustSequenceTransitions(accepted, LEARNING_RATE) +
+            adjustSequenceTransitions(rejected, -LEARNING_RATE * REJECTION_MULTIPLIER)
         if (spikeEvents.isEmpty() || rejected.isEmpty()) return positiveUpdates
         val ordered = boundedOrderedEvents(spikeEvents)
         val negativeUpdates = adjustWeights(
@@ -64,11 +68,25 @@ internal class ANS100SpikeTokenReadout {
             rejected,
             -LEARNING_RATE * REJECTION_MULTIPLIER,
         )
-        return positiveUpdates + negativeUpdates
+        return positiveUpdates + negativeUpdates + sequenceUpdates
     }
 
-    /**
-     * Bounded, feedback-driven forgetting. No wall-clock decay or self-reward:
+    /** Updates ordered token pairs; a correction rewards order, not just word presence. */
+    private fun adjustSequenceTransitions(tokens: List<String>, delta: Double): Int {
+        if (tokens.size < 2) return 0
+        var updates = 0
+        tokens.zipWithNext().forEach { (previous, next) ->
+            if (previous.isBlank() || next.isBlank()) return@forEach
+            val key = transitionKey(previous, next)
+            sequenceTransitionWeights[key] =
+                ((sequenceTransitionWeights[key] ?: 0.0) + delta).coerceIn(-MAX_WEIGHT, MAX_WEIGHT)
+            updates++
+        }
+        trimSequenceTransitions()
+        return updates
+    }
+
+    /** Bounded, feedback-driven forgetting. No wall-clock decay or self-reward:
      * this runs only when an explicit user correction is applied.
      */
     private fun decayUnreinforcedAssociations() {
@@ -84,7 +102,27 @@ internal class ANS100SpikeTokenReadout {
         }
         decay(weights)
         decay(temporalWeights)
+        sequenceTransitionWeights.entries.toList().forEach { (key, weight) ->
+            val next = weight * ASSOCIATION_DECAY
+            if (abs(next) < MIN_RETAINED_WEIGHT) sequenceTransitionWeights.remove(key)
+            else sequenceTransitionWeights[key] = next
+        }
+        trimSequenceTransitions()
     }
+
+    /** Snapshot of signed bigram preferences consumed by the recurrent decoder. */
+    fun sequenceTransitionBias(): Map<String, Double> =
+        sequenceTransitionWeights.toMap()
+
+    private fun trimSequenceTransitions() {
+        while (sequenceTransitionWeights.size > MAX_SEQUENCE_TRANSITIONS) {
+            val weakest = sequenceTransitionWeights.minByOrNull { abs(it.value) }?.key ?: break
+            sequenceTransitionWeights.remove(weakest)
+        }
+    }
+
+    private fun transitionKey(previous: String, next: String): String =
+        previous + TRANSITION_SEPARATOR + next
 
     private fun adjustWeights(
         neuronIds: Set<Int>,
@@ -180,7 +218,7 @@ internal class ANS100SpikeTokenReadout {
     fun exportSnapshot(): String {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { output ->
-            output.writeInt(SNAPSHOT_MAGIC_V3)
+            output.writeInt(SNAPSHOT_MAGIC_V4)
             output.writeInt(weights.size)
             weights.toSortedMap().forEach { (neuronId, row) ->
                 output.writeInt(neuronId)
@@ -199,6 +237,11 @@ internal class ANS100SpikeTokenReadout {
                     output.writeDouble(weight)
                 }
             }
+            output.writeInt(sequenceTransitionWeights.size)
+            sequenceTransitionWeights.toSortedMap().forEach { (transition, weight) ->
+                output.writeUTF(transition)
+                output.writeDouble(weight)
+            }
         }
         val encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray())
         require(encoded.length <= MAX_SNAPSHOT_CHARS) { "spike-token readout snapshot exceeds storage limit" }
@@ -212,7 +255,8 @@ internal class ANS100SpikeTokenReadout {
         val restoredTemporal = LinkedHashMap<String, LinkedHashMap<String, Double>>()
         DataInputStream(ByteArrayInputStream(decoded)).use { input ->
             val magic = input.readInt()
-            require(magic == SNAPSHOT_MAGIC_V1 || magic == SNAPSHOT_MAGIC_V2 || magic == SNAPSHOT_MAGIC_V3)
+            require(magic == SNAPSHOT_MAGIC_V1 || magic == SNAPSHOT_MAGIC_V2 ||
+                magic == SNAPSHOT_MAGIC_V3 || magic == SNAPSHOT_MAGIC_V4)
             val neuronCount = input.readInt()
             require(neuronCount in 0..MAX_STORED_NEURONS)
             repeat(neuronCount) {
@@ -249,7 +293,22 @@ internal class ANS100SpikeTokenReadout {
                     restoredTemporal[feature] = row
                 }
             }
+            val restoredTransitions = LinkedHashMap<String, Double>()
+            if (magic == SNAPSHOT_MAGIC_V4) {
+                val transitionCount = input.readInt()
+                require(transitionCount in 0..MAX_SEQUENCE_TRANSITIONS)
+                repeat(transitionCount) {
+                    val transition = input.readUTF()
+                    val weight = input.readDouble()
+                    require(transition.length in 3..MAX_TRANSITION_CHARS &&
+                        TRANSITION_SEPARATOR in transition && weight.isFinite() &&
+                        weight in -MAX_WEIGHT..MAX_WEIGHT && transition !in restoredTransitions)
+                    restoredTransitions[transition] = weight
+                }
+            }
             require(input.available() == 0)
+            sequenceTransitionWeights.clear()
+            sequenceTransitionWeights.putAll(restoredTransitions)
         }
         weights.clear()
         weights.putAll(restored)
@@ -326,6 +385,7 @@ internal class ANS100SpikeTokenReadout {
         private const val SNAPSHOT_MAGIC_V1 = 0x53504B31
         private const val SNAPSHOT_MAGIC_V2 = 0x53504B32
         private const val SNAPSHOT_MAGIC_V3 = 0x53504B33
+        private const val SNAPSHOT_MAGIC_V4 = 0x53504B34
         private const val MAX_NEURONS = 25_000
         private const val MAX_SPIKES_PER_EXAMPLE = 512
         private const val MAX_TARGET_TOKENS = 64
@@ -335,6 +395,9 @@ internal class ANS100SpikeTokenReadout {
         private const val MAX_STORED_TEMPORAL_FEATURES = 512
         private const val MAX_TOKENS_PER_FEATURE = 32
         private const val MAX_FEATURE_CHARS = 64
+        private const val MAX_SEQUENCE_TRANSITIONS = 2_048
+        private const val MAX_TRANSITION_CHARS = 128
+        private const val TRANSITION_SEPARATOR = "\u001F"
         private const val MAX_SNAPSHOT_CHARS = 4 * 1024 * 1024
         private const val LEARNING_RATE = 0.25
         private const val REJECTION_MULTIPLIER = 1.5
