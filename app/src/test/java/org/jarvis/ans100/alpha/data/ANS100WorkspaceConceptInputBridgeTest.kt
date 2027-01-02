@@ -126,7 +126,7 @@ class ANS100WorkspaceConceptInputBridgeTest {
         assertEquals(0, result.eligibleConceptCount)
         assertEquals(0, result.activeConceptCount)
         assertTrue(result.batch.conceptTrace.isEmpty())
-        assertEquals(1, result.batch.events.size)
+        assertEquals(evidenceBatch().events.size, result.batch.events.size)
     }
 
     @Test
