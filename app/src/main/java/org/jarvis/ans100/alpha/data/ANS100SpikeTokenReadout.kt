@@ -15,12 +15,12 @@ internal class ANS100SpikeTokenReadout {
     private val weights = LinkedHashMap<Int, LinkedHashMap<String, Double>>()
 
     fun train(spikingNeuronIds: Set<Int>, targetTokens: List<String>): Int {
-        require(spikingNeuronIds.size <= MAX_SPIKES_PER_EXAMPLE)
         require(spikingNeuronIds.all { it in 0 until MAX_NEURONS })
+        val spikes = spikingNeuronIds.asSequence().take(MAX_SPIKES_PER_EXAMPLE).toList()
         val targets = targetTokens.filter { it.isNotBlank() }.take(MAX_TARGET_TOKENS)
-        if (spikingNeuronIds.isEmpty() || targets.isEmpty()) return 0
+        if (spikes.isEmpty() || targets.isEmpty()) return 0
         val uniqueTargets = targets.groupingBy { it }.eachCount()
-        spikingNeuronIds.forEach { neuronId ->
+        spikes.forEach { neuronId ->
             val row = weights.getOrPut(neuronId) { LinkedHashMap() }
             uniqueTargets.forEach { (token, count) ->
                 row[token] = ((row[token] ?: 0.0) + count * LEARNING_RATE)
@@ -28,7 +28,7 @@ internal class ANS100SpikeTokenReadout {
             }
         }
         trim()
-        return spikingNeuronIds.size * uniqueTargets.size
+        return spikes.size * uniqueTargets.size
     }
 
     fun logitBias(spikingNeuronIds: Set<Int>): Map<String, Double> {
