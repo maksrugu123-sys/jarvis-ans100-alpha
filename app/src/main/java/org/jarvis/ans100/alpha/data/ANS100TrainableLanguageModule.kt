@@ -35,7 +35,7 @@ class ANS100TrainableLanguageModule(
                     "Unsupported module snapshot version; reset or re-import using the current format"
                 }
                 val candidate = newDecoder()
-                candidate.restoreSnapshot(parts[1])
+                if (parts[1].isNotBlank()) candidate.restoreSnapshot(parts[1])
                 val associations = ANS100ConceptAssociationLearner().also { it.restoreSnapshot(parts[2]) }
                 val relations = ANS100ConceptRelationLearner().also { it.restoreSnapshot(parts[3]) }
                 val spikeReadout = ANS100SpikeTokenReadout().also { if (parts.size == 5) it.restoreSnapshot(parts[4]) }
@@ -1274,7 +1274,7 @@ class ANS100TrainableLanguageModule(
     ) {
         val snapshot = listOf(
             MODULE_SNAPSHOT_MAGIC,
-            candidate.exportSnapshot(),
+            if (candidate.isTrained) candidate.exportSnapshot() else "",
             associations.exportSnapshot(),
             relations.exportSnapshot(),
             spikeReadout.exportSnapshot(),
