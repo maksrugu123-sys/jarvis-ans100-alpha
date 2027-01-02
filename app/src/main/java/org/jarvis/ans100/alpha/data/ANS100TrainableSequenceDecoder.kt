@@ -296,7 +296,16 @@ class ANS100TrainableSequenceDecoder(
         hidden = step(BOS_ID, hidden)
         promptTokens.forEach { token -> hidden = step(tokenToId[token] ?: UNK_ID, hidden) }
         val unknownPromptTokenCount = promptTokens.count { it == UNK_TOKEN || it !in tokenToId }
-        val decoded = beamDecode(hidden, maxNewTokens, DEFAULT_BEAM_WIDTH, spikeLogitBias, sequenceTransitionBias, contextualTransitionBias)
+        val promptContextTokenIds = promptTokens.map { tokenToId[it] ?: UNK_ID }
+        val decoded = beamDecode(
+            hidden,
+            maxNewTokens,
+            DEFAULT_BEAM_WIDTH,
+            spikeLogitBias,
+            sequenceTransitionBias,
+            contextualTransitionBias,
+            promptContextTokenIds,
+        )
         val generated = decoded.tokenIds.map { vocabulary[it] }
         return Generation(
             text = detokenize(generated),
@@ -333,6 +342,7 @@ class ANS100TrainableSequenceDecoder(
         spikeLogitBias: Map<String, Double>,
         sequenceTransitionBias: Map<String, Double>,
         contextualTransitionBias: Map<String, Double>,
+        promptContextTokenIds: List<Int>,
     ): DecodedSequence {
         var beams = listOf(
             DecodeBeam(
@@ -356,9 +366,10 @@ class ANS100TrainableSequenceDecoder(
                             adjustedLogits[tokenId] += bias.coerceIn(-MAX_SPIKE_LOGIT_BIAS, MAX_SPIKE_LOGIT_BIAS)
                         }
                     }
-                    if (beam.tokenIds.size >= 2 && contextualTransitionBias.isNotEmpty()) {
-                        val firstContext = vocabulary[beam.tokenIds[beam.tokenIds.lastIndex - 1]]
-                        val secondContext = vocabulary[beam.tokenIds.last()]
+                    val historyTokenIds = promptContextTokenIds + beam.tokenIds
+                    if (historyTokenIds.size >= 2 && contextualTransitionBias.isNotEmpty()) {
+                        val firstContext = vocabulary[historyTokenIds[historyTokenIds.lastIndex - 1]]
+                        val secondContext = vocabulary[historyTokenIds.last()]
                         for (tokenId in RESERVED_TOKENS.size until adjustedLogits.size) {
                             val transition = firstContext + SEQUENCE_TRANSITION_SEPARATOR +
                                 secondContext + SEQUENCE_TRANSITION_SEPARATOR + vocabulary[tokenId]
@@ -371,7 +382,7 @@ class ANS100TrainableSequenceDecoder(
                             }
                         }
                     }
-                    val previousToken = beam.tokenIds.lastOrNull()?.let { vocabulary[it] }
+                    val previousToken = historyTokenIds.lastOrNull()?.let { vocabulary[it] }
                     if (previousToken != null && sequenceTransitionBias.isNotEmpty()) {
                         for (tokenId in RESERVED_TOKENS.size until adjustedLogits.size) {
                             val transition = previousToken + SEQUENCE_TRANSITION_SEPARATOR + vocabulary[tokenId]
