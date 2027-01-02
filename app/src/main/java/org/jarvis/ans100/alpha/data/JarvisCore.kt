@@ -761,6 +761,8 @@ class JarvisCore(
         )
         lastSignalContext = signalContext
         lastDialogueNeuralAnalysis = null
+        lastDialogueNeuralPrompt = null
+        lastDialogueNeuralExchangeIds = null
         lastRetrievedMemoryCount = 0
         val updatedHistory = repository.appendExchange(cleanPrompt, cleanResponse)
         if (semanticMemoryStorage != null) {
