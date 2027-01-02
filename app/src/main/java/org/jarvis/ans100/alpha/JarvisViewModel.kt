@@ -15,6 +15,7 @@ import org.jarvis.ans100.alpha.data.LocalConversationCoordinator
 import org.jarvis.ans100.alpha.data.LocalConversationSignalRuntime
 import org.jarvis.ans100.alpha.data.SharedPreferencesConversationSignalStorage
 import org.jarvis.ans100.alpha.data.DialogueNeuralAnalysis
+import org.jarvis.ans100.alpha.data.AndroidNeuronSpikeEvent
 import org.jarvis.ans100.alpha.data.LocalConversationMessage
 import org.jarvis.ans100.alpha.data.LocalConversationRepository
 import org.jarvis.ans100.alpha.data.LocalWorkspaceMemory
