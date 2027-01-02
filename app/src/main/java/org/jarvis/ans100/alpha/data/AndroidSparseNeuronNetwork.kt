@@ -114,8 +114,6 @@ data class AndroidNeuronRunResult(
     val processedEvents: Int,
     val processedNeuronBatches: Int,
     val emittedSpikes: List<Pair<Int, Long>>,
-    /** Real spike timestamps retained separately from the legacy per-neuron sequence counter. */
-    val emittedSpikeEvents: List<AndroidNeuronSpikeEvent> = emptyList(),
     val pendingEvents: Int,
     val budgetExhausted: Boolean,
     val currentTimeNs: Long,
@@ -125,6 +123,8 @@ data class AndroidNeuronRunResult(
     val activatedConnectionIds: Set<String> = emptySet(),
     /** All neurons whose state received Core-heuristic taint in this turn, whether or not they spiked. */
     val coreTaintedNeuronIds: Set<Int> = emptySet(),
+    /** Real spike timestamps retained separately from the legacy per-neuron sequence counter. */
+    val emittedSpikeEvents: List<AndroidNeuronSpikeEvent> = emptyList(),
 )
 
 private fun connectionIdFromPropagatedEvent(eventId: String): String? =
