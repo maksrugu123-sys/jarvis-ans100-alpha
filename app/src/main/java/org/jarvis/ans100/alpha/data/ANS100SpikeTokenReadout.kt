@@ -8,11 +8,13 @@ import java.util.Base64
 import kotlin.math.sqrt
 
 /**
- * Sparse supervised association from real spiking-neuron IDs to decoder tokens.
- * It is deliberately inert until an explicit correction supplies paired targets.
+ * Sparse supervised association from real spiking-neuron activity to decoder tokens.
+ * Temporal associations use committed spike timestamps; they remain inert until
+ * an explicit user correction supplies a target answer.
  */
 internal class ANS100SpikeTokenReadout {
     private val weights = LinkedHashMap<Int, LinkedHashMap<String, Double>>()
+    private val temporalWeights = LinkedHashMap<String, LinkedHashMap<String, Double>>()
 
     fun train(spikingNeuronIds: Set<Int>, targetTokens: List<String>): Int {
         require(spikingNeuronIds.all { it in 0 until MAX_NEURONS })
@@ -36,6 +38,26 @@ internal class ANS100SpikeTokenReadout {
         return spikes.size * uniqueTargets.size
     }
 
+    /** Learns both active-neuron and ordered temporal features from one corrected turn. */
+    fun train(spikeEvents: List<AndroidNeuronSpikeEvent>, targetTokens: List<String>): Int {
+        if (spikeEvents.isEmpty()) return 0
+        val ordered = boundedOrderedEvents(spikeEvents)
+        val staticUpdates = train(ordered.mapTo(LinkedHashSet()) { it.neuronId }, targetTokens)
+        val targets = targetTokens.filter { it.isNotBlank() }.take(MAX_TARGET_TOKENS)
+        if (targets.isEmpty()) return staticUpdates
+        val uniqueTargets = targets.groupingBy { it }.eachCount()
+        val features = temporalFeatures(ordered)
+        features.forEach { feature ->
+            val row = temporalWeights.getOrPut(feature) { LinkedHashMap() }
+            uniqueTargets.forEach { (token, count) ->
+                row[token] = ((row[token] ?: 0.0) + count * LEARNING_RATE)
+                    .coerceAtMost(MAX_WEIGHT)
+            }
+        }
+        trim()
+        return staticUpdates + features.size * uniqueTargets.size
+    }
+
     fun logitBias(spikingNeuronIds: Set<Int>): Map<String, Double> {
         if (spikingNeuronIds.isEmpty()) return emptyMap()
         val totals = HashMap<String, Double>()
@@ -52,13 +74,51 @@ internal class ANS100SpikeTokenReadout {
         }
     }
 
+    /** Combines the original active-set readout with learned ordered-spike transitions. */
+    fun logitBias(spikeEvents: List<AndroidNeuronSpikeEvent>): Map<String, Double> {
+        if (spikeEvents.isEmpty()) return emptyMap()
+        val combined = HashMap<String, Double>()
+        logitBias(spikeEvents.mapTo(LinkedHashSet()) { it.neuronId }).forEach { (token, value) ->
+            combined[token] = value
+        }
+        val features = temporalFeatures(boundedOrderedEvents(spikeEvents))
+        if (features.isNotEmpty()) {
+            val totals = HashMap<String, Double>()
+            var participating = 0
+            features.forEach { feature ->
+                val row = temporalWeights[feature] ?: return@forEach
+                participating++
+                row.forEach { (token, weight) ->
+                    totals[token] = (totals[token] ?: 0.0) + weight
+                }
+            }
+            if (participating > 0) {
+                val scale = 1.0 / sqrt(participating.toDouble())
+                totals.forEach { (token, value) ->
+                    combined[token] = ((combined[token] ?: 0.0) + value * scale)
+                        .coerceIn(0.0, MAX_LOGIT_BIAS)
+                }
+            }
+        }
+        return combined
+    }
+
     fun exportSnapshot(): String {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { output ->
-            output.writeInt(SNAPSHOT_MAGIC)
+            output.writeInt(SNAPSHOT_MAGIC_V2)
             output.writeInt(weights.size)
             weights.toSortedMap().forEach { (neuronId, row) ->
                 output.writeInt(neuronId)
+                output.writeInt(row.size)
+                row.toSortedMap().forEach { (token, weight) ->
+                    output.writeUTF(token)
+                    output.writeDouble(weight)
+                }
+            }
+            output.writeInt(temporalWeights.size)
+            temporalWeights.toSortedMap().forEach { (feature, row) ->
+                output.writeUTF(feature)
                 output.writeInt(row.size)
                 row.toSortedMap().forEach { (token, weight) ->
                     output.writeUTF(token)
@@ -75,8 +135,10 @@ internal class ANS100SpikeTokenReadout {
         require(snapshot.length <= MAX_SNAPSHOT_CHARS)
         val decoded = Base64.getUrlDecoder().decode(snapshot)
         val restored = LinkedHashMap<Int, LinkedHashMap<String, Double>>()
+        val restoredTemporal = LinkedHashMap<String, LinkedHashMap<String, Double>>()
         DataInputStream(ByteArrayInputStream(decoded)).use { input ->
-            require(input.readInt() == SNAPSHOT_MAGIC)
+            val magic = input.readInt()
+            require(magic == SNAPSHOT_MAGIC_V1 || magic == SNAPSHOT_MAGIC_V2)
             val neuronCount = input.readInt()
             require(neuronCount in 0..MAX_STORED_NEURONS)
             repeat(neuronCount) {
@@ -94,10 +156,73 @@ internal class ANS100SpikeTokenReadout {
                 }
                 restored[neuronId] = row
             }
+            if (magic == SNAPSHOT_MAGIC_V2) {
+                val featureCount = input.readInt()
+                require(featureCount in 0..MAX_STORED_TEMPORAL_FEATURES)
+                repeat(featureCount) {
+                    val feature = input.readUTF()
+                    require(feature.isNotBlank() && feature.length <= MAX_FEATURE_CHARS && feature !in restoredTemporal)
+                    val tokenCount = input.readInt()
+                    require(tokenCount in 0..MAX_TOKENS_PER_FEATURE)
+                    val row = LinkedHashMap<String, Double>()
+                    repeat(tokenCount) {
+                        val token = input.readUTF()
+                        val weight = input.readDouble()
+                        require(token.isNotBlank() && weight.isFinite() && weight in 0.0..MAX_WEIGHT)
+                        require(token !in row)
+                        row[token] = weight
+                    }
+                    restoredTemporal[feature] = row
+                }
+            }
             require(input.available() == 0)
         }
         weights.clear()
         weights.putAll(restored)
+        temporalWeights.clear()
+        temporalWeights.putAll(restoredTemporal)
+    }
+
+    private fun boundedOrderedEvents(events: List<AndroidNeuronSpikeEvent>): List<AndroidNeuronSpikeEvent> {
+        require(events.all {
+            it.neuronId in 0 until MAX_NEURONS && it.timestampNs >= 0L && it.spikeSequence > 0L
+        })
+        val ordered = events.sortedWith(
+            compareBy<AndroidNeuronSpikeEvent> { it.timestampNs }
+                .thenBy { it.neuronId }
+                .thenBy { it.spikeSequence },
+        )
+        return if (ordered.size <= MAX_SPIKES_PER_EXAMPLE) ordered else {
+            List(MAX_SPIKES_PER_EXAMPLE) { index ->
+                ordered[index * ordered.size / MAX_SPIKES_PER_EXAMPLE]
+            }
+        }
+    }
+
+    /**
+     * Equal-time spikes form an unordered co-activation feature. Only spikes at
+     * different timestamps form a directed transition, with a coarse delay bucket.
+     */
+    private fun temporalFeatures(events: List<AndroidNeuronSpikeEvent>): List<String> {
+        if (events.size < 2) return emptyList()
+        return events.zipWithNext().mapNotNull { (previous, current) ->
+            if (previous.neuronId == current.neuronId) {
+                null
+            } else if (previous.timestampNs == current.timestampNs) {
+                val first = minOf(previous.neuronId, current.neuronId)
+                val second = maxOf(previous.neuronId, current.neuronId)
+                "co:$first:$second"
+            } else {
+                val gapNs = current.timestampNs - previous.timestampNs
+                val bucket = when {
+                    gapNs <= 1_000_000L -> 0
+                    gapNs <= 10_000_000L -> 1
+                    gapNs <= 100_000_000L -> 2
+                    else -> 3
+                }
+                "seq:${previous.neuronId}>${current.neuronId}:$bucket"
+            }
+        }.take(MAX_TEMPORAL_FEATURES_PER_EXAMPLE)
     }
 
     private fun trim() {
@@ -111,15 +236,30 @@ internal class ANS100SpikeTokenReadout {
                 row.remove(leastUsed)
             }
         }
+        while (temporalWeights.size > MAX_STORED_TEMPORAL_FEATURES) {
+            val leastUsed = temporalWeights.minByOrNull { (_, row) -> row.values.sum() }?.key ?: break
+            temporalWeights.remove(leastUsed)
+        }
+        temporalWeights.values.forEach { row ->
+            while (row.size > MAX_TOKENS_PER_FEATURE) {
+                val leastUsed = row.minByOrNull { it.value }?.key ?: break
+                row.remove(leastUsed)
+            }
+        }
     }
 
     companion object {
-        private const val SNAPSHOT_MAGIC = 0x53504B31
+        private const val SNAPSHOT_MAGIC_V1 = 0x53504B31
+        private const val SNAPSHOT_MAGIC_V2 = 0x53504B32
         private const val MAX_NEURONS = 25_000
-        private const val MAX_SPIKES_PER_EXAMPLE = 256
+        private const val MAX_SPIKES_PER_EXAMPLE = 512
         private const val MAX_TARGET_TOKENS = 64
         private const val MAX_STORED_NEURONS = 256
         private const val MAX_TOKENS_PER_NEURON = 32
+        private const val MAX_TEMPORAL_FEATURES_PER_EXAMPLE = 512
+        private const val MAX_STORED_TEMPORAL_FEATURES = 512
+        private const val MAX_TOKENS_PER_FEATURE = 32
+        private const val MAX_FEATURE_CHARS = 64
         private const val MAX_SNAPSHOT_CHARS = 4 * 1024 * 1024
         private const val LEARNING_RATE = 0.25
         private const val MAX_WEIGHT = 32.0
