@@ -1086,11 +1086,18 @@ class ANS100TrainableLanguageModule(
         }
     }
 
-    /** Validates candidate claims against facts in approved memory before beam selection. */
+    /** Validates candidate claims and returns only terms implicated in a known conflict. */
     @Synchronized
-    fun validateGeneratedAnswerAgainstApprovedMemory(answer: String, approvedMemoryTexts: List<String>): Boolean {
-        if (approvedMemoryTexts.isEmpty() || !conceptRelations.isTrained) return true
-        if (answer.isBlank() || answer.length > ANS100TrainableSequenceDecoder.MAX_EXAMPLE_CHARS) return false
+    fun validateGeneratedAnswerAgainstApprovedMemoryDetailed(
+        answer: String,
+        approvedMemoryTexts: List<String>,
+    ): ANS100TrainableSequenceDecoder.ResponseValidation {
+        if (approvedMemoryTexts.isEmpty() || !conceptRelations.isTrained) {
+            return ANS100TrainableSequenceDecoder.ResponseValidation(accepted = true)
+        }
+        if (answer.isBlank() || answer.length > ANS100TrainableSequenceDecoder.MAX_EXAMPLE_CHARS) {
+            return ANS100TrainableSequenceDecoder.ResponseValidation(accepted = false)
+        }
         require(approvedMemoryTexts.size <= MAX_APPROVED_AUDIT_MEMORIES)
         val comparator = ANS100MemorySemanticComparator()
         val memoryClaims = approvedMemoryTexts.filter { it.isNotBlank() }
@@ -1105,7 +1112,7 @@ class ANS100TrainableLanguageModule(
                     )
                 }
             }.take(ANS100MemorySemanticComparator.MAX_CLAIMS_PER_SIDE)
-        if (memoryClaims.isEmpty()) return true
+        if (memoryClaims.isEmpty()) return ANS100TrainableSequenceDecoder.ResponseValidation(accepted = true)
         val generatedClaims = conceptRelations.extractWithPolarityFromText(answer)
             .take(ANS100MemorySemanticComparator.MAX_CLAIMS_PER_SIDE).map { relation ->
                 ANS100MemorySemanticComparator.Claim(
@@ -1116,17 +1123,33 @@ class ANS100TrainableLanguageModule(
                     else ANS100MemorySemanticComparator.Polarity.AFFIRMED,
                 )
             }
-        if (generatedClaims.isEmpty()) return true
-        return !comparator.compare(
+        if (generatedClaims.isEmpty()) return ANS100TrainableSequenceDecoder.ResponseValidation(accepted = true)
+        val comparison = comparator.compare(
             memoryClaims, generatedClaims, exclusivePredicates = setOf("имеет статус"),
-        ).hasConflict
+        )
+        return ANS100TrainableSequenceDecoder.ResponseValidation(
+            accepted = !comparison.hasConflict,
+            conflictingTerms = comparison.conflicts
+                .map { it.requestObject }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(ANS100TrainableSequenceDecoder.MAX_RESPONSE_CONFLICT_TERMS)
+                .toSet(),
+        )
     }
 
-    private fun responseValidator(approvedMemoryTexts: List<String>): ((String) -> Boolean)? {
+    /** Compatibility helper for callers that need only a pass/fail audit. */
+    @Synchronized
+    fun validateGeneratedAnswerAgainstApprovedMemory(answer: String, approvedMemoryTexts: List<String>): Boolean =
+        validateGeneratedAnswerAgainstApprovedMemoryDetailed(answer, approvedMemoryTexts).accepted
+
+    private fun responseValidator(
+        approvedMemoryTexts: List<String>,
+    ): ((String) -> ANS100TrainableSequenceDecoder.ResponseValidation)? {
         if (approvedMemoryTexts.isEmpty() || !conceptRelations.isTrained) return null
         val bounded = approvedMemoryTexts.take(MAX_APPROVED_AUDIT_MEMORIES)
             .map { it.take(MAX_AUDIT_TEXT_CHARS) }
-        return { candidate -> validateGeneratedAnswerAgainstApprovedMemory(candidate, bounded) }
+        return { candidate -> validateGeneratedAnswerAgainstApprovedMemoryDetailed(candidate, bounded) }
     }
 
     /** True only when a trained association matches this turn's real spike activity. */
