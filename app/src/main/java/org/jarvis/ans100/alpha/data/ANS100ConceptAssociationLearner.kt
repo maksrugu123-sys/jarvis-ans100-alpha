@@ -93,13 +93,16 @@ class ANS100ConceptAssociationLearner {
                 .toSet()
         }.filter { it.isNotEmpty() }
         require(tokenized.isNotEmpty()) { "documents contain no usable concepts" }
-        require(documentCount + tokenized.size <= MAX_DOCUMENTS) {
-            "concept association document capacity reached"
-        }
+
+        // A full association corpus must not block decoder fine-tuning.
+        // Accept only the remaining document slots; return zero when full.
+        val availableDocumentSlots = (MAX_DOCUMENTS - documentCount).coerceAtLeast(0)
+        if (availableDocumentSlots == 0) return 0
+        val acceptedDocuments = tokenized.take(availableDocumentSlots)
 
         val concepts = documentFrequency.toMutableMap()
         val pairs = pairFrequency.toMutableMap()
-        tokenized.forEach { terms ->
+        acceptedDocuments.forEach { terms ->
             terms.forEach { term -> concepts[term] = (concepts[term] ?: 0) + 1 }
             val ordered = terms.sorted()
             for (leftIndex in ordered.indices) {
@@ -110,10 +113,10 @@ class ANS100ConceptAssociationLearner {
                 }
             }
         }
-        documentCount += tokenized.size
+        documentCount += acceptedDocuments.size
         documentFrequency = concepts
         pairFrequency = pairs
-        return tokenized.size
+        return acceptedDocuments.size
     }
 
     /**
