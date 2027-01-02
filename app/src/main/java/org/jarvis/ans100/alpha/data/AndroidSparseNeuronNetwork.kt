@@ -1309,6 +1309,12 @@ private class AndroidNeuronSqliteStore(
                     db.setTransactionSuccessful()
                     return false
                 }
+                if (existingVersion == 5 && topologyVersion == 6) {
+                    migrateHybridTopologyV5ToV6(db, connections)
+                    db.update("metadata", ContentValues().apply { put("value", topologyVersion) }, "key='ans100_topology_version'", null)
+                    db.setTransactionSuccessful()
+                    return false
+                }
                 throw AndroidNeuronNetworkException(
                     "unsupported hybrid topology migration: $existingVersion -> $topologyVersion",
                 )
@@ -1362,6 +1368,21 @@ private class AndroidNeuronSqliteStore(
             actualConnections == staticConnections + knownDynamicConnections &&
             actualId == topologyId &&
             actualVersion == topologyVersion
+    }
+
+    private fun migrateHybridTopologyV5ToV6(db: SQLiteDatabase, connections: List<AndroidNeuronConnection>) {
+        if (scalar(db, "SELECT COUNT(*) FROM events") != 0L) {
+            throw AndroidNeuronBackpressureException("cannot expand ANS-100 topology while delayed neural events remain queued")
+        }
+        if (scalar(db, "SELECT COUNT(*) FROM neurons") != 10_000L ||
+            scalar(db, "SELECT COUNT(*) FROM connections WHERE connection_id LIKE 'ans100-v4-%'") != 25_500L
+        ) throw AndroidNeuronNetworkException("V5-to-V6 migration found an unexpected base topology; no data was changed")
+        for (id in 10_000 until AndroidHybridTopologyV2.NEURON_COUNT) insertNeuron(db, id)
+        val expansionEdges = connections.filter { it.connectionId.startsWith("ans100-v6-") }
+        if (expansionEdges.size != 45_000 || expansionEdges.any { it.sourceNeuronId !in 10_000 until 25_000 }) {
+            throw AndroidNeuronNetworkException("V6 expansion projection is invalid; no data was changed")
+        }
+        for (edge in expansionEdges) insertConnection(db, edge)
     }
 
     private fun migrateHybridTopologyV4ToV5(db: SQLiteDatabase) {
