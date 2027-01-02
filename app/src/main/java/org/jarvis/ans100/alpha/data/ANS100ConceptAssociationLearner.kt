@@ -77,6 +77,46 @@ class ANS100ConceptAssociationLearner {
     }
 
     /**
+     * Adds supervised documents without discarding earlier associations.
+     * Correction pairs are supplied as one document so prompt concepts can
+     * become statistical hints for concepts in the corrected answer.
+     */
+    fun addDocuments(documents: List<String>): Int {
+        require(documents.isNotEmpty() && documents.size <= MAX_DOCUMENTS)
+        require(documents.all { it.isNotBlank() && it.length <= MAX_DOCUMENT_CHARS })
+        val tokenized = documents.map { document ->
+            TOKEN_PATTERN.findAll(normalize(document))
+                .map { it.value }
+                .filter { it.length >= MIN_CONCEPT_LENGTH }
+                .distinct()
+                .take(MAX_CONCEPTS_PER_DOCUMENT)
+                .toSet()
+        }.filter { it.isNotEmpty() }
+        require(tokenized.isNotEmpty()) { "documents contain no usable concepts" }
+        require(documentCount + tokenized.size <= MAX_DOCUMENTS) {
+            "concept association document capacity reached"
+        }
+
+        val concepts = documentFrequency.toMutableMap()
+        val pairs = pairFrequency.toMutableMap()
+        tokenized.forEach { terms ->
+            terms.forEach { term -> concepts[term] = (concepts[term] ?: 0) + 1 }
+            val ordered = terms.sorted()
+            for (leftIndex in ordered.indices) {
+                for (rightIndex in leftIndex + 1 until ordered.size) {
+                    if (pairs.size >= MAX_PAIR_ASSOCIATIONS) break
+                    val key = ordered[leftIndex] to ordered[rightIndex]
+                    pairs[key] = (pairs[key] ?: 0) + 1
+                }
+            }
+        }
+        documentCount += tokenized.size
+        documentFrequency = concepts
+        pairFrequency = pairs
+        return tokenized.size
+    }
+
+    /**
      * Returns concepts that co-occur more strongly than expected by chance.
      * Results are ordered by PMI score, then by support and lexical order.
      */
