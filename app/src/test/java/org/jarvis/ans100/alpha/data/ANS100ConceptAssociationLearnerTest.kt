@@ -73,13 +73,13 @@ class ANS100ConceptAssociationLearnerTest {
     fun fullAssociationCorpusRejectsNewDocumentsWithoutThrowing() {
         val learner = ANS100ConceptAssociationLearner()
         learner.train(List(4_096) { index -> "concept$index shared" })
-        val beforeDocuments = learner.documentCountForTest()
+        val beforeSnapshot = learner.exportSnapshot()
         val beforeAssociations = learner.associationCount
 
         val accepted = learner.addDocuments(listOf("newconcept correction"))
 
         assertEquals(0, accepted)
-        assertEquals(beforeDocuments, learner.documentCountForTest())
+        assertEquals(beforeSnapshot, learner.exportSnapshot())
         assertEquals(beforeAssociations, learner.associationCount)
     }
 
