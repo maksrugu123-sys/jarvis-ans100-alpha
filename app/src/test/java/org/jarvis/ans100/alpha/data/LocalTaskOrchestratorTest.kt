@@ -253,4 +253,101 @@ class LocalTaskOrchestratorTest {
         assertTrue(audit.missingDependencyHandoffs.contains("summary->analysis"))
     }
 
+    @Test
+    fun answerAuditFindsCoverageAcrossVerifiedStepOutputs() {
+        val decomposition = LocalTaskDecomposition(
+            source = "Проанализируй нейроны и суммируй импульсы",
+            subtasks = listOf(
+                LocalRequestSubtask("analysis", "Проанализируй нейроны", LocalTaskOperation.ANALYZE,
+                    emptyList(), 0, 25),
+                LocalRequestSubtask("summary", "Суммируй импульсы", LocalTaskOperation.SUMMARIZE,
+                    emptyList(), 26, 50),
+            ),
+            isMultiStep = true,
+            truncated = false,
+        )
+        val plan = LocalTaskAdaptivePlanner().createPlan(decomposition)
+        val results = listOf(
+            LocalTaskStepExecutionResult(
+                "analysis", LocalTaskOperation.ANALYZE, LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+                "Нейроны обрабатывают сигналы и формируют ответ", emptyList(), emptyList(), "Проверено",
+            ),
+            LocalTaskStepExecutionResult(
+                "summary", LocalTaskOperation.SUMMARIZE, LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+                "Импульсы передают сигналы между нейронами", emptyList(), emptyList(), "Проверено",
+            ),
+        )
+        val context = LocalTaskMemoryContext(
+            steps = emptyList(), executionResults = results, executionPlan = plan,
+        )
+
+        val audit = LocalTaskAnswerAudit.evaluate(
+            "Нейроны обрабатывают сигналы и формируют ответ. Импульсы передают сигналы между нейронами.",
+            context,
+        )
+
+        assertEquals(LocalTaskAnswerAuditStatus.SUPPORTED_BY_RESULTS, audit.status)
+        assertEquals(1.0, audit.coverage, 0.0001)
+        assertTrue(audit.unsupportedStepIds.isEmpty())
+    }
+
+    @Test
+    fun answerAuditFlagsStepWhoseVerifiedOutputIsMissingFromAnswer() {
+        val decomposition = LocalTaskDecomposition(
+            source = "Проанализируй нейроны и суммируй импульсы",
+            subtasks = listOf(
+                LocalRequestSubtask("analysis", "Проанализируй нейроны", LocalTaskOperation.ANALYZE,
+                    emptyList(), 0, 25),
+                LocalRequestSubtask("summary", "Суммируй импульсы", LocalTaskOperation.SUMMARIZE,
+                    emptyList(), 26, 50),
+            ),
+            isMultiStep = true,
+            truncated = false,
+        )
+        val plan = LocalTaskAdaptivePlanner().createPlan(decomposition)
+        val results = listOf(
+            LocalTaskStepExecutionResult(
+                "analysis", LocalTaskOperation.ANALYZE, LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+                "Нейроны обрабатывают сигналы", emptyList(), emptyList(), "Проверено",
+            ),
+            LocalTaskStepExecutionResult(
+                "summary", LocalTaskOperation.SUMMARIZE, LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+                "Импульсы передают сигналы между нейронами", emptyList(), emptyList(), "Проверено",
+            ),
+        )
+        val context = LocalTaskMemoryContext(
+            steps = emptyList(), executionResults = results, executionPlan = plan,
+        )
+
+        val audit = LocalTaskAnswerAudit.evaluate("Нейроны обрабатывают сигналы.", context)
+
+        assertEquals(LocalTaskAnswerAuditStatus.PARTIALLY_SUPPORTED, audit.status)
+        assertTrue(audit.unsupportedStepIds.contains("summary"))
+    }
+
+    @Test
+    fun answerAuditDoesNotUseUnverifiedOutputsAsEvidence() {
+        val decomposition = LocalTaskDecomposition(
+            source = "Проанализируй нейроны",
+            subtasks = listOf(
+                LocalRequestSubtask("analysis", "Проанализируй нейроны", LocalTaskOperation.ANALYZE,
+                    emptyList(), 0, 25),
+            ),
+            isMultiStep = false,
+            truncated = false,
+        )
+        val plan = LocalTaskAdaptivePlanner().createPlan(decomposition)
+        val result = LocalTaskStepExecutionResult(
+            "analysis", LocalTaskOperation.ANALYZE, LocalTaskStepExecutionStatus.VERIFICATION_FAILED,
+            "Нейроны обрабатывают сигналы", emptyList(), emptyList(), "Не проверено",
+        )
+        val context = LocalTaskMemoryContext(
+            steps = emptyList(), executionResults = listOf(result), executionPlan = plan,
+        )
+
+        val audit = LocalTaskAnswerAudit.evaluate("Нейроны обрабатывают сигналы.", context)
+
+        assertEquals(LocalTaskAnswerAuditStatus.NO_VERIFIED_RESULTS, audit.status)
+    }
+
 }
