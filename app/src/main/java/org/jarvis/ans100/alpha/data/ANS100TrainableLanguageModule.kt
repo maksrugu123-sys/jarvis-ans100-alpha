@@ -288,8 +288,12 @@ class ANS100TrainableLanguageModule(
         examples: List<ANS100ConceptRelationLearner.RelationExample>,
     ): Int {
         check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
-        val candidate = ANS100ConceptRelationLearner()
-        val count = candidate.train(examples)
+        val candidate = ANS100ConceptRelationLearner().also {
+            it.restoreSnapshot(conceptRelations.exportSnapshot())
+        }
+        val previousCount = candidate.relationCount
+        candidate.add(examples)
+        val count = candidate.relationCount - previousCount
         persistCandidate(decoder, conceptAssociations, candidate)
         conceptRelations = candidate
         storageLoaded = true
