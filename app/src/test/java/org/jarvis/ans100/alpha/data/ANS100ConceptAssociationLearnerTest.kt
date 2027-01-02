@@ -70,6 +70,20 @@ class ANS100ConceptAssociationLearnerTest {
     }
 
     @Test
+    fun fullAssociationCorpusRejectsNewDocumentsWithoutThrowing() {
+        val learner = ANS100ConceptAssociationLearner()
+        learner.train(List(4_096) { index -> "concept$index shared" })
+        val beforeDocuments = learner.documentCountForTest()
+        val beforeAssociations = learner.associationCount
+
+        val accepted = learner.addDocuments(listOf("newconcept correction"))
+
+        assertEquals(0, accepted)
+        assertEquals(beforeDocuments, learner.documentCountForTest())
+        assertEquals(beforeAssociations, learner.associationCount)
+    }
+
+    @Test
     fun associationSnapshotRestoresLearnedLinksExactly() {
         val original = ANS100ConceptAssociationLearner()
         original.train(listOf(
