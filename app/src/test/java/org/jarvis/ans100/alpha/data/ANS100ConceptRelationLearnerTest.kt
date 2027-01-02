@@ -122,7 +122,7 @@ class ANS100ConceptRelationLearnerTest {
     }
 
     @Test
-    fun rejectsSentenceWithMultipleKnownRelationsAsAmbiguous() {
+    fun separatesTwoExplicitSubjectsAndTheirKnownRelations() {
         val learner = ANS100ConceptRelationLearner()
         learner.train(
             listOf(
@@ -131,8 +131,12 @@ class ANS100ConceptRelationLearnerTest {
             ),
         )
 
-        assertTrue(
-            learner.extractFromText("Процессор выполняет инструкции и память хранит данные.").isEmpty(),
+        assertEquals(
+            listOf(
+                ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+                ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ),
+            learner.extractFromText("Процессор выполняет инструкции и память хранит данные."),
         )
     }
 
