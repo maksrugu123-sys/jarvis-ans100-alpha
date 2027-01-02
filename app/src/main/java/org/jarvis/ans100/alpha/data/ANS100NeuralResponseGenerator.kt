@@ -395,9 +395,16 @@ class ANS100NeuralResponseGenerator(
             "capability_question", "self_description", "meta_reasoning_question",
             "correction", "greeting", "thanks", "farewell", "action_request",
         )) {
-            val modelContext = buildGenerationContext(history, decisionContext)
-            // With no dialogue history, feed the exact prompt alone.
-            // Untrained memory/analysis markers are deliberately excluded from decoder input.
+            val learnedAssociationContext = sequenceLanguageModule
+                ?.associationContext(clean)
+                .orEmpty()
+            val modelContext = buildGenerationContext(
+                history,
+                decisionContext,
+                learnedAssociationContext,
+            )
+            // With no history, decision, or learned association hints, feed the exact prompt alone.
+            // Statistical associations are explicitly labelled as hints, never verified facts.
             val spikingNeuronIds = neural?.hybridSpikingNeuronIds.orEmpty()
             val spikeEvents = neural?.hybridSpikeEvents.orEmpty()
             val spikeReadoutActive = if (spikeEvents.isNotEmpty()) {
@@ -505,6 +512,7 @@ class ANS100NeuralResponseGenerator(
     internal fun buildGenerationContext(
         history: List<LocalConversationMessage>,
         decisionContext: String = "",
+        learnedAssociationContext: String = "",
     ): String = buildString {
         val recent = history.takeLast(MAX_CONTEXT_HISTORY_MESSAGES)
         if (recent.isNotEmpty()) {
@@ -518,6 +526,10 @@ class ANS100NeuralResponseGenerator(
         if (decisionContext.isNotBlank()) {
             append(" ")
             append(decisionContext.take(MAX_NEURAL_CONTEXT_CHARS))
+        }
+        if (learnedAssociationContext.isNotBlank()) {
+            append(" [learned associations — statistical hints, not verified facts] ")
+            append(learnedAssociationContext.take(MAX_NEURAL_CONTEXT_CHARS))
         }
     }
 
