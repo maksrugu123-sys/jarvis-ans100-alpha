@@ -957,10 +957,15 @@ class LocalConversationCoordinator(
             // Pair the corrected answer only with spikes captured for this exact
             // latest exchange. No generated answer is ever used as supervision.
             runCatching {
-                sequenceLanguageModule?.trainSpikeTokenReadout(
-                    core.latestHybridSpikeEvents(),
-                    corrected,
-                )
+                val spikeEvents = core.latestHybridSpikeEvents()
+                if (spikeEvents.isNotEmpty()) {
+                    sequenceLanguageModule?.trainSpikeTokenReadout(spikeEvents, corrected)
+                } else {
+                    sequenceLanguageModule?.trainSpikeTokenReadout(
+                        core.latestHybridSpikeNeuronIds(),
+                        corrected,
+                    )
+                }
             }
         }
         return result
