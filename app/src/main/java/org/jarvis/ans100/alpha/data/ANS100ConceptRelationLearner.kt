@@ -565,7 +565,9 @@ class ANS100ConceptRelationLearner {
             .distinct().sortedByDescending { it.length }
         val reverseSurfaces = reverseRelationPatterns.keys.sortedByDescending { it.length }
         if (forwardSurfaces.isEmpty() && reverseSurfaces.isEmpty()) return emptyList()
-        val results = LinkedHashSet<RelationExample>()
+        // Keep repeated observations from separate sentences; deduplicate only
+        // within each individual sentence so support counts remain meaningful.
+        val results = ArrayList<RelationExample>()
         // A null role marks ambiguity and prevents older entities from being guessed.
         val antecedentHistory = ArrayList<Pair<String?, String?>>()
         text.split(SENTENCE_BOUNDARY).take(MAX_SENTENCES).forEach { rawSentence ->
