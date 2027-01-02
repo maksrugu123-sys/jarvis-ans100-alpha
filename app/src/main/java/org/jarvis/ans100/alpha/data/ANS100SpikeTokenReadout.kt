@@ -219,7 +219,7 @@ internal class ANS100SpikeTokenReadout {
                     repeat(tokenCount) {
                         val token = input.readUTF()
                         val weight = input.readDouble()
-                        require(token.isNotBlank() && weight.isFinite() && weight in 0.0..MAX_WEIGHT)
+                        require(token.isNotBlank() && weight.isFinite() && weight in (if (magic == SNAPSHOT_MAGIC_V3) -MAX_WEIGHT..MAX_WEIGHT else 0.0..MAX_WEIGHT))
                         require(token !in row)
                         row[token] = weight
                     }
@@ -288,12 +288,12 @@ internal class ANS100SpikeTokenReadout {
             }
         }
         while (temporalWeights.size > MAX_STORED_TEMPORAL_FEATURES) {
-            val leastUsed = temporalWeights.minByOrNull { (_, row) -> row.values.sum() }?.key ?: break
+            val leastUsed = temporalWeights.minByOrNull { (_, row) -> row.values.sumOf { abs(it) } }?.key ?: break
             temporalWeights.remove(leastUsed)
         }
         temporalWeights.values.forEach { row ->
             while (row.size > MAX_TOKENS_PER_FEATURE) {
-                val leastUsed = row.minByOrNull { it.value }?.key ?: break
+                val leastUsed = row.minByOrNull { abs(it.value) }?.key ?: break
                 row.remove(leastUsed)
             }
         }
