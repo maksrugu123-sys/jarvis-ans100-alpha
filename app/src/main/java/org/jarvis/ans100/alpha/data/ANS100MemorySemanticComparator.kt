@@ -10,7 +10,7 @@ import java.util.Locale
 class ANS100MemorySemanticComparator(
     private val maxClaimsPerSide: Int = MAX_CLAIMS_PER_SIDE,
 ) {
-    enum class Source { APPROVED_MEMORY, CURRENT_USER_REQUEST, VERIFIED_TOOL }
+    enum class Source { APPROVED_MEMORY, CURRENT_USER_REQUEST, GENERATED_RESPONSE, VERIFIED_TOOL }
     enum class Polarity { AFFIRMED, DENIED }
 
     data class Claim(
@@ -60,7 +60,7 @@ class ANS100MemorySemanticComparator(
         require(exclusivePredicates.size <= MAX_EXCLUSIVE_PREDICATES)
 
         val safeMemory = memoryClaims.filter { it.source == Source.APPROVED_MEMORY || it.source == Source.VERIFIED_TOOL }
-        val safeRequest = requestClaims.filter { it.source == Source.CURRENT_USER_REQUEST }
+        val safeRequest = requestClaims.filter { it.source == Source.CURRENT_USER_REQUEST || it.source == Source.GENERATED_RESPONSE }
         val skipped = memoryClaims.size - safeMemory.size + requestClaims.size - safeRequest.size
         val exclusive = exclusivePredicates.map(::normalize).toSet()
         val conflicts = LinkedHashMap<String, Conflict>()
