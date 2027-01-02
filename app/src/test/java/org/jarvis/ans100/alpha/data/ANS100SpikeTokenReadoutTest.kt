@@ -181,6 +181,41 @@ class ANS100SpikeTokenReadoutTest {
     }
 
     @Test
+    fun contextualFeedbackDistinguishesTheSameNextTokenByTwoTokenContext() {
+        val readout = ANS100SpikeTokenReadout()
+        val events = listOf(AndroidNeuronSpikeEvent(1_001, 3_000_000L, 1L))
+
+        readout.trainCorrection(
+            events,
+            acceptedTokens = listOf("я", "вижу", "звезду", "ночью", "я", "вижу", "книгу"),
+            rejectedTokens = listOf("я", "вижу", "книгу", "ночью", "я", "вижу", "звезду"),
+        )
+
+        val contextual = readout.contextualTransitionBias()
+        assertTrue(contextual.getValue("я\u001Fвижу\u001Fзвезду") > 0.0)
+        assertTrue(contextual.getValue("я\u001Fвижу\u001Fкнигу") > 0.0)
+        assertTrue(contextual.getValue("вижу\u001Fзвезду\u001Fночью") > 0.0)
+        assertTrue(contextual.getValue("вижу\u001Fкнигу\u001Fночью") > 0.0)
+    }
+
+    @Test
+    fun contextualTransitionsSurviveV5SnapshotRoundTrip() {
+        val original = ANS100SpikeTokenReadout()
+        val events = listOf(AndroidNeuronSpikeEvent(1_101, 4_000_000L, 1L))
+        original.trainCorrection(
+            events,
+            acceptedTokens = listOf("контекст", "задаёт", "продолжение"),
+            rejectedTokens = listOf("контекст", "меняет", "продолжение"),
+        )
+
+        val restored = ANS100SpikeTokenReadout().also {
+            it.restoreSnapshot(original.exportSnapshot())
+        }
+
+        assertEquals(original.contextualTransitionBias(), restored.contextualTransitionBias())
+    }
+
+    @Test
     fun signedFeedbackWeightsSurviveSnapshotRoundTrip() {
         val original = ANS100SpikeTokenReadout()
         val events = listOf(
