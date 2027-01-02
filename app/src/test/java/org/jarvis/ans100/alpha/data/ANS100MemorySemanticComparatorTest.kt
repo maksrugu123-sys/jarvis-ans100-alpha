@@ -64,6 +64,15 @@ class ANS100MemorySemanticComparatorTest {
         assertEquals(0, result.comparedRequestClaims)
     }
 
+    @Test fun generatedResponseClaimsAreComparedAgainstApprovedMemory() {
+        val generated = request().copy(
+            source = ANS100MemorySemanticComparator.Source.GENERATED_RESPONSE,
+        )
+        val result = comparator.compare(listOf(memory()), listOf(generated), setOf("столица"))
+        assertTrue(result.hasConflict)
+        assertEquals(1, result.comparedRequestClaims)
+    }
+
     @Test fun verifiedToolEvidenceCanBeComparedAsMemoryEvidence() {
         val toolClaim = memory().copy(source = ANS100MemorySemanticComparator.Source.VERIFIED_TOOL)
         assertTrue(comparator.compare(listOf(toolClaim), listOf(request()), setOf("столица")).hasConflict)
