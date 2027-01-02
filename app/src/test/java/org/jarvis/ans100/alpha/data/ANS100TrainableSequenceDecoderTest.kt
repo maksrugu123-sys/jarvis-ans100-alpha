@@ -270,11 +270,11 @@ class ANS100TrainableSequenceDecoderTest {
         val decoder = ANS100TrainableSequenceDecoder()
         decoder.train(listOf("проверка памяти процессора"), epochs = 1)
         val bytes = java.util.Base64.getUrlDecoder().decode(decoder.exportSnapshot())
-        java.nio.ByteBuffer.wrap(bytes, 4, 4).putInt(1)
+        java.nio.ByteBuffer.wrap(bytes, 4, 4).putInt(0)
         val previousVersion = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
         try {
             ANS100TrainableSequenceDecoder().restoreSnapshot(previousVersion)
-            throw AssertionError("previous decoder snapshot version must be rejected")
+            throw AssertionError("unknown decoder snapshot version must be rejected")
         } catch (_: IllegalArgumentException) {
             // Expected: only the current decoder snapshot version is supported.
         }
