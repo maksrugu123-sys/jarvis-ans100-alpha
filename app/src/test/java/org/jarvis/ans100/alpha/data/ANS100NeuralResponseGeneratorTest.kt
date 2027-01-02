@@ -1277,4 +1277,41 @@ class ANS100NeuralResponseGeneratorTest {
         assertFalse(ANS100NeuralResponseGenerator.isEligibleLearnedGeneration(unknownPrompt))
     }
 
+
+    @Test
+    fun learnedGenerationQualityReportExplainsAcceptanceAndReturnsBoundedScore() {
+        val generation = ANS100TrainableSequenceDecoder.Generation(
+            text = "Нейроны обрабатывают сигналы.",
+            tokens = listOf("ней", "ро", "ны", "об", "ра", "ба", "ты", "ва", "ют"),
+            meanTokenConfidence = 0.42,
+            stoppedAtEndToken = true,
+            unknownPromptTokenCount = 0,
+        )
+
+        val quality = ANS100NeuralResponseGenerator.evaluateLearnedGeneration(generation)
+
+        assertTrue(quality.accepted)
+        assertTrue(quality.issues.isEmpty())
+        assertTrue(quality.score in 0.58..1.0)
+    }
+
+    @Test
+    fun learnedGenerationQualityReportIdentifiesMultipleWeaknesses() {
+        val generation = ANS100TrainableSequenceDecoder.Generation(
+            text = "да да да да да да",
+            tokens = listOf("да", "да", "да", "да", "да", "да"),
+            meanTokenConfidence = 0.03,
+            stoppedAtEndToken = false,
+            unknownPromptTokenCount = 2,
+        )
+
+        val quality = ANS100NeuralResponseGenerator.evaluateLearnedGeneration(generation)
+
+        assertFalse(quality.accepted)
+        assertTrue(quality.issues.contains("unknown_prompt_tokens"))
+        assertTrue(quality.issues.contains("low_word_diversity"))
+        assertTrue(quality.issues.contains("low_model_confidence"))
+        assertTrue(quality.score in 0.0..1.0)
+    }
+
 }
