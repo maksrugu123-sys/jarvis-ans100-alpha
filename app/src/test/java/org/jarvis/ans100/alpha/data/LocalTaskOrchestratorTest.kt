@@ -350,4 +350,30 @@ class LocalTaskOrchestratorTest {
         assertEquals(LocalTaskAnswerAuditStatus.NO_VERIFIED_RESULTS, audit.status)
     }
 
+    @Test
+    fun answerAuditRejectsAnswerWithNoLexicalSupportFromVerifiedResults() {
+        val decomposition = LocalTaskDecomposition(
+            source = "Проанализируй нейроны",
+            subtasks = listOf(
+                LocalRequestSubtask("analysis", "Проанализируй нейроны", LocalTaskOperation.ANALYZE,
+                    emptyList(), 0, 25),
+            ),
+            isMultiStep = false,
+            truncated = false,
+        )
+        val plan = LocalTaskAdaptivePlanner().createPlan(decomposition)
+        val result = LocalTaskStepExecutionResult(
+            "analysis", LocalTaskOperation.ANALYZE, LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+            "Нейроны обрабатывают сигналы", emptyList(), emptyList(), "Проверено",
+        )
+        val context = LocalTaskMemoryContext(
+            steps = emptyList(), executionResults = listOf(result), executionPlan = plan,
+        )
+
+        val audit = LocalTaskAnswerAudit.evaluate("Сегодня хорошая погода.", context)
+
+        assertEquals(LocalTaskAnswerAuditStatus.UNSUPPORTED_BY_RESULTS, audit.status)
+        assertEquals(0.0, audit.coverage, 0.0001)
+    }
+
 }
