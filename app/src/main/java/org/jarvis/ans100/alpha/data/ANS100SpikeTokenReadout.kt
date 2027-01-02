@@ -83,7 +83,7 @@ internal class ANS100SpikeTokenReadout {
         val negativeUpdates = adjustWeights(
             ordered.mapTo(LinkedHashSet()) { it.neuronId },
             temporalFeatures(ordered),
-            rejected,
+            rejectedOnlyTokens,
             -LEARNING_RATE * REJECTION_MULTIPLIER,
         )
         return positiveUpdates + negativeUpdates + sequenceUpdates + contextualUpdates
