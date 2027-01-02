@@ -147,6 +147,40 @@ class ANS100SpikeTokenReadoutTest {
     }
 
     @Test
+    fun explicitCorrectionLearnsAcceptedAndRejectedTokenOrder() {
+        val readout = ANS100SpikeTokenReadout()
+        val events = listOf(AndroidNeuronSpikeEvent(801, 1_000_000L, 1L))
+
+        readout.trainCorrection(
+            events,
+            acceptedTokens = listOf("я", "выбираю", "верный"),
+            rejectedTokens = listOf("я", "выбираю", "ложный"),
+        )
+
+        val transitions = readout.sequenceTransitionBias()
+        assertTrue(transitions.getValue("я\u001Fвыбираю") > 0.0)
+        assertTrue(transitions.getValue("выбираю\u001Fверный") > 0.0)
+        assertTrue(transitions.getValue("выбираю\u001Fложный") < 0.0)
+    }
+
+    @Test
+    fun sequenceTransitionFeedbackSurvivesV4SnapshotRoundTrip() {
+        val original = ANS100SpikeTokenReadout()
+        val events = listOf(AndroidNeuronSpikeEvent(901, 2_000_000L, 1L))
+        original.trainCorrection(
+            events,
+            acceptedTokens = listOf("сначала", "проверить", "ответ"),
+            rejectedTokens = listOf("сначала", "угадать", "ответ"),
+        )
+
+        val restored = ANS100SpikeTokenReadout().also {
+            it.restoreSnapshot(original.exportSnapshot())
+        }
+
+        assertEquals(original.sequenceTransitionBias(), restored.sequenceTransitionBias())
+    }
+
+    @Test
     fun signedFeedbackWeightsSurviveSnapshotRoundTrip() {
         val original = ANS100SpikeTokenReadout()
         val events = listOf(
