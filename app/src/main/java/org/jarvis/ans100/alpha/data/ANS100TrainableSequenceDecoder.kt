@@ -283,7 +283,7 @@ class ANS100TrainableSequenceDecoder(
         spikeLogitBias: Map<String, Double> = emptyMap(),
         sequenceTransitionBias: Map<String, Double> = emptyMap(),
         contextualTransitionBias: Map<String, Double> = emptyMap(),
-        responseValidator: ((String) -> Boolean)? = null,
+        responseValidator: ((String) -> ResponseValidation)? = null,
     ): Generation {
         check(trained) { "decoder must be trained before generation" }
         require(prompt.isNotBlank() && prompt.length <= MAX_EXAMPLE_CHARS)
@@ -363,7 +363,7 @@ class ANS100TrainableSequenceDecoder(
         sequenceTransitionBias: Map<String, Double>,
         contextualTransitionBias: Map<String, Double>,
         promptContextTokenIds: List<Int>,
-        responseValidator: ((String) -> Boolean)?,
+        responseValidator: ((String) -> ResponseValidation)?,
     ): DecodedSequence {
         var beams = listOf(
             DecodeBeam(
