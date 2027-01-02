@@ -1090,14 +1090,29 @@ class ANS100TrainableLanguageModule(
 
     /** Temporal associations are trained only from an explicitly confirmed correction. */
     @Synchronized
-    fun trainSpikeTokenReadout(spikeEvents: List<AndroidNeuronSpikeEvent>, correctedAnswer: String): Int {
+    fun trainSpikeTokenReadout(spikeEvents: List<AndroidNeuronSpikeEvent>, correctedAnswer: String): Int =
+        trainSpikeTokenReadout(spikeEvents, rejectedAnswer = "", correctedAnswer = correctedAnswer)
+
+    /**
+     * Contrastive learning uses the rejected generated answer only as a negative
+     * label supplied by the user's explicit correction of that exact exchange.
+     */
+    @Synchronized
+    fun trainSpikeTokenReadout(
+        spikeEvents: List<AndroidNeuronSpikeEvent>,
+        rejectedAnswer: String,
+        correctedAnswer: String,
+    ): Int {
         if (!decoder.isTrained || requiresOpenVocabularyUpgrade || spikeEvents.isEmpty()) return 0
         require(spikeEvents.size <= 4_096)
+        require(rejectedAnswer.length <= ANS100TrainableSequenceDecoder.MAX_EXAMPLE_CHARS)
         require(correctedAnswer.isNotBlank() && correctedAnswer.length <= ANS100TrainableSequenceDecoder.MAX_EXAMPLE_CHARS)
         val targetTokens = decoder.tokenizeForSpikeReadout(correctedAnswer)
-        if (targetTokens.isEmpty()) return 0
+        val rejectedTokens = if (rejectedAnswer.isBlank()) emptyList()
+            else decoder.tokenizeForSpikeReadout(rejectedAnswer)
+        if (targetTokens.isEmpty() && rejectedTokens.isEmpty()) return 0
         val candidate = ANS100SpikeTokenReadout().also { it.restoreSnapshot(spikeTokenReadout.exportSnapshot()) }
-        val updated = candidate.train(spikeEvents, targetTokens)
+        val updated = candidate.trainCorrection(spikeEvents, targetTokens, rejectedTokens)
         if (updated == 0) return 0
         persistCandidate(decoder, conceptAssociations, conceptRelations, candidate)
         spikeTokenReadout = candidate
