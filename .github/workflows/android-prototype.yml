@@ -1,7 +1,10 @@
 name: Android first prototype
 
-# Automatic builds are disabled by request. Start this workflow manually from GitHub Actions.
+# Build and test automatically for commits pushed to the active development branch.
 on:
+  push:
+    branches:
+      - experiment/neuron-native-dialogue-v1
   workflow_dispatch:
 
 permissions:
