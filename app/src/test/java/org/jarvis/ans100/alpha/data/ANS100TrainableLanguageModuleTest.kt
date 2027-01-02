@@ -23,6 +23,22 @@ class ANS100TrainableLanguageModuleTest {
     }
 
     @Test
+    fun generatedAnswerValidatorRejectsContradictionWithApprovedMemory() {
+        val module = ANS100TrainableLanguageModule(MemoryStorage())
+        module.trainConceptRelations(
+            listOf(ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции")),
+        )
+        val approved = listOf("Процессор выполняет инструкции.")
+
+        assertTrue(module.validateGeneratedAnswerAgainstApprovedMemory(
+            "Процессор выполняет инструкции.", approved,
+        ))
+        assertTrue(!module.validateGeneratedAnswerAgainstApprovedMemory(
+            "Процессор не выполняет инструкции.", approved,
+        ))
+    }
+
+    @Test
     fun trainedWeightsSurviveModuleRecreation() {
         val storage = MemoryStorage()
         val first = ANS100TrainableLanguageModule(storage)
