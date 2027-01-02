@@ -475,6 +475,10 @@ class JarvisCore(
     /** Exact spikes from the most recently committed dialogue turn; empty when no hybrid pass ran. */
     fun latestHybridSpikeNeuronIds(): Set<Int> = lastDialogueNeuralAnalysis?.hybridSpikingNeuronIds.orEmpty()
 
+    /** Ordered, timestamped spikes from the most recently committed dialogue turn. */
+    fun latestHybridSpikeEvents(): List<AndroidNeuronSpikeEvent> =
+        lastDialogueNeuralAnalysis?.hybridSpikeEvents.orEmpty()
+
     fun status(): JarvisCoreStatus {
         val snapshot = memoryCache.snapshot()
         val signal = lastSignalContext
@@ -954,7 +958,7 @@ class LocalConversationCoordinator(
             // latest exchange. No generated answer is ever used as supervision.
             runCatching {
                 sequenceLanguageModule?.trainSpikeTokenReadout(
-                    core.latestHybridSpikeNeuronIds(),
+                    core.latestHybridSpikeEvents(),
                     corrected,
                 )
             }
