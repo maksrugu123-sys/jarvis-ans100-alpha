@@ -1044,7 +1044,6 @@ class ANS100TrainableLanguageModule(
             sequenceTransitionBias = spikeTokenReadout.sequenceTransitionBias(),
             contextualTransitionBias = spikeTokenReadout.contextualTransitionBias(),
             responseValidator = responseValidator(approvedMemoryTexts),
-            responseValidator = responseValidator(approvedMemoryTexts),
         )
     } else null
 
