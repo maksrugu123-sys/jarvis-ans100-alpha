@@ -347,6 +347,9 @@ class ANS100TrainableLanguageModule(
             it.restoreSnapshot(conceptRelations.exportSnapshot())
         }
         val discoveries = candidate.discoverRelationCandidates(text)
+        // Extract already-supervised phrases before adding discovered phrases;
+        // otherwise the just-confirmed phrase is re-labelled as TEXT_OBSERVATION.
+        val supervised = candidate.learnFromText(text, exclusiveRelations)
         val confirmedDiscoveries = discoveries.filter { proposal ->
             proposal.isConfirmable && candidate.confirmDiscoveredRelation(proposal)
         }
@@ -355,7 +358,6 @@ class ANS100TrainableLanguageModule(
                 proposal.subject, proposal.relation, proposal.objectValue,
             )
         }
-        val supervised = candidate.learnFromText(text, exclusiveRelations)
         val discoveryConflicts = discoveries.filter { it.conflictingObjects.isNotEmpty() }.map { proposal ->
             ANS100ConceptRelationLearner.RelationConflict(
                 subject = proposal.subject,
