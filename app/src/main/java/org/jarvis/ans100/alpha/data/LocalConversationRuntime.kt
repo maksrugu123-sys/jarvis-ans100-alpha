@@ -255,6 +255,8 @@ data class DialogueNeuralAnalysis(
     val hybridDecision: ANS100Decision? = null,
     /** Exact neuron IDs that emitted spikes during the completed hybrid pass. */
     val hybridSpikingNeuronIds: Set<Int> = emptySet(),
+    /** Ordered, timestamped spikes from the same committed hybrid dialogue pass. */
+    val hybridSpikeEvents: List<AndroidNeuronSpikeEvent> = emptyList(),
 ) {
     init {
         require(networkNeuronCount in 0..25_000)
@@ -273,6 +275,9 @@ data class DialogueNeuralAnalysis(
         require(networkOutputScores.values.all { it.isFinite() && it in 0.0..1.0 })
         require(hybridSpikingNeuronIds.size <= 25_000)
         require(hybridSpikingNeuronIds.all { it in 0 until 25_000 })
+        require(hybridSpikeEvents.size <= 4_096)
+        require(hybridSpikeEvents.all { it.neuronId in 0 until 25_000 && it.timestampNs >= 0L && it.spikeSequence > 0L })
+        require(hybridSpikeEvents.zipWithNext().all { (left, right) -> left.timestampNs <= right.timestampNs })
     }
 
     fun toModelContext(): String = buildString {
