@@ -97,7 +97,7 @@ data class AndroidHybridRunTelemetry(
     /** Model time of the timestamp transaction that has just committed. */
     val timestampNs: Long = 0L,
     /** Full count before the UI trace sample is capped for memory safety. */
-    val impulseCount: Int = impulses.size,
+    val impulseCount: Int = 0,
     /** Counters accumulate for the active turn across partial run() calls. */
     val populations: List<AndroidNeuronPopulationActivity>,
     /** Actual events emitted by committed spikes in the most recently committed timestamp. */
