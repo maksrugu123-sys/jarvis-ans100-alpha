@@ -1033,8 +1033,11 @@ class ANS100TrainableLanguageModule(
     fun generate(
         prompt: String,
         spikingNeuronIds: Set<Int> = emptySet(),
+        spikeEvents: List<AndroidNeuronSpikeEvent> = emptyList(),
     ): ANS100TrainableSequenceDecoder.Generation? = if (decoder.isTrained && !requiresOpenVocabularyUpgrade) {
-        decoder.generate(prompt, spikeLogitBias = spikeTokenReadout.logitBias(spikingNeuronIds))
+        val bias = if (spikeEvents.isNotEmpty()) spikeTokenReadout.logitBias(spikeEvents)
+            else spikeTokenReadout.logitBias(spikingNeuronIds)
+        decoder.generate(prompt, spikeLogitBias = bias)
     } else null
 
     /**
@@ -1047,11 +1050,13 @@ class ANS100TrainableLanguageModule(
         prompt: String,
         context: String,
         spikingNeuronIds: Set<Int> = emptySet(),
+        spikeEvents: List<AndroidNeuronSpikeEvent> = emptyList(),
     ): ANS100TrainableSequenceDecoder.Generation? {
         if (!decoder.isTrained || requiresOpenVocabularyUpgrade) return null
         require(prompt.isNotBlank() && prompt.length <= LocalConversationRepository.MAX_MESSAGE_CHARS)
         require(context.length <= MAX_CONTEXT_CHARS)
-        val bias = spikeTokenReadout.logitBias(spikingNeuronIds)
+        val bias = if (spikeEvents.isNotEmpty()) spikeTokenReadout.logitBias(spikeEvents)
+            else spikeTokenReadout.logitBias(spikingNeuronIds)
         return if (context.isBlank()) {
             decoder.generate(prompt, spikeLogitBias = bias)
         } else {
@@ -1059,11 +1064,16 @@ class ANS100TrainableLanguageModule(
         }
     }
 
-    /** Learns only from an explicitly confirmed correction paired with the exact prompt-turn spike IDs. */
+    /** True only when a trained association matches this turn's real spike activity. */
     @Synchronized
     fun hasSpikeTokenAssociations(spikingNeuronIds: Set<Int>): Boolean =
         spikeTokenReadout.logitBias(spikingNeuronIds).isNotEmpty()
 
+    @Synchronized
+    fun hasSpikeTokenAssociations(spikeEvents: List<AndroidNeuronSpikeEvent>): Boolean =
+        spikeTokenReadout.logitBias(spikeEvents).isNotEmpty()
+
+    /** Legacy active-set correction path retained for existing callers. */
     @Synchronized
     fun trainSpikeTokenReadout(spikingNeuronIds: Set<Int>, correctedAnswer: String): Int {
         if (!decoder.isTrained || requiresOpenVocabularyUpgrade || spikingNeuronIds.isEmpty()) return 0
@@ -1072,6 +1082,22 @@ class ANS100TrainableLanguageModule(
         if (targetTokens.isEmpty()) return 0
         val candidate = ANS100SpikeTokenReadout().also { it.restoreSnapshot(spikeTokenReadout.exportSnapshot()) }
         val updated = candidate.train(spikingNeuronIds, targetTokens)
+        if (updated == 0) return 0
+        persistCandidate(decoder, conceptAssociations, conceptRelations, candidate)
+        spikeTokenReadout = candidate
+        return updated
+    }
+
+    /** Temporal associations are trained only from an explicitly confirmed correction. */
+    @Synchronized
+    fun trainSpikeTokenReadout(spikeEvents: List<AndroidNeuronSpikeEvent>, correctedAnswer: String): Int {
+        if (!decoder.isTrained || requiresOpenVocabularyUpgrade || spikeEvents.isEmpty()) return 0
+        require(spikeEvents.size <= 4_096)
+        require(correctedAnswer.isNotBlank() && correctedAnswer.length <= ANS100TrainableSequenceDecoder.MAX_EXAMPLE_CHARS)
+        val targetTokens = decoder.tokenizeForSpikeReadout(correctedAnswer)
+        if (targetTokens.isEmpty()) return 0
+        val candidate = ANS100SpikeTokenReadout().also { it.restoreSnapshot(spikeTokenReadout.exportSnapshot()) }
+        val updated = candidate.train(spikeEvents, targetTokens)
         if (updated == 0) return 0
         persistCandidate(decoder, conceptAssociations, conceptRelations, candidate)
         spikeTokenReadout = candidate
