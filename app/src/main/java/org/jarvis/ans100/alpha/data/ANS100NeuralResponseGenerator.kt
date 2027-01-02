@@ -341,8 +341,6 @@ class ANS100NeuralResponseGenerator(
 
         // Explicit relation memory is a structured answer source, not a decorative
         // note. Prefer it over unconstrained sequence completion for factual questions.
-        val asksForHypothesis = Regex("(гипотез|предположен|проверь|проверить|опроверг)", RegexOption.IGNORE_CASE)
-            .containsMatchIn(clean)
         if ((intent in setOf("question", "explanation") || asksForHypothesis) && selectedMemories.isEmpty()) {
             val relationReasoningAnswer = sequenceLanguageModule?.relationReasoningAnswer(clean)
             if (relationReasoningAnswer != null) {
