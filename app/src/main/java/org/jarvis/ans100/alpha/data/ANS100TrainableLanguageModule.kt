@@ -1221,8 +1221,20 @@ class ANS100TrainableLanguageModule(
         val candidate = newDecoder()
         candidate.restoreSnapshot(decoder.exportSnapshot())
         val report = feedbackTrainer.apply(candidate, feedback, epochs, learningRate) ?: return null
-        persistCandidate(candidate, conceptAssociations)
+
+        // Preserve the existing association corpus and add this explicit
+        // prompt/correction pair as one supervised co-occurrence document.
+        // This lets related concepts become reusable hints for later prompts,
+        // without treating the association as a verified fact or synonym.
+        val associations = ANS100ConceptAssociationLearner().also {
+            it.restoreSnapshot(conceptAssociations.exportSnapshot())
+        }
+        associations.addDocuments(
+            listOf(feedback.prompt.trim() + " " + feedback.correctedContinuation.trim()),
+        )
+        persistCandidate(candidate, associations)
         decoder = candidate
+        conceptAssociations = associations
         storageLoaded = true
         storageError = null
         return report
