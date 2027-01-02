@@ -35,7 +35,7 @@ object AndroidHybridTopologyV2 {
     const val BENCHMARK_DATABASE_NAME = "jarvis_ans100_benchmark_v1.db"
     const val NEURON_COUNT = 25_000
     const val MAX_CONNECTION_COUNT = 100_000
-    const val EXPECTED_CONNECTION_COUNT = 70_500
+    const val EXPECTED_CONNECTION_COUNT = 85_500
     const val CONNECTION_DELAY_NS = 1_000_000L
     const val FEED_FORWARD_WEIGHT = 1.0
     const val CONCEPT_ASSOCIATION_INITIAL_WEIGHT = 0.75
