@@ -3,7 +3,7 @@ package org.jarvis.ans100.alpha.data
 import android.content.Context
 
 /**
- * Version-5 sparse topology with eight explicitly disjoint ANS-100 populations.
+ * Version-6 sparse topology with eight ANS-100 populations and one adaptive expansion population.
  *
  * Legacy candidate and critic populations are split into six isolated lanes:
  * answer/support, answer/conflict, clarification/support, clarification/conflict,
@@ -90,7 +90,7 @@ object AndroidHybridTopologyV2 {
         }
     }
 
-    /** Stable, bounded edge list; the v3 database is never reinterpreted as v4. */
+    /** Stable, bounded edge list; versioned expansion edges are migrated without rewriting learned V5 synapses. */
     internal fun connections(): List<AndroidNeuronConnection> = buildList {
         val evidence = populations[0]
         val association = populations[1]
