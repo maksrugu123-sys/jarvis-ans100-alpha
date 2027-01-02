@@ -329,7 +329,7 @@ object AndroidHybridTopologyV2 {
                 }
                 add(
                     AndroidNeuronConnection(
-                        connectionId = "ans100-v4-$kind-$sourceId-$targetId",
+                        connectionId = "${if (kind.startsWith("expansion-")) "ans100-v6" else "ans100-v4"}-$kind-$sourceId-$targetId",
                         sourceNeuronId = sourceId,
                         targetNeuronId = targetId,
                         delayNs = CONNECTION_DELAY_NS,
