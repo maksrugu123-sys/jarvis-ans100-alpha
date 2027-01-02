@@ -49,6 +49,9 @@ class ANS100NeuralResponseGenerator(
         val decisionMemoryContextPrepared: Boolean = false,
         val learnedQualityScore: Double? = null,
         val learnedQualityIssues: List<String> = emptyList(),
+        val taskCompletionStatus: String? = null,
+        val taskCompletionVerifiedSteps: Int = 0,
+        val taskCompletionPlannedSteps: Int = 0,
     )
 
     data class LearnedGenerationQuality(
@@ -145,7 +148,7 @@ class ANS100NeuralResponseGenerator(
                     usedNeuralReadout = true,
                     confidence = 0.0,
                 )
-                return answer.take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+                return (answer + taskCompletionNote).take(LocalConversationRepository.MAX_MESSAGE_CHARS)
             }
             ANS100DecisionStatus.ABSTAINED -> {
                 val answer = hybridDecision.abstentionReason
@@ -187,6 +190,8 @@ class ANS100NeuralResponseGenerator(
             .distinct()
             .take(MAX_MEMORIES_PER_REPLY)
         val decisionMemoryContextPrepared = selectedDecisionMemoryIds.isNotEmpty()
+        val taskCompletionAudit = parsed.taskMemoryContext?.completionAudit
+        val taskCompletionNote = taskCompletionAudit?.let(::taskCompletionAuditNote).orEmpty()
         val selectedDecisionCandidateId = hybridDecision?.selectedCandidateId
         val selectedDecisionCandidate = hybridDecision?.candidates?.firstOrNull {
             it.candidateId == selectedDecisionCandidateId
@@ -441,13 +446,20 @@ class ANS100NeuralResponseGenerator(
                     confidence = learned.meanTokenConfidence,
                     learnedQualityScore = learnedQuality?.score,
                     learnedQualityIssues = learnedQuality?.issues.orEmpty(),
+            taskCompletionStatus = taskCompletionAudit?.status?.name,
+            taskCompletionVerifiedSteps = taskCompletionAudit?.verifiedStepCount ?: 0,
+            taskCompletionPlannedSteps = taskCompletionAudit?.plannedStepCount ?: 0,
+                    taskCompletionStatus = taskCompletionAudit?.status?.name,
+                    taskCompletionVerifiedSteps = taskCompletionAudit?.verifiedStepCount ?: 0,
+                    taskCompletionPlannedSteps = taskCompletionAudit?.plannedStepCount ?: 0,
                     selectedDecisionCandidateId = hybridDecision?.selectedCandidateId,
                     selectedDecisionEvidenceIds = selectedDecisionEvidenceIds,
                     decisionContextPrepared = decisionContext.isNotBlank(),
                     selectedDecisionMemoryIds = selectedDecisionMemoryIds,
                     decisionMemoryContextPrepared = decisionMemoryContextPrepared,
                 )
-                return learned.text.replaceFirstChar { it.uppercase(Locale.ROOT) }
+                return (learned.text.replaceFirstChar { it.uppercase(Locale.ROOT) } + taskCompletionNote)
+                    .take(LocalConversationRepository.MAX_MESSAGE_CHARS)
             }
         }
         val source = when {
@@ -810,6 +822,20 @@ class ANS100NeuralResponseGenerator(
         TOKEN.findAll(normalize(value)).map { it.value }.filterNot { it in STOP_WORDS }.toSet()
 
     companion object {
+        /**
+         * Reports the machine-audited execution status in the final answer.
+         * This checks plan steps and dependency handoffs, not semantic truth of prose.
+         */
+        internal fun taskCompletionAuditNote(audit: LocalTaskCompletionAudit): String =
+            when (audit.status) {
+                LocalTaskCompletionStatus.VERIFIED_COMPLETE ->
+                    "\n\nПроверка выполнения плана: подтверждены все " + audit.plannedStepCount + " этапов и их зарегистрированные зависимости. Это не доказывает истинность каждого утверждения ответа."
+                LocalTaskCompletionStatus.INCOMPLETE ->
+                    "\n\nПроверка выполнения задачи: подтверждено " + audit.verifiedStepCount + " из " + audit.plannedStepCount + " этапов. Полное решение не подтверждено; отсутствуют или не прошли проверку шаги: " + (audit.missingStepIds + audit.failedStepIds).distinct().take(8).joinToString(", ") + "."
+                LocalTaskCompletionStatus.INVALID_PLAN ->
+                    "\n\nПроверка выполнения задачи: план признан некорректным. Выполнение не считается подтверждённым."
+                LocalTaskCompletionStatus.NO_PLAN -> ""
+            }
         /**
          * Rejects outputs that are technically decodable but too weak to present
          * as a learned answer. Confidence is only a model score, not factual
