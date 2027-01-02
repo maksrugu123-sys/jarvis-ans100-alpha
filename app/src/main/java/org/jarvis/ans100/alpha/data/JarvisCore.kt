@@ -959,7 +959,7 @@ class LocalConversationCoordinator(
             runCatching {
                 val spikeEvents = core.latestHybridSpikeEvents()
                 if (spikeEvents.isNotEmpty()) {
-                    sequenceLanguageModule?.trainSpikeTokenReadout(spikeEvents, corrected)
+                    sequenceLanguageModule?.trainSpikeTokenReadout(spikeEvents, exchange[1].text, corrected)
                 } else {
                     sequenceLanguageModule?.trainSpikeTokenReadout(
                         core.latestHybridSpikeNeuronIds(),
