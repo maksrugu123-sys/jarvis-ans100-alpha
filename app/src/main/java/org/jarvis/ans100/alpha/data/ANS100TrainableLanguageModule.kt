@@ -1061,6 +1061,10 @@ class ANS100TrainableLanguageModule(
 
     /** Learns only from an explicitly confirmed correction paired with the exact prompt-turn spike IDs. */
     @Synchronized
+    fun hasSpikeTokenAssociations(spikingNeuronIds: Set<Int>): Boolean =
+        spikeTokenReadout.logitBias(spikingNeuronIds).isNotEmpty()
+
+    @Synchronized
     fun trainSpikeTokenReadout(spikingNeuronIds: Set<Int>, correctedAnswer: String): Int {
         if (!decoder.isTrained || requiresOpenVocabularyUpgrade || spikingNeuronIds.isEmpty()) return 0
         require(correctedAnswer.isNotBlank() && correctedAnswer.length <= ANS100TrainableSequenceDecoder.MAX_EXAMPLE_CHARS)
@@ -1106,6 +1110,7 @@ class ANS100TrainableLanguageModule(
         decoder = newDecoder()
         conceptAssociations = ANS100ConceptAssociationLearner()
         conceptRelations = ANS100ConceptRelationLearner()
+        spikeTokenReadout = ANS100SpikeTokenReadout()
         storageLoaded = false
         storageError = null
         requiresOpenVocabularyUpgrade = false
