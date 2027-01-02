@@ -241,14 +241,18 @@ class ANS100TrainableSequenceDecoder(
      * Continues a prompt through the learned recurrent state and predicts tokens
      * autoregressively. Greedy decoding is deterministic and bounded.
      */
-    fun generate(prompt: String, maxNewTokens: Int = DEFAULT_MAX_NEW_TOKENS): Generation {
+    fun generate(
+        prompt: String,
+        maxNewTokens: Int = DEFAULT_MAX_NEW_TOKENS,
+        spikeLogitBias: Map<String, Double> = emptyMap(),
+    ): Generation {
         check(trained) { "decoder must be trained before generation" }
         require(prompt.isNotBlank() && prompt.length <= MAX_EXAMPLE_CHARS)
         require(maxNewTokens in 1..MAX_GENERATION_TOKENS)
 
         val promptTokens = tokenize(prompt).takeLast(MAX_TOKENS_PER_EXAMPLE)
         require(promptTokens.isNotEmpty()) { "prompt contains no usable tokens" }
-        return generateFromTokens(promptTokens, maxNewTokens)
+        return generateFromTokens(promptTokens, maxNewTokens, spikeLogitBias)
     }
 
     /**
@@ -260,6 +264,7 @@ class ANS100TrainableSequenceDecoder(
         prompt: String,
         context: String,
         maxNewTokens: Int = DEFAULT_MAX_NEW_TOKENS,
+        spikeLogitBias: Map<String, Double> = emptyMap(),
     ): Generation {
         check(trained) { "decoder must be trained before generation" }
         require(prompt.isNotBlank() && prompt.length <= MAX_EXAMPLE_CHARS)
@@ -273,18 +278,19 @@ class ANS100TrainableSequenceDecoder(
         } else {
             tokenize(context).takeLast(remainingContextTokens)
         }
-        return generateFromTokens(contextTokens + promptTokens, maxNewTokens)
+        return generateFromTokens(contextTokens + promptTokens, maxNewTokens, spikeLogitBias)
     }
 
     private fun generateFromTokens(
         promptTokens: List<String>,
         maxNewTokens: Int,
+        spikeLogitBias: Map<String, Double>,
     ): Generation {
         var hidden = DoubleArray(hiddenSize)
         hidden = step(BOS_ID, hidden)
         promptTokens.forEach { token -> hidden = step(tokenToId[token] ?: UNK_ID, hidden) }
         val unknownPromptTokenCount = promptTokens.count { it == UNK_TOKEN || it !in tokenToId }
-        val decoded = beamDecode(hidden, maxNewTokens, DEFAULT_BEAM_WIDTH)
+        val decoded = beamDecode(hidden, maxNewTokens, DEFAULT_BEAM_WIDTH, spikeLogitBias)
         val generated = decoded.tokenIds.map { vocabulary[it] }
         return Generation(
             text = detokenize(generated),
@@ -318,6 +324,7 @@ class ANS100TrainableSequenceDecoder(
         initialHidden: DoubleArray,
         maxNewTokens: Int,
         beamWidth: Int,
+        spikeLogitBias: Map<String, Double>,
     ): DecodedSequence {
         var beams = listOf(
             DecodeBeam(
@@ -335,6 +342,12 @@ class ANS100TrainableSequenceDecoder(
                     candidates += beam
                 } else {
                     val adjustedLogits = logits(beam.hidden)
+                    spikeLogitBias.forEach { (token, bias) ->
+                        val tokenId = tokenToId[token]
+                        if (tokenId != null && tokenId !in RESERVED_TOKENS.indices && bias.isFinite()) {
+                            adjustedLogits[tokenId] += bias.coerceIn(-MAX_SPIKE_LOGIT_BIAS, MAX_SPIKE_LOGIT_BIAS)
+                        }
+                    }
                     beam.tokenIds.toSet().forEach { usedId ->
                         adjustedLogits[usedId] -= REPEATED_TOKEN_LOGIT_PENALTY
                     }
@@ -708,6 +721,9 @@ class ANS100TrainableSequenceDecoder(
         }
     }
 
+    internal fun tokenizeForSpikeReadout(value: String): List<String> =
+        if (!trained || value.isBlank()) emptyList() else tokenize(value).filter { it in tokenToId && it !in RESERVED_TOKENS }
+
     private fun detokenize(tokens: List<String>): String {
         if (tokenizerMode == TOKENIZER_SUBWORD) {
             val result = StringBuilder()
@@ -842,6 +858,7 @@ class ANS100TrainableSequenceDecoder(
         const val DEFAULT_LEARNING_RATE = 0.04
         const val DEFAULT_MAX_NEW_TOKENS = 24
         const val DEFAULT_BEAM_WIDTH = 3
+        private const val MAX_SPIKE_LOGIT_BIAS = 2.0
         private const val REPEATED_TOKEN_LOGIT_PENALTY = 0.45
         private const val REPEATED_BIGRAM_LOGIT_PENALTY = 0.65
         private const val MIN_TOKEN_PROBABILITY = 1e-12
