@@ -829,9 +829,9 @@ class ANS100NeuralResponseGenerator(
         internal fun taskCompletionAuditNote(audit: LocalTaskCompletionAudit): String =
             when (audit.status) {
                 LocalTaskCompletionStatus.VERIFIED_COMPLETE ->
-                    "\n\nПроверка выполнения плана: подтверждены все " + audit.plannedStepCount + " этапов и их зарегистрированные зависимости. Это не доказывает истинность каждого утверждения ответа."
+                    "\n\nПроверка выполнения плана: подтверждены все этапы (" + audit.verifiedStepCount + "/" + audit.plannedStepCount + ") и их зарегистрированные зависимости. Это не доказывает истинность каждого утверждения ответа."
                 LocalTaskCompletionStatus.INCOMPLETE ->
-                    "\n\nПроверка выполнения задачи: подтверждено " + audit.verifiedStepCount + " из " + audit.plannedStepCount + " этапов. Полное решение не подтверждено; отсутствуют или не прошли проверку шаги: " + (audit.missingStepIds + audit.failedStepIds).distinct().take(8).joinToString(", ") + "."
+                    "\n\nПроверка выполнения задачи: подтверждено " + audit.verifiedStepCount + " из " + audit.plannedStepCount + " этапов. Полное решение не подтверждено; отсутствуют или не прошли проверку шаги: " + (audit.missingStepIds + audit.failedStepIds + audit.missingDependencyHandoffs).distinct().take(8).joinToString(", ") + "."
                 LocalTaskCompletionStatus.INVALID_PLAN ->
                     "\n\nПроверка выполнения задачи: план признан некорректным. Выполнение не считается подтверждённым."
                 LocalTaskCompletionStatus.NO_PLAN -> ""
