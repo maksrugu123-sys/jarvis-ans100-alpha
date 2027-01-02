@@ -526,10 +526,14 @@ class ANS100ConceptRelationLearnerTest {
             ANS100ConceptRelationLearner.RelationExample("контроллер", "запускает", "задачи"),
         ))
 
-        assertTrue(
+        assertEquals(
+            listOf(
+                ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкции"),
+                ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ),
             learner.extractFromText(
                 "Процессор выполняет инструкции, а память хранит данные. Он запускает задачи.",
-            ).isEmpty(),
+            ),
         )
         assertTrue(
             learner.extractFromText(
