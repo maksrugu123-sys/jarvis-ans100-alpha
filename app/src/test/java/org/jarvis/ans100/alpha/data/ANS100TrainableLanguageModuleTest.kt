@@ -588,4 +588,21 @@ class ANS100TrainableLanguageModuleTest {
         })
     }
 
+    @Test
+    fun supervisedSpikeTokenReadoutPersistsAndConditionsGeneration() {
+        val storage = MemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        module.trainPairs(List(8) { "кот" to "кошка ест рыбу." }, epochs = 40)
+
+        val spikes = setOf(44, 45, 46)
+        assertTrue(module.trainSpikeTokenReadout(spikes, "кошка ест рыбу.") > 0)
+        assertTrue(module.hasSpikeTokenAssociations(spikes))
+        assertNotNull(module.generateWithContext("кот", "", spikes))
+        assertNotNull(storage.snapshot)
+
+        val restored = ANS100TrainableLanguageModule(storage)
+        assertTrue(restored.hasSpikeTokenAssociations(spikes))
+        assertNotNull(restored.generateWithContext("кот", "", spikes))
+    }
+
 }
