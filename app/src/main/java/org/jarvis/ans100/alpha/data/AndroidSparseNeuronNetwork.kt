@@ -111,7 +111,7 @@ data class AndroidNeuronRunResult(
     val pendingEvents: Int,
     val budgetExhausted: Boolean,
     val currentTimeNs: Long,
-    /** Present only when this database matches the versioned eight-population hybrid topology. */
+    /** Present only when this database matches the versioned hybrid topology. */
     val hybridTelemetry: AndroidHybridRunTelemetry? = null,
     /** Synapses whose propagated event reached a neuron that spiked in this run. */
     val activatedConnectionIds: Set<String> = emptySet(),
@@ -120,7 +120,7 @@ data class AndroidNeuronRunResult(
 )
 
 private fun connectionIdFromPropagatedEvent(eventId: String): String? =
-    Regex("^spike-\\d+-\\d+-(ans100-v4-[A-Za-z0-9._:-]+|ans100-v5-grown-association-[A-Za-z0-9._:-]+|ans100-v9-canonical-readout-[A-Za-z0-9._:-]+)$")
+    Regex("^spike-\\d+-\\d+-(ans100-v4-[A-Za-z0-9._:-]+|ans100-v6-[A-Za-z0-9._:-]+|ans100-v5-grown-association-[A-Za-z0-9._:-]+|ans100-v9-canonical-readout-[A-Za-z0-9._:-]+)$")
         .matchEntire(eventId)?.groupValues?.get(1)
 
 open class AndroidNeuronNetworkException(message: String) : IllegalStateException(message)
