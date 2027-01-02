@@ -51,6 +51,10 @@ internal class ANS100SpikeTokenReadout {
         val accepted = acceptedTokens.filter { it.isNotBlank() }.take(MAX_TARGET_TOKENS)
         val rejected = rejectedTokens.filter { it.isNotBlank() && it !in accepted.toSet() }
             .take(MAX_TARGET_TOKENS)
+        if (spikeEvents.isEmpty() || (accepted.isEmpty() && rejected.isEmpty())) return 0
+        // Every trusted correction is one consolidation cycle: old weak evidence
+        // fades slightly, while the current pattern is reinforced immediately below.
+        decayUnreinforcedAssociations()
         val positiveUpdates = train(spikeEvents, accepted)
         if (spikeEvents.isEmpty() || rejected.isEmpty()) return positiveUpdates
         val ordered = boundedOrderedEvents(spikeEvents)
@@ -61,6 +65,25 @@ internal class ANS100SpikeTokenReadout {
             -LEARNING_RATE * REJECTION_MULTIPLIER,
         )
         return positiveUpdates + negativeUpdates
+    }
+
+    /**
+     * Bounded, feedback-driven forgetting. No wall-clock decay or self-reward:
+     * this runs only when an explicit user correction is applied.
+     */
+    private fun decayUnreinforcedAssociations() {
+        fun decay(rows: MutableMap<*, LinkedHashMap<String, Double>>) {
+            rows.values.forEach { row ->
+                row.entries.toList().forEach { (token, weight) ->
+                    val next = weight * ASSOCIATION_DECAY
+                    if (abs(next) < MIN_RETAINED_WEIGHT) row.remove(token)
+                    else row[token] = next
+                }
+            }
+            rows.entries.removeAll { it.value.isEmpty() }
+        }
+        decay(weights)
+        decay(temporalWeights)
     }
 
     private fun adjustWeights(
@@ -315,6 +338,8 @@ internal class ANS100SpikeTokenReadout {
         private const val MAX_SNAPSHOT_CHARS = 4 * 1024 * 1024
         private const val LEARNING_RATE = 0.25
         private const val REJECTION_MULTIPLIER = 1.5
+        private const val ASSOCIATION_DECAY = 0.995
+        private const val MIN_RETAINED_WEIGHT = 0.01
         private const val MAX_WEIGHT = 32.0
         private const val MAX_LOGIT_BIAS = 2.0
     }
