@@ -58,7 +58,7 @@ internal class ANS100SpikeTokenReadout {
             ordered.mapTo(LinkedHashSet()) { it.neuronId },
             temporalFeatures(ordered),
             rejected,
-            -LEARNING_RATE,
+            -LEARNING_RATE * REJECTION_MULTIPLIER,
         )
         return positiveUpdates + negativeUpdates
     }
@@ -314,6 +314,7 @@ internal class ANS100SpikeTokenReadout {
         private const val MAX_FEATURE_CHARS = 64
         private const val MAX_SNAPSHOT_CHARS = 4 * 1024 * 1024
         private const val LEARNING_RATE = 0.25
+        private const val REJECTION_MULTIPLIER = 1.5
         private const val MAX_WEIGHT = 32.0
         private const val MAX_LOGIT_BIAS = 2.0
     }
