@@ -508,7 +508,6 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                                 glowEnabled = glowEnabled,
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                             )
-                        }
                         1 -> {
                         LocalMemoryPanel(
                             state = ui.localMemory,
