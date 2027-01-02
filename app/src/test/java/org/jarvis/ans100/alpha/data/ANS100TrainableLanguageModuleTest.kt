@@ -112,6 +112,28 @@ class ANS100TrainableLanguageModuleTest {
     }
 
     @Test
+    fun explicitCorrectionFineTunesAndPersistsTheRecurrentDecoder() {
+        val storage = MemoryStorage()
+        val module = ANS100TrainableLanguageModule(storage)
+        module.trainPairs(List(8) { "кот" to "ест рыбу." }, epochs = 30)
+        val before = storage.snapshot
+
+        val report = module.applyFeedback(
+            ANS100SequenceFeedbackTrainer.Feedback(
+                prompt = "кот",
+                correctedContinuation = "ест рыбу.",
+                source = ANS100SequenceFeedbackTrainer.Source.EXPLICIT_USER_CORRECTION,
+            ),
+        )
+
+        assertNotNull(report)
+        assertTrue(storage.snapshot != before)
+        val restored = ANS100TrainableLanguageModule(storage)
+        assertTrue(restored.status().trained)
+        assertNotNull(restored.generate("кот"))
+    }
+
+    @Test
     fun modelGeneratedFeedbackIsIgnored() {
         val storage = MemoryStorage()
         val module = ANS100TrainableLanguageModule(storage)
