@@ -1041,6 +1041,7 @@ class ANS100TrainableLanguageModule(
             prompt,
             spikeLogitBias = bias,
             sequenceTransitionBias = spikeTokenReadout.sequenceTransitionBias(),
+            contextualTransitionBias = spikeTokenReadout.contextualTransitionBias(),
         )
     } else null
 
@@ -1066,6 +1067,7 @@ class ANS100TrainableLanguageModule(
                 prompt,
                 spikeLogitBias = bias,
                 sequenceTransitionBias = spikeTokenReadout.sequenceTransitionBias(),
+            contextualTransitionBias = spikeTokenReadout.contextualTransitionBias(),
             )
         } else {
             decoder.generateWithContext(
@@ -1073,6 +1075,7 @@ class ANS100TrainableLanguageModule(
                 context,
                 spikeLogitBias = bias,
                 sequenceTransitionBias = spikeTokenReadout.sequenceTransitionBias(),
+            contextualTransitionBias = spikeTokenReadout.contextualTransitionBias(),
             )
         }
     }
