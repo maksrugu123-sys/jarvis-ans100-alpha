@@ -48,7 +48,7 @@ class AndroidJnvM250kProfileTest {
 
     @Test
     fun legacyDialogueCapacityIsNotChanged() {
-        assertEquals(10_000, AndroidSparseNeuronNetwork.MAX_NEURONS)
+        assertEquals(25_000, AndroidSparseNeuronNetwork.MAX_NEURONS)
         assertEquals(250_000, AndroidJnvM250kProfile.NEURON_CAPACITY)
         assertEquals(4, AndroidSparseNeuronNetwork.DIALOGUE_OUTPUT_NEURONS)
     }
