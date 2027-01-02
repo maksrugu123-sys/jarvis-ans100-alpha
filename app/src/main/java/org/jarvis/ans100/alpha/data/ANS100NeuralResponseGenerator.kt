@@ -829,20 +829,7 @@ class ANS100NeuralResponseGenerator(
         )
         val notes = buildString {
             if (completion != null) append(taskCompletionAuditNote(completion))
-            when (contentAudit.status) {
-                LocalTaskAnswerAuditStatus.SUPPORTED_BY_RESULTS ->
-                    append("\\n\\nСверка содержания: ключевые термины ответа найдены в проверенных результатах подзадач (лексическое совпадение; не доказательство смысловой эквивалентности).")
-                LocalTaskAnswerAuditStatus.PARTIALLY_SUPPORTED ->
-                    append("\\n\\nСверка содержания: ответ отражает результаты не всех этапов. Недостаточно отражены этапы: ")
-                        .append(contentAudit.unsupportedStepIds.joinToString(", ")).append(". Проверь, не пропущены ли важные выводы.")
-                LocalTaskAnswerAuditStatus.UNSUPPORTED_BY_RESULTS ->
-                    append("\\n\\nСверка содержания: не найдено лексических подтверждений ответа в результатах выполненных этапов. Ответ нельзя считать подтверждённым этими результатами.")
-                LocalTaskAnswerAuditStatus.NO_VERIFIED_RESULTS ->
-                    append("\\n\\nСверка содержания невозможна: нет подтверждённых результатов подзадач.")
-                LocalTaskAnswerAuditStatus.INSUFFICIENT_TEXT ->
-                    append("\\n\\nСверка содержания невозможна: в результатах слишком мало проверяемого текста.")
-                LocalTaskAnswerAuditStatus.NO_PLAN -> Unit
-            }
+            append(taskAnswerAuditNote(contentAudit))
         }
         return (answer + notes).take(LocalConversationRepository.MAX_MESSAGE_CHARS)
     }
@@ -852,6 +839,22 @@ class ANS100NeuralResponseGenerator(
          * Reports the machine-audited execution status in the final answer.
          * This checks plan steps and dependency handoffs, not semantic truth of prose.
          */
+        internal fun taskAnswerAuditNote(audit: LocalTaskAnswerAudit): String =
+            when (audit.status) {
+                LocalTaskAnswerAuditStatus.SUPPORTED_BY_RESULTS ->
+                    "\n\nСверка содержания: ключевые термины ответа найдены в проверенных результатах подзадач (лексическое совпадение; не доказательство смысловой эквивалентности)."
+                LocalTaskAnswerAuditStatus.PARTIALLY_SUPPORTED ->
+                    "\n\nСверка содержания: ответ отражает результаты не всех этапов. Недостаточно отражены этапы: " +
+                        audit.unsupportedStepIds.joinToString(", ") + ". Проверь, не пропущены ли важные выводы."
+                LocalTaskAnswerAuditStatus.UNSUPPORTED_BY_RESULTS ->
+                    "\n\nСверка содержания: не найдено лексических подтверждений ответа в результатах выполненных этапов. Ответ нельзя считать подтверждённым этими результатами."
+                LocalTaskAnswerAuditStatus.NO_VERIFIED_RESULTS ->
+                    "\n\nСверка содержания невозможна: нет подтверждённых результатов подзадач."
+                LocalTaskAnswerAuditStatus.INSUFFICIENT_TEXT ->
+                    "\n\nСверка содержания невозможна: в результатах слишком мало проверяемого текста."
+                LocalTaskAnswerAuditStatus.NO_PLAN -> ""
+            }
+
         internal fun taskCompletionAuditNote(audit: LocalTaskCompletionAudit): String =
             when (audit.status) {
                 LocalTaskCompletionStatus.VERIFIED_COMPLETE ->
