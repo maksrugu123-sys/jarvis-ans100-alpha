@@ -364,6 +364,7 @@ class ANS100TrainableSequenceDecoder(
         contextualTransitionBias: Map<String, Double>,
         promptContextTokenIds: List<Int>,
         responseValidator: ((String) -> ResponseValidation)?,
+        contradictionPenaltyTokenIds: Set<Int> = emptySet(),
     ): DecodedSequence {
         var beams = listOf(
             DecodeBeam(
