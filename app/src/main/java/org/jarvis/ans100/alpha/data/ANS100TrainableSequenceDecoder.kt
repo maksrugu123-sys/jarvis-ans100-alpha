@@ -247,6 +247,7 @@ class ANS100TrainableSequenceDecoder(
         spikeLogitBias: Map<String, Double> = emptyMap(),
         sequenceTransitionBias: Map<String, Double> = emptyMap(),
         contextualTransitionBias: Map<String, Double> = emptyMap(),
+        responseValidator: ((String) -> Boolean)? = null,
     ): Generation {
         check(trained) { "decoder must be trained before generation" }
         require(prompt.isNotBlank() && prompt.length <= MAX_EXAMPLE_CHARS)
@@ -254,7 +255,10 @@ class ANS100TrainableSequenceDecoder(
 
         val promptTokens = tokenize(prompt).takeLast(MAX_TOKENS_PER_EXAMPLE)
         require(promptTokens.isNotEmpty()) { "prompt contains no usable tokens" }
-        return generateFromTokens(promptTokens, maxNewTokens, spikeLogitBias, sequenceTransitionBias, contextualTransitionBias)
+        return generateFromTokens(
+            promptTokens, maxNewTokens, spikeLogitBias, sequenceTransitionBias,
+            contextualTransitionBias, responseValidator,
+        )
     }
 
     /**
@@ -269,6 +273,7 @@ class ANS100TrainableSequenceDecoder(
         spikeLogitBias: Map<String, Double> = emptyMap(),
         sequenceTransitionBias: Map<String, Double> = emptyMap(),
         contextualTransitionBias: Map<String, Double> = emptyMap(),
+        responseValidator: ((String) -> Boolean)? = null,
     ): Generation {
         check(trained) { "decoder must be trained before generation" }
         require(prompt.isNotBlank() && prompt.length <= MAX_EXAMPLE_CHARS)
@@ -282,7 +287,10 @@ class ANS100TrainableSequenceDecoder(
         } else {
             tokenize(context).takeLast(remainingContextTokens)
         }
-        return generateFromTokens(contextTokens + promptTokens, maxNewTokens, spikeLogitBias, sequenceTransitionBias, contextualTransitionBias)
+        return generateFromTokens(
+            contextTokens + promptTokens, maxNewTokens, spikeLogitBias, sequenceTransitionBias,
+            contextualTransitionBias, responseValidator,
+        )
     }
 
     private fun generateFromTokens(
@@ -291,6 +299,7 @@ class ANS100TrainableSequenceDecoder(
         spikeLogitBias: Map<String, Double>,
         sequenceTransitionBias: Map<String, Double>,
         contextualTransitionBias: Map<String, Double>,
+        responseValidator: ((String) -> Boolean)?,
     ): Generation {
         var hidden = DoubleArray(hiddenSize)
         hidden = step(BOS_ID, hidden)
@@ -305,6 +314,7 @@ class ANS100TrainableSequenceDecoder(
             sequenceTransitionBias,
             contextualTransitionBias,
             promptContextTokenIds,
+            responseValidator,
         )
         val generated = decoded.tokenIds.map { vocabulary[it] }
         return Generation(
@@ -343,6 +353,7 @@ class ANS100TrainableSequenceDecoder(
         sequenceTransitionBias: Map<String, Double>,
         contextualTransitionBias: Map<String, Double>,
         promptContextTokenIds: List<Int>,
+        responseValidator: ((String) -> Boolean)?,
     ): DecodedSequence {
         var beams = listOf(
             DecodeBeam(
@@ -436,8 +447,13 @@ class ANS100TrainableSequenceDecoder(
                 .take(beamWidth)
             if (beams.all { it.ended }) break
         }
-        val best = beams.maxByOrNull(::beamRankingScore)
-            ?: DecodeBeam(initialHidden, emptyList(), 0.0, 0.0, false)
+        val best = beams.sortedByDescending(::beamRankingScore).firstOrNull { candidate ->
+            responseValidator?.let { validator ->
+                runCatching {
+                    validator(detokenize(candidate.tokenIds.map { vocabulary[it] }))
+                }.getOrDefault(false)
+            } ?: true
+        } ?: DecodeBeam(initialHidden, emptyList(), 0.0, 0.0, false)
         val meanConfidence = if (best.tokenIds.isEmpty()) 0.0 else
             exp(best.confidenceLogSum / best.tokenIds.size).coerceIn(0.0, 1.0)
         return DecodedSequence(best.tokenIds, meanConfidence, best.ended)
