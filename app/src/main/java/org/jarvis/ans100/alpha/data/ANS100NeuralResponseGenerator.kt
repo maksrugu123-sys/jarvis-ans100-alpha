@@ -47,6 +47,14 @@ class ANS100NeuralResponseGenerator(
         val decisionContextPrepared: Boolean = false,
         val selectedDecisionMemoryIds: List<String> = emptyList(),
         val decisionMemoryContextPrepared: Boolean = false,
+        val learnedQualityScore: Double? = null,
+        val learnedQualityIssues: List<String> = emptyList(),
+    )
+
+    data class LearnedGenerationQuality(
+        val score: Double,
+        val accepted: Boolean,
+        val issues: List<String>,
     )
 
     @Volatile
@@ -373,6 +381,7 @@ class ANS100NeuralResponseGenerator(
             }
         }
 
+        var learnedQuality: LearnedGenerationQuality? = null
         // Prefer learned token-by-token generation only after the decoder has
         // been explicitly trained and its output passes conservative bounds.
         // Critical capability/correction paths remain deterministic and inspectable.
@@ -414,7 +423,8 @@ class ANS100NeuralResponseGenerator(
                 )
                 return "Варианты ответа противоречат одобренным сведениям. Уточни, какое из сохранённых утверждений верно."
             }
-            if (learned != null && isEligibleLearnedGeneration(learned)) {
+            learnedQuality = learned?.let(::evaluateLearnedGeneration)
+            if (learned != null && learnedQuality?.accepted == true) {
                 lastTrace = GenerationTrace(
                     strategy = "learned_sequence_generation",
                     source = when {
@@ -428,6 +438,8 @@ class ANS100NeuralResponseGenerator(
                     usedTransferRepresentationIds = emptyList(),
                     usedNeuralReadout = true,
                     confidence = learned.meanTokenConfidence,
+                    learnedQualityScore = learnedQuality?.score,
+                    learnedQualityIssues = learnedQuality?.issues.orEmpty(),
                     selectedDecisionCandidateId = hybridDecision?.selectedCandidateId,
                     selectedDecisionEvidenceIds = selectedDecisionEvidenceIds,
                     decisionContextPrepared = decisionContext.isNotBlank(),
@@ -473,6 +485,8 @@ class ANS100NeuralResponseGenerator(
             decisionContextPrepared = decisionContext.isNotBlank(),
             selectedDecisionMemoryIds = selectedDecisionMemoryIds,
             decisionMemoryContextPrepared = decisionMemoryContextPrepared,
+            learnedQualityScore = learnedQuality?.score,
+            learnedQualityIssues = learnedQuality?.issues.orEmpty(),
         )
         return answer.take(LocalConversationRepository.MAX_MESSAGE_CHARS)
     }
@@ -800,19 +814,51 @@ class ANS100NeuralResponseGenerator(
          * as a learned answer. Confidence is only a model score, not factual
          * certainty; the repetition and size checks catch degenerate sequences.
          */
+        internal fun evaluateLearnedGeneration(
+            generation: ANS100TrainableSequenceDecoder.Generation,
+        ): LearnedGenerationQuality {
+            val text = generation.text.trim()
+            val words = Regex("[\\p{L}\\p{N}]+")
+                .findAll(text.lowercase(Locale.ROOT).replace('ё', 'е'))
+                .map { it.value }
+                .toList()
+            val distinctWords = words.distinct().size
+            val diversity = if (words.isEmpty()) 0.0 else distinctWords.toDouble() / words.size
+            val maxWordFrequency = words.groupingBy { it }.eachCount().values.maxOrNull() ?: 0
+            val repetitionRatio = if (words.isEmpty()) 1.0 else maxWordFrequency.toDouble() / words.size
+            val hasSentenceEnding = text.lastOrNull() in setOf('.', '!', '?', '…')
+            val confidence = generation.meanTokenConfidence.coerceIn(0.0, 1.0)
+            val wordCoverageScore = (words.size / 4.0).coerceIn(0.0, 1.0) * 0.20
+            val diversityScore = diversity * 0.20
+            val confidenceScore = ((confidence - MIN_LEARNED_GENERATION_CONFIDENCE) / 0.45)
+                .coerceIn(0.0, 1.0) * 0.25
+            val completionScore = if (generation.stoppedAtEndToken || hasSentenceEnding) 0.15 else 0.05
+            val lengthScore = (text.length / 40.0).coerceIn(0.0, 1.0) * 0.10
+            val repetitionScore = (1.0 - ((repetitionRatio - 0.25) / 0.75).coerceAtLeast(0.0))
+                .coerceIn(0.0, 1.0) * 0.10
+            val score = (wordCoverageScore + diversityScore + confidenceScore +
+                completionScore + lengthScore + repetitionScore).coerceIn(0.0, 1.0)
+            val issues = buildList {
+                if (generation.unknownPromptTokenCount > 0) add("unknown_prompt_tokens")
+                if (generation.tokens.size < MIN_LEARNED_GENERATION_TOKENS) add("too_few_tokens")
+                if (words.size < MIN_LEARNED_GENERATION_WORDS) add("too_few_words")
+                if (diversity < MIN_LEARNED_WORD_DIVERSITY) add("low_word_diversity")
+                if (repetitionRatio > MAX_LEARNED_WORD_REPETITION_RATIO) add("repetitive_text")
+                if (confidence < MIN_LEARNED_GENERATION_CONFIDENCE) add("low_model_confidence")
+                if (text.length < MIN_LEARNED_TEXT_CHARS) add("too_short")
+                if (generation.text.length > LocalConversationRepository.MAX_MESSAGE_CHARS) add("too_long")
+                if (score < MIN_LEARNED_QUALITY_SCORE) add("low_overall_quality")
+            }
+            return LearnedGenerationQuality(
+                score = score,
+                accepted = issues.isEmpty(),
+                issues = issues,
+            )
+        }
+
         internal fun isEligibleLearnedGeneration(
             generation: ANS100TrainableSequenceDecoder.Generation,
-        ): Boolean {
-            val tokens = generation.tokens
-            val distinctCount = tokens.distinct().size
-            return generation.unknownPromptTokenCount == 0 &&
-                tokens.size >= MIN_LEARNED_GENERATION_TOKENS &&
-                distinctCount >= MIN_LEARNED_GENERATION_TOKENS &&
-                tokens.size <= distinctCount * MAX_LEARNED_TOKEN_REPETITION &&
-                generation.meanTokenConfidence >= MIN_LEARNED_GENERATION_CONFIDENCE &&
-                generation.text.trim().length >= MIN_LEARNED_TEXT_CHARS &&
-                generation.text.length <= LocalConversationRepository.MAX_MESSAGE_CHARS
-        }
+        ): Boolean = evaluateLearnedGeneration(generation).accepted
 
         const val MAX_AUDIT_MEMORIES = 4
         const val MAX_MEMORY_AUDIT_TEXT_CHARS = 2_048
@@ -828,8 +874,12 @@ class ANS100NeuralResponseGenerator(
         const val MAX_HISTORY_EXCERPT_CHARS = 360
         const val MAX_PLAN_STEPS = 4
         const val MIN_LEARNED_GENERATION_TOKENS = 2
+        const val MIN_LEARNED_GENERATION_WORDS = 2
         const val MIN_LEARNED_GENERATION_CONFIDENCE = 0.08
         const val MIN_LEARNED_TEXT_CHARS = 3
+        const val MIN_LEARNED_WORD_DIVERSITY = 0.50
+        const val MAX_LEARNED_WORD_REPETITION_RATIO = 0.75
+        const val MIN_LEARNED_QUALITY_SCORE = 0.58
         const val MAX_LEARNED_TOKEN_REPETITION = 3
         const val MIN_TRAINED_EXAMPLES = 3
         const val MIN_NEURAL_MARGIN = 0.15
