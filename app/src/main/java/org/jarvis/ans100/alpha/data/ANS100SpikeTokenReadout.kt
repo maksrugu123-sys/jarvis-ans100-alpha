@@ -268,7 +268,7 @@ internal class ANS100SpikeTokenReadout {
                 repeat(tokenCount) {
                     val token = input.readUTF()
                     val weight = input.readDouble()
-                    require(token.isNotBlank() && weight.isFinite() && weight in (if (magic == SNAPSHOT_MAGIC_V3) -MAX_WEIGHT..MAX_WEIGHT else 0.0..MAX_WEIGHT))
+                    require(token.isNotBlank() && weight.isFinite() && weight in (if (magic == SNAPSHOT_MAGIC_V3 || magic == SNAPSHOT_MAGIC_V4) -MAX_WEIGHT..MAX_WEIGHT else 0.0..MAX_WEIGHT))
                     require(token !in row)
                     row[token] = weight
                 }
@@ -286,7 +286,7 @@ internal class ANS100SpikeTokenReadout {
                     repeat(tokenCount) {
                         val token = input.readUTF()
                         val weight = input.readDouble()
-                        require(token.isNotBlank() && weight.isFinite() && weight in (if (magic == SNAPSHOT_MAGIC_V3) -MAX_WEIGHT..MAX_WEIGHT else 0.0..MAX_WEIGHT))
+                        require(token.isNotBlank() && weight.isFinite() && weight in (if (magic == SNAPSHOT_MAGIC_V3 || magic == SNAPSHOT_MAGIC_V4) -MAX_WEIGHT..MAX_WEIGHT else 0.0..MAX_WEIGHT))
                         require(token !in row)
                         row[token] = weight
                     }
