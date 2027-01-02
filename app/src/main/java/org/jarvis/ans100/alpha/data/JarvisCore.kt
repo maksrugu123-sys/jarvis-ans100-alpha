@@ -977,17 +977,34 @@ class LocalConversationCoordinator(
         )
         if (result.learningApplied) {
             addApprovedDecisionExample(exchange[0].text, corrected, experienceId)
-            // Pair the corrected answer only with spikes captured for this exact
-            // latest exchange. No generated answer is ever used as supervision.
+
+            // Fine-tune the recurrent decoder only from this explicit correction.
+            // If the decoder is untrained or the correction is outside its vocabulary,
+            // the learning gate safely declines without blocking the correction record.
             runCatching {
-                val spikeEvents = core.latestHybridSpikeEvents()
-                if (spikeEvents.isNotEmpty()) {
-                    sequenceLanguageModule?.trainSpikeTokenReadout(spikeEvents, exchange[1].text, corrected)
-                } else {
-                    sequenceLanguageModule?.trainSpikeTokenReadout(
-                        core.latestHybridSpikeNeuronIds(),
-                        corrected,
+                val module = sequenceLanguageModule ?: return@runCatching
+                if (module.status().trained) {
+                    module.applyFeedback(
+                        ANS100SequenceFeedbackTrainer.Feedback(
+                            prompt = exchange[0].text,
+                            correctedContinuation = corrected,
+                            source = ANS100SequenceFeedbackTrainer.Source.EXPLICIT_USER_CORRECTION,
+                        ),
                     )
+                }
+            }
+
+            // Spike-to-token learning is allowed only when the exact original
+            // prompt still owns the captured neural snapshot. No stale turn can
+            // provide a training label for this correction.
+            runCatching {
+                val module = sequenceLanguageModule ?: return@runCatching
+                val spikeSnapshot = core.hybridSpikeSnapshotForPrompt(exchange[0].text)
+                    ?: return@runCatching
+                if (spikeSnapshot.events.isNotEmpty()) {
+                    module.trainSpikeTokenReadout(spikeSnapshot.events, exchange[1].text, corrected)
+                } else {
+                    module.trainSpikeTokenReadout(spikeSnapshot.neuronIds, corrected)
                 }
             }
         }
