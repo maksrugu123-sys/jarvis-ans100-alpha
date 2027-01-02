@@ -3622,7 +3622,6 @@ private fun ConversationComposer(
     }
 }
 
-@Composable
 private data class TerminalPopulationEdge(
     val sourcePopulation: String,
     val targetPopulation: String,
@@ -3646,6 +3645,7 @@ private fun terminalPopulationForNeuron(neuronId: Int): String =
     terminalPopulationRanges.firstOrNull { neuronId >= it.second && neuronId < it.third }?.first
         ?: "external"
 
+@Composable
 private fun JarvisTerminalScreen(
     events: List<JarvisTerminalEvent>,
     populations: List<org.jarvis.ans100.alpha.data.AndroidNeuronPopulationActivity>,
