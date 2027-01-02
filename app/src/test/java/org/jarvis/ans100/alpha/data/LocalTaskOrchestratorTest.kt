@@ -77,6 +77,9 @@ class LocalTaskOrchestratorTest {
         assertEquals(listOf("analysis"), summaryContext.dependencyResults.map { it.subtaskId })
         assertTrue(summary.output.contains(analysis.output))
         assertTrue(context.toModelContext().contains("ПЕРЕДАННЫЕ ПРОВЕРЕННЫЕ РЕЗУЛЬТАТЫ"))
+        assertEquals(LocalTaskCompletionStatus.VERIFIED_COMPLETE, context.completionAudit.status)
+        assertEquals(2, context.completionAudit.verifiedStepCount)
+        assertTrue(context.toModelContext().contains("ПРОВЕРКА ЗАВЕРШЕНИЯ ПЛАНА"))
     }
 
 
@@ -186,6 +189,68 @@ class LocalTaskOrchestratorTest {
         )
         assertEquals(LocalTaskFailureCause.NONE, result.failureCause)
         assertEquals(LocalTaskRecoveryAction.CONTINUE, result.recoveryAction)
+    }
+
+    @Test
+    fun completionAuditRejectsMissingStepResults() {
+        val decomposition = LocalTaskDecomposition(
+            source = "Проанализируй данные и суммируй результат",
+            subtasks = listOf(
+                LocalRequestSubtask("analysis", "Проанализируй данные", LocalTaskOperation.ANALYZE,
+                    emptyList(), 0, 20),
+                LocalRequestSubtask("summary", "Суммируй результат", LocalTaskOperation.SUMMARIZE,
+                    listOf("analysis"), 21, 42),
+            ),
+            isMultiStep = true,
+            truncated = false,
+        )
+        val plan = LocalTaskAdaptivePlanner().createPlan(decomposition)
+
+        val audit = LocalTaskCompletionAudit.evaluate(plan, emptyList())
+
+        assertEquals(LocalTaskCompletionStatus.INCOMPLETE, audit.status)
+        assertEquals(listOf("analysis", "summary"), audit.missingStepIds)
+        assertFalse(audit.verifiedComplete)
+    }
+
+    @Test
+    fun completionAuditDoesNotAcceptFailedOrUnverifiedDependencyHandoff() {
+        val decomposition = LocalTaskDecomposition(
+            source = "Проанализируй данные и суммируй результат",
+            subtasks = listOf(
+                LocalRequestSubtask("analysis", "Проанализируй данные", LocalTaskOperation.ANALYZE,
+                    emptyList(), 0, 20),
+                LocalRequestSubtask("summary", "Суммируй результат", LocalTaskOperation.SUMMARIZE,
+                    listOf("analysis"), 21, 42),
+            ),
+            isMultiStep = true,
+            truncated = false,
+        )
+        val plan = LocalTaskAdaptivePlanner().createPlan(decomposition)
+        val failedDependency = LocalTaskStepExecutionResult(
+            subtaskId = "analysis",
+            operation = LocalTaskOperation.ANALYZE,
+            status = LocalTaskStepExecutionStatus.VERIFICATION_FAILED,
+            output = "Не подтверждено",
+            dependencyResultIds = emptyList(),
+            evidenceMemoryIds = emptyList(),
+            verificationNote = "Недостаточно данных",
+        )
+        val dependent = LocalTaskStepExecutionResult(
+            subtaskId = "summary",
+            operation = LocalTaskOperation.SUMMARIZE,
+            status = LocalTaskStepExecutionStatus.COMPLETED_VERIFIED,
+            output = "Итог",
+            dependencyResultIds = listOf("analysis"),
+            evidenceMemoryIds = emptyList(),
+            verificationNote = "Локальный вывод",
+        )
+
+        val audit = LocalTaskCompletionAudit.evaluate(plan, listOf(failedDependency, dependent))
+
+        assertEquals(LocalTaskCompletionStatus.INCOMPLETE, audit.status)
+        assertTrue(audit.failedStepIds.contains("analysis"))
+        assertTrue(audit.missingDependencyHandoffs.contains("summary->analysis"))
     }
 
 }
