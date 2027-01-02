@@ -796,6 +796,11 @@ class JarvisCore(
         if (semanticMemoryStorage != null && !semanticMemoryStorage.clear()) {
             throw LocalConversationException("Не удалось очистить постоянную смысловую память.")
         }
+        lastDialogueNeuralAnalysis = null
+        lastDialogueNeuralPrompt = null
+        lastUnderstanding = null
+        lastSignalContext = null
+        lastRetrievedMemoryCount = 0
     }
 
     private companion object {
