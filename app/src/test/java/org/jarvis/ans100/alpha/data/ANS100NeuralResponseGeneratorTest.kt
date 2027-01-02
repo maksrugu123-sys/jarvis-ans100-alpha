@@ -1371,7 +1371,7 @@ class ANS100NeuralResponseGeneratorTest {
 
         val note = ANS100NeuralResponseGenerator.taskCompletionAuditNote(audit)
 
-        assertTrue(note.contains("подтверждены все 2 этапов"))
+        assertTrue(note.contains("подтверждены все этапы (2/2)"))
         assertTrue(note.contains("не доказывает истинность"))
     }
 
