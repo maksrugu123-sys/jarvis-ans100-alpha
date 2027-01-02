@@ -889,6 +889,18 @@ class ANS100NeuralResponseGeneratorTest {
     }
 
     @Test
+    fun learnedConceptAssociationsAreLabeledAndPassedIntoDecoderContext() {
+        val generator = ANS100NeuralResponseGenerator()
+        val context = generator.buildGenerationContext(
+            history = emptyList(),
+            learnedAssociationContext = "кот ~ рыба; кот ~ питание",
+        )
+
+        assertTrue(context.contains("[learned associations — statistical hints, not verified facts]"))
+        assertTrue(context.contains("кот ~ рыба"))
+    }
+
+    @Test
     fun selectedNeuralMemoryContentIsPassedIntoDecoderContext() {
         val generator = ANS100NeuralResponseGenerator()
         val memory = LocalWorkspaceMemory(
