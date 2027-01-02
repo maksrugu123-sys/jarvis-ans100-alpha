@@ -431,6 +431,82 @@ data class LocalTaskCompletionAudit(
     }
 }
 
+enum class LocalTaskAnswerAuditStatus {
+    SUPPORTED_BY_RESULTS,
+    PARTIALLY_SUPPORTED,
+    UNSUPPORTED_BY_RESULTS,
+    INSUFFICIENT_TEXT,
+    NO_VERIFIED_RESULTS,
+    NO_PLAN,
+}
+
+data class LocalTaskStepAnswerCoverage(
+    val subtaskId: String,
+    val matchedTerms: List<String>,
+    val checkedTerms: List<String>,
+) {
+    val coverage: Double
+        get() = if (checkedTerms.isEmpty()) 0.0 else matchedTerms.size.toDouble() / checkedTerms.size
+}
+
+/**
+ * Conservative lexical audit between a final answer and verified step outputs.
+ * It measures visible term coverage only; it cannot establish semantic entailment.
+ */
+data class LocalTaskAnswerAudit(
+    val status: LocalTaskAnswerAuditStatus,
+    val coverage: Double,
+    val stepCoverage: List<LocalTaskStepAnswerCoverage>,
+    val unsupportedStepIds: List<String>,
+) {
+    companion object {
+        private val STOP_WORDS = setOf(
+            "это", "как", "что", "для", "или", "мне", "можно", "когда", "где",
+            "почему", "который", "которая", "которые", "есть", "чтобы", "надо",
+            "было", "будет", "также", "если", "при", "над", "под", "после",
+            "the", "and", "for", "with", "from", "that", "this", "was", "were",
+        )
+        private val TOKEN = Regex("[\\p{L}\\p{N}]{4,}")
+
+        fun evaluate(answer: String, context: LocalTaskMemoryContext?): LocalTaskAnswerAudit {
+            if (context?.executionPlan == null) return LocalTaskAnswerAudit(
+                LocalTaskAnswerAuditStatus.NO_PLAN, 0.0, emptyList(), emptyList(),
+            )
+            val verified = context.executionResults.filter { it.verified && it.output.isNotBlank() }
+                .distinctBy { it.subtaskId }.take(12)
+            if (verified.isEmpty()) return LocalTaskAnswerAudit(
+                LocalTaskAnswerAuditStatus.NO_VERIFIED_RESULTS, 0.0, emptyList(), emptyList(),
+            )
+            val answerTerms = terms(answer)
+            val perStep = verified.map { result ->
+                val expected = terms(result.output).take(16)
+                val matched = expected.filter { it in answerTerms }
+                LocalTaskStepAnswerCoverage(result.subtaskId, matched, expected)
+            }.filter { it.checkedTerms.isNotEmpty() }.take(12)
+            if (perStep.isEmpty()) return LocalTaskAnswerAudit(
+                LocalTaskAnswerAuditStatus.INSUFFICIENT_TEXT, 0.0, emptyList(), emptyList(),
+            )
+            val totalTerms = perStep.sumOf { it.checkedTerms.size }
+            val matchedTerms = perStep.sumOf { it.matchedTerms.size }
+            val coverage = (matchedTerms.toDouble() / totalTerms).coerceIn(0.0, 1.0)
+            val unsupported = perStep.filter { it.coverage < MIN_STEP_COVERAGE }
+                .map { it.subtaskId }
+            val status = when {
+                matchedTerms == 0 -> LocalTaskAnswerAuditStatus.UNSUPPORTED_BY_RESULTS
+                unsupported.isEmpty() -> LocalTaskAnswerAuditStatus.SUPPORTED_BY_RESULTS
+                else -> LocalTaskAnswerAuditStatus.PARTIALLY_SUPPORTED
+            }
+            return LocalTaskAnswerAudit(status, coverage, perStep, unsupported)
+        }
+
+        private fun terms(text: String): Set<String> = TOKEN.findAll(
+            text.lowercase(java.util.Locale.ROOT).replace('ё', 'е'),
+        ).map { it.value }.filter { it !in STOP_WORDS }.toSet()
+
+        const val MIN_STEP_COVERAGE = 0.25
+    }
+}
+
 data class LocalTaskMemoryContext(
     val steps: List<LocalTaskStepMemoryContext>,
     val executionResults: List<LocalTaskStepExecutionResult> = emptyList(),
