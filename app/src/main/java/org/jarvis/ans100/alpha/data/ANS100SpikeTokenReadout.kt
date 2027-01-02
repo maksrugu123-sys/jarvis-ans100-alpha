@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.util.Base64
+import kotlin.math.sqrt
 
 /**
  * Sparse supervised association from real spiking-neuron IDs to decoder tokens.
