@@ -383,9 +383,10 @@ class ANS100NeuralResponseGenerator(
             val modelContext = buildGenerationContext(history, decisionContext)
             // With no dialogue history, feed the exact prompt alone.
             // Untrained memory/analysis markers are deliberately excluded from decoder input.
+            val spikingNeuronIds = neural?.hybridSpikingNeuronIds.orEmpty()
             val learned = sequenceLanguageModule?.let { module ->
-                if (modelContext.isBlank()) module.generate(clean)
-                else module.generateWithContext(clean, modelContext)
+                if (modelContext.isBlank()) module.generate(clean, spikingNeuronIds)
+                else module.generateWithContext(clean, modelContext, spikingNeuronIds)
             }
             if (learned != null && isEligibleLearnedGeneration(learned)) {
                 lastTrace = GenerationTrace(
