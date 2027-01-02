@@ -1281,7 +1281,7 @@ private class AndroidNeuronSqliteStore(
                 "SELECT value FROM metadata WHERE key='ans100_topology_version'", null,
             ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0).toInt() else 0 }
             if (existingNeurons != 0L || existingConnections != 0L || existingId != null || existingVersion != 0) {
-                val staticConnections = scalar(db, "SELECT COUNT(*) FROM connections WHERE connection_id LIKE 'ans100-v4-%' OR connection_id LIKE 'ans100-v6-%'")
+                val staticConnections = scalar(db, "SELECT COUNT(*) FROM connections WHERE connection_id LIKE 'ans100-v4-%'")
                 val knownDynamicConnections = scalar(
                     db,
                     "SELECT COUNT(*) FROM connections WHERE connection_id LIKE 'ans100-v5-grown-association-%' OR connection_id LIKE 'ans100-v9-canonical-readout-%'",
@@ -1358,7 +1358,7 @@ private class AndroidNeuronSqliteStore(
         val actualVersion = db.rawQuery(
             "SELECT value FROM metadata WHERE key='ans100_topology_version'", null,
         ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0).toInt() else 0 }
-        val staticConnections = scalar(db, "SELECT COUNT(*) FROM connections WHERE connection_id LIKE 'ans100-v4-%'")
+        val staticConnections = scalar(db, "SELECT COUNT(*) FROM connections WHERE connection_id LIKE 'ans100-v4-%' OR connection_id LIKE 'ans100-v6-%'")
         val knownDynamicConnections = scalar(
             db,
             "SELECT COUNT(*) FROM connections WHERE connection_id LIKE 'ans100-v5-grown-association-%' OR connection_id LIKE 'ans100-v9-canonical-readout-%'",
