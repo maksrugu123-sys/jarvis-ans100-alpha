@@ -52,6 +52,8 @@ class ANS100NeuralResponseGenerator(
         val taskCompletionStatus: String? = null,
         val taskCompletionVerifiedSteps: Int = 0,
         val taskCompletionPlannedSteps: Int = 0,
+        val taskAnswerAuditStatus: String? = null,
+        val taskAnswerSupportCoverage: Double? = null,
     )
 
     data class LearnedGenerationQuality(
@@ -161,7 +163,7 @@ class ANS100NeuralResponseGenerator(
                     usedNeuralReadout = true,
                     confidence = 0.0,
                 )
-                return answer.take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+                return appendTaskAuditNotes(answer, parsed.taskMemoryContext)
             }
             ANS100DecisionStatus.SELECTED -> {
                 if (hybridDecision?.selectedCandidateId != ANS100CandidateSlotContract.Slot.ANSWER.candidateId) {
@@ -191,7 +193,6 @@ class ANS100NeuralResponseGenerator(
             .take(MAX_MEMORIES_PER_REPLY)
         val decisionMemoryContextPrepared = selectedDecisionMemoryIds.isNotEmpty()
         val taskCompletionAudit = parsed.taskMemoryContext?.completionAudit
-        val taskCompletionNote = taskCompletionAudit?.let(::taskCompletionAuditNote).orEmpty()
         val selectedDecisionCandidateId = hybridDecision?.selectedCandidateId
         val selectedDecisionCandidate = hybridDecision?.candidates?.firstOrNull {
             it.candidateId == selectedDecisionCandidateId
@@ -318,7 +319,7 @@ class ANS100NeuralResponseGenerator(
                     usedNeuralReadout = hybridDecision != null || intent == neuralIntent,
                     confidence = 0.0,
                 )
-                return (taskReasoningAnswer + taskCompletionNote).take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+                return appendTaskAuditNotes(taskReasoningAnswer, parsed.taskMemoryContext)
             }
         }
 
@@ -335,7 +336,7 @@ class ANS100NeuralResponseGenerator(
                     usedNeuralReadout = hybridDecision != null || intent == neuralIntent,
                     confidence = 0.0,
                 )
-                return (relationReasoningAnswer + taskCompletionNote).take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+                return appendTaskAuditNotes(relationReasoningAnswer, parsed.taskMemoryContext)
             }
             val relationHypothesisAnswer = sequenceLanguageModule?.relationHypothesisAnswer(clean)
             if (relationHypothesisAnswer != null) {
@@ -347,7 +348,7 @@ class ANS100NeuralResponseGenerator(
                     usedNeuralReadout = hybridDecision != null || intent == neuralIntent,
                     confidence = 0.0,
                 )
-                return (relationHypothesisAnswer + taskCompletionNote).take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+                return appendTaskAuditNotes(relationHypothesisAnswer, parsed.taskMemoryContext)
             }
             val relationPatternAnswer = sequenceLanguageModule?.relationPatternAnswer(clean)
             if (relationPatternAnswer != null) {
@@ -359,7 +360,7 @@ class ANS100NeuralResponseGenerator(
                     usedNeuralReadout = hybridDecision != null || intent == neuralIntent,
                     confidence = 0.0,
                 )
-                return (relationPatternAnswer + taskCompletionNote).take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+                return appendTaskAuditNotes(relationPatternAnswer, parsed.taskMemoryContext)
             }
             val relationPathAnswer = sequenceLanguageModule?.relationPathAnswer(clean)
             if (relationPathAnswer != null) {
@@ -371,7 +372,7 @@ class ANS100NeuralResponseGenerator(
                     usedNeuralReadout = hybridDecision != null || intent == neuralIntent,
                     confidence = 0.0,
                 )
-                return (relationPathAnswer + taskCompletionNote).take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+                return appendTaskAuditNotes(relationPathAnswer, parsed.taskMemoryContext)
             }
             val relationAnswer = sequenceLanguageModule?.relationAnswer(clean)
             if (relationAnswer != null) {
@@ -383,7 +384,7 @@ class ANS100NeuralResponseGenerator(
                     usedNeuralReadout = hybridDecision != null || intent == neuralIntent,
                     confidence = 0.0,
                 )
-                return (relationAnswer + taskCompletionNote).take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+                return appendTaskAuditNotes(relationAnswer, parsed.taskMemoryContext)
             }
         }
 
@@ -446,20 +447,13 @@ class ANS100NeuralResponseGenerator(
                     confidence = learned.meanTokenConfidence,
                     learnedQualityScore = learnedQuality?.score,
                     learnedQualityIssues = learnedQuality?.issues.orEmpty(),
-            taskCompletionStatus = taskCompletionAudit?.status?.name,
-            taskCompletionVerifiedSteps = taskCompletionAudit?.verifiedStepCount ?: 0,
-            taskCompletionPlannedSteps = taskCompletionAudit?.plannedStepCount ?: 0,
-                    taskCompletionStatus = taskCompletionAudit?.status?.name,
-                    taskCompletionVerifiedSteps = taskCompletionAudit?.verifiedStepCount ?: 0,
-                    taskCompletionPlannedSteps = taskCompletionAudit?.plannedStepCount ?: 0,
                     selectedDecisionCandidateId = hybridDecision?.selectedCandidateId,
                     selectedDecisionEvidenceIds = selectedDecisionEvidenceIds,
                     decisionContextPrepared = decisionContext.isNotBlank(),
                     selectedDecisionMemoryIds = selectedDecisionMemoryIds,
                     decisionMemoryContextPrepared = decisionMemoryContextPrepared,
                 )
-                return (learned.text.replaceFirstChar { it.uppercase(Locale.ROOT) } + taskCompletionNote)
-                    .take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+                return appendTaskAuditNotes(learned.text.replaceFirstChar { it.uppercase(Locale.ROOT) }, parsed.taskMemoryContext)
             }
         }
         val source = when {
@@ -820,6 +814,39 @@ class ANS100NeuralResponseGenerator(
 
     private fun terms(value: String): Set<String> =
         TOKEN.findAll(normalize(value)).map { it.value }.filterNot { it in STOP_WORDS }.toSet()
+
+    private fun appendTaskAuditNotes(
+        answer: String,
+        context: LocalTaskMemoryContext?,
+    ): String {
+        val completion = context?.completionAudit
+        val contentAudit = LocalTaskAnswerAudit.evaluate(answer, context)
+        lastTrace = lastTrace.copy(
+            taskCompletionStatus = completion?.status?.name,
+            taskCompletionVerifiedSteps = completion?.verifiedStepCount ?: 0,
+            taskCompletionPlannedSteps = completion?.plannedStepCount ?: 0,
+            taskAnswerAuditStatus = contentAudit.status.name,
+            taskAnswerSupportCoverage = contentAudit.coverage,
+        )
+        val notes = buildString {
+            if (completion != null) append(taskCompletionAuditNote(completion))
+            when (contentAudit.status) {
+                LocalTaskAnswerAuditStatus.SUPPORTED_BY_RESULTS ->
+                    append("\\n\\nСверка содержания: ключевые термины ответа найдены в проверенных результатах подзадач (лексическое совпадение; не доказательство смысловой эквивалентности).")
+                LocalTaskAnswerAuditStatus.PARTIALLY_SUPPORTED ->
+                    append("\\n\\nСверка содержания: ответ отражает результаты не всех этапов. Недостаточно отражены этапы: ")
+                        .append(contentAudit.unsupportedStepIds.joinToString(", ")).append(". Проверь, не пропущены ли важные выводы.")
+                LocalTaskAnswerAuditStatus.UNSUPPORTED_BY_RESULTS ->
+                    append("\\n\\nСверка содержания: не найдено лексических подтверждений ответа в результатах выполненных этапов. Ответ нельзя считать подтверждённым этими результатами.")
+                LocalTaskAnswerAuditStatus.NO_VERIFIED_RESULTS ->
+                    append("\\n\\nСверка содержания невозможна: нет подтверждённых результатов подзадач.")
+                LocalTaskAnswerAuditStatus.INSUFFICIENT_TEXT ->
+                    append("\\n\\nСверка содержания невозможна: в результатах слишком мало проверяемого текста.")
+                LocalTaskAnswerAuditStatus.NO_PLAN -> Unit
+            }
+        }
+        return (answer + notes).take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+    }
 
     companion object {
         /**
