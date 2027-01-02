@@ -489,7 +489,7 @@ private fun JarvisApp(viewModel: JarvisViewModel = viewModel()) {
                             onClear = viewModel::clearTerminalLog,
                             modifier = Modifier.fillMaxSize(),
                         )
-${caseAnchor}
+0 -> ConversationPanel(
                                 state = ui.conversation,
                                 onClear = viewModel::clearConversation,
                                 onSpeak = { speechController.speak(it) },
