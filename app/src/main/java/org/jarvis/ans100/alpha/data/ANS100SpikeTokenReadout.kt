@@ -340,7 +340,8 @@ internal class ANS100SpikeTokenReadout {
                 }
                 restored[neuronId] = row
             }
-            if (magic == SNAPSHOT_MAGIC_V2 || magic == SNAPSHOT_MAGIC_V3 || magic == SNAPSHOT_MAGIC_V4) {
+            if (magic == SNAPSHOT_MAGIC_V2 || magic == SNAPSHOT_MAGIC_V3 ||
+                magic == SNAPSHOT_MAGIC_V4 || magic == SNAPSHOT_MAGIC_V5) {
                 val featureCount = input.readInt()
                 require(featureCount in 0..MAX_STORED_TEMPORAL_FEATURES)
                 repeat(featureCount) {
@@ -352,7 +353,8 @@ internal class ANS100SpikeTokenReadout {
                     repeat(tokenCount) {
                         val token = input.readUTF()
                         val weight = input.readDouble()
-                        require(token.isNotBlank() && weight.isFinite() && weight in (if (magic == SNAPSHOT_MAGIC_V3 || magic == SNAPSHOT_MAGIC_V4) -MAX_WEIGHT..MAX_WEIGHT else 0.0..MAX_WEIGHT))
+                        require(token.isNotBlank() && weight.isFinite() && weight in (if (magic == SNAPSHOT_MAGIC_V3 || magic == SNAPSHOT_MAGIC_V4 ||
+                            magic == SNAPSHOT_MAGIC_V5) -MAX_WEIGHT..MAX_WEIGHT else 0.0..MAX_WEIGHT))
                         require(token !in row)
                         row[token] = weight
                     }
