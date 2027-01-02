@@ -80,9 +80,15 @@ class ANS100TrainableLanguageModule(
         val candidate = newDecoder()
         val report = candidate.trainPairs(examples, epochs, learningRate)
         val associations = trainAssociations(examples.map { (prompt, answer) -> "$prompt $answer" })
-        persistCandidate(candidate, associations)
+        val relations = ANS100ConceptRelationLearner().also {
+            it.restoreSnapshot(conceptRelations.exportSnapshot())
+        }
+        val observedRelations = extractTrainingPairRelations(examples)
+        if (observedRelations.isNotEmpty()) relations.add(observedRelations)
+        persistCandidate(candidate, associations, relations)
         decoder = candidate
         conceptAssociations = associations
+        conceptRelations = relations
         storageLoaded = true
         storageError = null
         requiresOpenVocabularyUpgrade = false
