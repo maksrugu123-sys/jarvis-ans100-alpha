@@ -37,6 +37,11 @@ class ANS100TrainableLanguageModuleTest {
         assertTrue(!module.validateGeneratedAnswerAgainstApprovedMemory(
             "Процессор не выполняет инструкции.", approved,
         ))
+        val feedback = module.validateGeneratedAnswerAgainstApprovedMemoryDetailed(
+            "Процессор не выполняет инструкции.", approved,
+        )
+        assertFalse(feedback.accepted)
+        assertTrue(feedback.conflictingTerms.contains("инструкции"))
     }
 
     @Test
