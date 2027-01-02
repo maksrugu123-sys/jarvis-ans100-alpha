@@ -996,6 +996,20 @@ class ANS100ConceptRelationLearner {
         val right = cleanTerm(sentence.substring(match.range.last + 1))
         val subjectPart = if (reversed) right else left
         val objectPart = if (reversed) left else right
+
+        // A forward relation phrase must not silently reverse known entity roles.
+        // Object-only on the left and subject-only on the right is reverse order;
+        // it is accepted only through an explicitly supervised reverse pattern.
+        if (!reversed) {
+            val leftIsSubject = resolveKnownTerm(subjectPart, isSubject = true)
+            val leftIsObject = resolveKnownTerm(subjectPart, isSubject = false)
+            val rightIsSubject = resolveKnownTerm(objectPart, isSubject = true)
+            val rightIsObject = resolveKnownTerm(objectPart, isSubject = false)
+            if (leftIsSubject == null && leftIsObject != null &&
+                rightIsSubject != null && rightIsObject == null
+            ) return null
+        }
+
         val subject = if (subjectPart.isBlank() && inheritedSubject != null) {
             inheritedSubject
         } else if (subjectPart in ANAPHORIC_SUBJECT_PRONOUNS) {
@@ -1003,7 +1017,9 @@ class ANS100ConceptRelationLearner {
             if (!isSubjectPronounCompatible(subjectPart, antecedent)) return null
             antecedent
         } else resolveKnownTerm(subjectPart, isSubject = true) ?: run {
-            if (containsKnownTerm(subjectPart, isSubject = true)) return null
+            if (containsKnownTerm(subjectPart, isSubject = true) ||
+                inferUniqueInflection(subjectPart, frequencies.keys.map { it.first }.distinct()) != null
+            ) return null
             subjectAliases[subjectPart] ?: subjectPart
         }
         val objectValue = if (objectPart in ANAPHORIC_OBJECT_PRONOUNS) {
@@ -1011,7 +1027,9 @@ class ANS100ConceptRelationLearner {
             if (!isObjectPronounCompatible(objectPart, antecedent)) return null
             antecedent
         } else resolveKnownTerm(objectPart, isSubject = false) ?: run {
-            if (containsKnownTerm(objectPart, isSubject = false)) return null
+            if (containsKnownTerm(objectPart, isSubject = false) ||
+                inferUniqueInflection(objectPart, frequencies.keys.map { it.third }.distinct()) != null
+            ) return null
             objectAliases[objectPart] ?: objectPart
         }
         return if (isUsableTerm(subject) && isUsableTerm(objectValue)) {
