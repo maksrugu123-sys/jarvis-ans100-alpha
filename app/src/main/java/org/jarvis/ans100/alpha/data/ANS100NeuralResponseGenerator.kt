@@ -150,7 +150,7 @@ class ANS100NeuralResponseGenerator(
                     usedNeuralReadout = true,
                     confidence = 0.0,
                 )
-                return (answer + taskCompletionNote).take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+                return appendTaskAuditNotes(answer, parsed.taskMemoryContext)
             }
             ANS100DecisionStatus.ABSTAINED -> {
                 val answer = hybridDecision.abstentionReason
@@ -192,7 +192,6 @@ class ANS100NeuralResponseGenerator(
             .distinct()
             .take(MAX_MEMORIES_PER_REPLY)
         val decisionMemoryContextPrepared = selectedDecisionMemoryIds.isNotEmpty()
-        val taskCompletionAudit = parsed.taskMemoryContext?.completionAudit
         val selectedDecisionCandidateId = hybridDecision?.selectedCandidateId
         val selectedDecisionCandidate = hybridDecision?.candidates?.firstOrNull {
             it.candidateId == selectedDecisionCandidateId
@@ -495,7 +494,7 @@ class ANS100NeuralResponseGenerator(
             learnedQualityScore = learnedQuality?.score,
             learnedQualityIssues = learnedQuality?.issues.orEmpty(),
         )
-        return answer.take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+        return appendTaskAuditNotes(answer, parsed.taskMemoryContext)
     }
 
     /**
