@@ -188,7 +188,7 @@ class ANS100HybridPopulationControllerTest {
         assertEquals(ANS100DecisionStatus.SELECTED, decision.status)
         assertEquals(ANS100TopologyVersion.HYBRID_SPARSE_POPULATIONS_V1, decision.topologyVersion)
         assertEquals(ANS100DecisionProducer.HYBRID_POPULATION_CONTROLLER_V1, decision.decisionProducer)
-        assertEquals(7, decision.activePopulationIds.size)
+        assertEquals(8, decision.activePopulationIds.size)
         assertEquals(3, decision.candidates.size)
         assertEquals("respond_to_original_request", decision.selectedCandidateId)
         assertTrue(decision.candidates.any { it.activation > 0.0 })
