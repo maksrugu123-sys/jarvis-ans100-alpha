@@ -268,7 +268,7 @@ class ANS100ConceptRelationLearner {
         examples.forEach { raw ->
             val example = normalizedKey(raw)
             if (frequencies.keys.none { it.second == example.second }) return@forEach
-            val observationId = listOf(example.subject, example.relation, example.objectValue).joinToString("|")
+            val observationId = listOf(example.first, example.second, example.third).joinToString("|")
             inferUniqueInflection(example.first, subjectTerms)?.let {
                 subjectObserved[example.first] = it to observationId
             }
