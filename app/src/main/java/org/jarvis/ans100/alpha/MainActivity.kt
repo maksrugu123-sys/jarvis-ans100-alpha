@@ -3664,6 +3664,9 @@ private fun JarvisTerminalScreen(
     var selectedPopulationId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedEdgeKey by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedTimelineIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    var showOnlyProblems by rememberSaveable { mutableStateOf(false) }
+    val problemEvents = events.filter { it.level == "WARN" || it.level == "ERROR" }
+    val visibleEvents = if (showOnlyProblems) problemEvents else events
     val populationEdges = remember(impulseTraces) {
         impulseTraces.filter { trace ->
             terminalPopulationForNeuron(trace.sourceNeuronId) != "external" &&
@@ -3718,6 +3721,26 @@ private fun JarvisTerminalScreen(
                 Text("Последний цикл: ${lastDurationMs} мс",
                     color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall)
             }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("НАЙДЕННЫЕ ПРОБЛЕМЫ", color = Color(0xFFFFC46B),
+                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "Предупреждений: ${problemEvents.count { it.level == "WARN" }} · ошибок: ${problemEvents.count { it.level == "ERROR" }}",
+                    color = Color(0xFF8DAFC7), style = MaterialTheme.typography.labelSmall,
+                )
+            }
+            FilterChip(
+                selected = showOnlyProblems,
+                onClick = { showOnlyProblems = !showOnlyProblems },
+                label = { Text(if (showOnlyProblems) "Только проблемы" else "Все события") },
+            )
         }
 
         Text("АКТИВНОСТЬ НЕЙРОННЫХ ПОПУЛЯЦИЙ",
@@ -4025,10 +4048,13 @@ private fun JarvisTerminalScreen(
 
         Text("ЖУРНАЛ ВЫПОЛНЕНИЯ", color = Color(0xFF79D7FF),
             style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-        if (events.isEmpty()) {
+        if (visibleEvents.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("Здесь появятся реальные этапы обработки после отправки сообщения.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (showOnlyProblems) "Проблем пока не зарегистрировано. Предупреждения и ошибки появятся здесь."
+                    else "Здесь появятся реальные этапы обработки после отправки сообщения.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         } else {
             LazyColumn(
@@ -4036,7 +4062,7 @@ private fun JarvisTerminalScreen(
                 verticalArrangement = Arrangement.spacedBy(7.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp),
             ) {
-                items(events, key = { "${it.timestamp}-${it.stage}-${it.detail}" }) { event ->
+                items(visibleEvents, key = { "${it.timestamp}-${it.stage}-${it.detail}" }) { event ->
                     Column(Modifier.fillMaxWidth().background(Color(0xFF0A1A29), RoundedCornerShape(10.dp))
                         .border(1.dp, Color(0x332D6388), RoundedCornerShape(10.dp)).padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(3.dp)) {
