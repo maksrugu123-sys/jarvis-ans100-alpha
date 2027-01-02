@@ -1036,6 +1036,30 @@ class ANS100TrainableLanguageModule(
         }
     }
 
+    /**
+     * Extracts a narrow SVO form from a supervised pair when the prompt is a
+     * compact entity phrase and the answer starts with an unambiguous finite
+     * verb form. This is a lexical training heuristic, not general parsing.
+     */
+    private fun extractTrainingPairRelations(
+        examples: List<Pair<String, String>>,
+    ): List<ANS100ConceptRelationLearner.RelationExample> = examples.mapNotNull { (rawPrompt, rawAnswer) ->
+        val subjectTokens = Regex("[\\p{L}\\p{N}-]+").findAll(rawPrompt.lowercase(java.util.Locale.ROOT))
+            .map { it.value.replace('ё', 'е') }.toList()
+        val answerTokens = Regex("[\\p{L}\\p{N}-]+").findAll(rawAnswer.lowercase(java.util.Locale.ROOT))
+            .map { it.value.replace('ё', 'е') }.toList()
+        if (rawPrompt.any { it in "?!:" } || subjectTokens.isEmpty() || subjectTokens.size > 4 ||
+            answerTokens.size < 2
+        ) return@mapNotNull null
+        val predicate = answerTokens.first()
+        val verbEnding = Regex(".*(?:ается|яется|уется|ируются|ирует|ают|яют|уют|ют|ут|ат|ят|ает|яет|ует|ает|яет|ит|ет)$")
+        if (!verbEnding.matches(predicate)) return@mapNotNull null
+        val subject = subjectTokens.joinToString(" ").trim()
+        val objectValue = answerTokens.drop(1).joinToString(" ").trim()
+        if (subject.isBlank() || objectValue.isBlank()) return@mapNotNull null
+        ANS100ConceptRelationLearner.RelationExample(subject, predicate, objectValue)
+    }.distinct()
+
     private fun trainAssociations(documents: List<String>): ANS100ConceptAssociationLearner {
         val learner = ANS100ConceptAssociationLearner()
         val usable = documents.filter { it.isNotBlank() && Regex("[\\p{L}\\p{N}]{2,}").containsMatchIn(it) }
