@@ -355,6 +355,82 @@ data class LocalTaskStepExecutionResult(
         }
 }
 
+enum class LocalTaskCompletionStatus {
+    VERIFIED_COMPLETE,
+    INCOMPLETE,
+    INVALID_PLAN,
+    NO_PLAN,
+}
+
+/**
+ * Audits execution coverage against the validated dependency plan.
+ * This verifies recorded step execution, not the semantic truth of free-form prose.
+ */
+data class LocalTaskCompletionAudit(
+    val status: LocalTaskCompletionStatus,
+    val plannedStepCount: Int,
+    val verifiedStepCount: Int,
+    val missingStepIds: List<String>,
+    val failedStepIds: List<String>,
+    val missingDependencyHandoffs: List<String>,
+    val evidenceMemoryIds: List<String>,
+) {
+    val verifiedComplete: Boolean get() = status == LocalTaskCompletionStatus.VERIFIED_COMPLETE
+
+    companion object {
+        fun evaluate(
+            plan: LocalTaskExecutionPlan?,
+            results: List<LocalTaskStepExecutionResult>,
+        ): LocalTaskCompletionAudit {
+            if (plan == null) return LocalTaskCompletionAudit(
+                LocalTaskCompletionStatus.NO_PLAN, 0, 0, emptyList(), emptyList(),
+                emptyList(), emptyList(),
+            )
+            if (!plan.isValid) return LocalTaskCompletionAudit(
+                LocalTaskCompletionStatus.INVALID_PLAN, plan.orderedSubtasks.size, 0,
+                plan.orderedSubtasks.map { it.id }.take(12), emptyList(), emptyList(), emptyList(),
+            )
+            val plannedIds = plan.orderedSubtasks.map { it.id }.take(12)
+            val grouped = results.groupBy { it.subtaskId }
+            val missing = plannedIds.filter { grouped[it].isNullOrEmpty() }
+            val failed = plannedIds.filter { id ->
+                val matching = grouped[id].orEmpty()
+                matching.size != 1 || matching.singleOrNull()?.verified != true ||
+                    matching.singleOrNull()?.output.isNullOrBlank() ||
+                    matching.singleOrNull()?.verificationNote.isNullOrBlank()
+            }
+            val missingHandoffs = plan.orderedSubtasks.flatMap { step ->
+                val result = grouped[step.id]?.singleOrNull() ?: return@flatMap emptyList()
+                step.dependencyIds.filter { dependencyId ->
+                    dependencyId !in result.dependencyResultIds ||
+                        grouped[dependencyId]?.singleOrNull()?.verified != true
+                }.map { "${step.id}->${it}" }
+            }.take(24)
+            val verifiedCount = plannedIds.count { id ->
+                grouped[id]?.singleOrNull()?.let {
+                    it.verified && it.output.isNotBlank() && it.verificationNote.isNotBlank()
+                } == true
+            }
+            val complete = missing.isEmpty() && failed.isEmpty() && missingHandoffs.isEmpty()
+            val evidenceIds = plannedIds.flatMap { grouped[it].orEmpty() }
+                .filter { it.verified }
+                .flatMap { it.evidenceMemoryIds }
+                .distinct()
+                .take(32)
+            return LocalTaskCompletionAudit(
+                status = if (complete) LocalTaskCompletionStatus.VERIFIED_COMPLETE
+                    else LocalTaskCompletionStatus.INCOMPLETE,
+                plannedStepCount = plannedIds.size,
+                verifiedStepCount = verifiedCount,
+                missingStepIds = missing,
+                failedStepIds = failed,
+                missingDependencyHandoffs = missingHandoffs,
+                evidenceMemoryIds = evidenceIds,
+            )
+        }
+    }
+}
+
 data class LocalTaskMemoryContext(
     val steps: List<LocalTaskStepMemoryContext>,
     val executionResults: List<LocalTaskStepExecutionResult> = emptyList(),
@@ -369,7 +445,17 @@ data class LocalTaskMemoryContext(
     fun allMemories(): List<LocalWorkspaceMemory> =
         steps.flatMap { it.memories }.distinctBy { it.id }
 
+    val completionAudit: LocalTaskCompletionAudit
+        get() = LocalTaskCompletionAudit.evaluate(executionPlan, executionResults)
+
     fun toModelContext(): String = buildString {
+        val audit = completionAudit
+        appendLine("ПРОВЕРКА ЗАВЕРШЕНИЯ ПЛАНА: статус=${audit.status}; подтверждено=${audit.verifiedStepCount}/${audit.plannedStepCount}.")
+        if (audit.missingStepIds.isNotEmpty()) appendLine("Отсутствуют результаты шагов: ${audit.missingStepIds}.")
+        if (audit.failedStepIds.isNotEmpty()) appendLine("Не прошли проверку шаги: ${audit.failedStepIds}.")
+        if (audit.missingDependencyHandoffs.isNotEmpty()) appendLine("Не подтверждены передачи зависимостей: ${audit.missingDependencyHandoffs}.")
+        if (audit.evidenceMemoryIds.isNotEmpty()) appendLine("Идентификаторы использованных записей памяти: ${audit.evidenceMemoryIds}.")
+        appendLine("Эта проверка подтверждает полноту зарегистрированного выполнения, но не доказывает истинность произвольного текста ответа.")
         appendLine("КОНТЕКСТ ПАМЯТИ ПО ПОДЗАДАЧАМ (подтверждённые записи; не независимая проверка фактов):")
         executionPlan?.let { plan ->
             appendLine("ПЛАН выполнения: revision=${plan.revision}; допустим=${plan.isValid}; группы=${plan.parallelGroups}; исправлен=${plan.repairApplied}; объяснение=${plan.explanation}")
