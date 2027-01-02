@@ -1314,4 +1314,27 @@ class ANS100NeuralResponseGeneratorTest {
         assertTrue(quality.score in 0.0..1.0)
     }
 
+
+    @Test
+    fun learnedGenerationQualityUsesPromptAnchorsOnlyAsAWeakRelevanceSignal() {
+        val generation = ANS100TrainableSequenceDecoder.Generation(
+            text = "Нейроны обрабатывают сигналы.",
+            tokens = listOf("ней", "ро", "ны", "об", "ра", "ба", "ты", "ва", "ют"),
+            meanTokenConfidence = 0.42,
+            stoppedAtEndToken = true,
+            unknownPromptTokenCount = 0,
+        )
+
+        val matching = ANS100NeuralResponseGenerator.evaluateLearnedGeneration(
+            generation, "Как работают нейроны?",
+        )
+        val unrelated = ANS100NeuralResponseGenerator.evaluateLearnedGeneration(
+            generation, "Расскажи про океан.",
+        )
+
+        assertTrue(matching.promptAnchorCoverage > unrelated.promptAnchorCoverage)
+        assertTrue(matching.score > unrelated.score)
+        assertTrue(unrelated.accepted)
+    }
+
 }
