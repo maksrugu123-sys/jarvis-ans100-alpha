@@ -1044,6 +1044,11 @@ class ANS100ConceptRelationLearner {
     private fun inferGrammaticalProfile(entity: String): Pair<GrammaticalGender, GrammaticalNumber>? {
         val head = entity.trim().substringAfterLast(' ').lowercase(Locale.ROOT)
         if (head.isBlank()) return null
+        // A small explicit lexicon covers common feminine nouns ending in -ь;
+        // the general -ь ending remains ambiguous and is not guessed.
+        if (head in FEMININE_SOFT_SIGN_NOUNS) {
+            return GrammaticalGender.FEMININE to GrammaticalNumber.SINGULAR
+        }
         if (head.endsWith("ы") || head.endsWith("и")) {
             return GrammaticalGender.FEMININE to GrammaticalNumber.PLURAL
         }
