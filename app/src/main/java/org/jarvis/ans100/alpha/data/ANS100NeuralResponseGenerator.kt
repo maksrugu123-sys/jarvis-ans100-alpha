@@ -55,6 +55,7 @@ class ANS100NeuralResponseGenerator(
         val score: Double,
         val accepted: Boolean,
         val issues: List<String>,
+        val promptAnchorCoverage: Double = 0.5,
     )
 
     @Volatile
@@ -423,7 +424,7 @@ class ANS100NeuralResponseGenerator(
                 )
                 return "Варианты ответа противоречат одобренным сведениям. Уточни, какое из сохранённых утверждений верно."
             }
-            learnedQuality = learned?.let(::evaluateLearnedGeneration)
+            learnedQuality = learned?.let { evaluateLearnedGeneration(it, clean) }
             if (learned != null && learnedQuality?.accepted == true) {
                 lastTrace = GenerationTrace(
                     strategy = "learned_sequence_generation",
@@ -816,6 +817,7 @@ class ANS100NeuralResponseGenerator(
          */
         internal fun evaluateLearnedGeneration(
             generation: ANS100TrainableSequenceDecoder.Generation,
+            prompt: String = "",
         ): LearnedGenerationQuality {
             val text = generation.text.trim()
             val words = Regex("[\\p{L}\\p{N}]+")
@@ -824,20 +826,31 @@ class ANS100NeuralResponseGenerator(
                 .toList()
             val distinctWords = words.distinct().size
             val diversity = if (words.isEmpty()) 0.0 else distinctWords.toDouble() / words.size
+            val promptWords = Regex("[\\p{L}\\p{N}]+")
+                .findAll(prompt.lowercase(Locale.ROOT).replace('ё', 'е'))
+                .map { it.value }
+                .filter { it.length >= 3 && it !in STOP_WORDS }
+                .distinct()
+                .toList()
+            val promptAnchorCoverage = if (promptWords.isEmpty()) 0.5 else {
+                promptWords.count { it in words.toSet() }.toDouble() / promptWords.size
+            }
             val maxWordFrequency = words.groupingBy { it }.eachCount().values.maxOrNull() ?: 0
             val repetitionRatio = if (words.isEmpty()) 1.0 else maxWordFrequency.toDouble() / words.size
             val hasSentenceEnding = text.lastOrNull() in setOf('.', '!', '?', '…')
             val confidence = generation.meanTokenConfidence.coerceIn(0.0, 1.0)
-            val wordCoverageScore = (words.size / 4.0).coerceIn(0.0, 1.0) * 0.20
-            val diversityScore = diversity * 0.20
+            val wordCoverageScore = (words.size / 4.0).coerceIn(0.0, 1.0) * 0.18
+            val diversityScore = diversity * 0.18
             val confidenceScore = ((confidence - MIN_LEARNED_GENERATION_CONFIDENCE) / 0.45)
-                .coerceIn(0.0, 1.0) * 0.25
-            val completionScore = if (generation.stoppedAtEndToken || hasSentenceEnding) 0.15 else 0.05
+                .coerceIn(0.0, 1.0) * 0.22
+            val completionScore = if (generation.stoppedAtEndToken || hasSentenceEnding) 0.14 else 0.05
             val lengthScore = (text.length / 40.0).coerceIn(0.0, 1.0) * 0.10
             val repetitionScore = (1.0 - ((repetitionRatio - 0.25) / 0.75).coerceAtLeast(0.0))
                 .coerceIn(0.0, 1.0) * 0.10
+            // Weak lexical anchor only: synonyms and paraphrases are not understood here.
+            val promptAnchorScore = promptAnchorCoverage.coerceIn(0.0, 1.0) * 0.07
             val score = (wordCoverageScore + diversityScore + confidenceScore +
-                completionScore + lengthScore + repetitionScore).coerceIn(0.0, 1.0)
+                completionScore + lengthScore + repetitionScore + promptAnchorScore).coerceIn(0.0, 1.0)
             val issues = buildList {
                 if (generation.unknownPromptTokenCount > 0) add("unknown_prompt_tokens")
                 if (generation.tokens.size < MIN_LEARNED_GENERATION_TOKENS) add("too_few_tokens")
@@ -853,6 +866,7 @@ class ANS100NeuralResponseGenerator(
                 score = score,
                 accepted = issues.isEmpty(),
                 issues = issues,
+                promptAnchorCoverage = promptAnchorCoverage,
             )
         }
 
