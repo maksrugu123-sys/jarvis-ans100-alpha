@@ -1037,7 +1037,11 @@ class ANS100TrainableLanguageModule(
     ): ANS100TrainableSequenceDecoder.Generation? = if (decoder.isTrained && !requiresOpenVocabularyUpgrade) {
         val bias = if (spikeEvents.isNotEmpty()) spikeTokenReadout.logitBias(spikeEvents)
             else spikeTokenReadout.logitBias(spikingNeuronIds)
-        decoder.generate(prompt, spikeLogitBias = bias)
+        decoder.generate(
+            prompt,
+            spikeLogitBias = bias,
+            sequenceTransitionBias = spikeTokenReadout.sequenceTransitionBias(),
+        )
     } else null
 
     /**
@@ -1058,9 +1062,18 @@ class ANS100TrainableLanguageModule(
         val bias = if (spikeEvents.isNotEmpty()) spikeTokenReadout.logitBias(spikeEvents)
             else spikeTokenReadout.logitBias(spikingNeuronIds)
         return if (context.isBlank()) {
-            decoder.generate(prompt, spikeLogitBias = bias)
+            decoder.generate(
+                prompt,
+                spikeLogitBias = bias,
+                sequenceTransitionBias = spikeTokenReadout.sequenceTransitionBias(),
+            )
         } else {
-            decoder.generateWithContext(prompt, context, spikeLogitBias = bias)
+            decoder.generateWithContext(
+                prompt,
+                context,
+                spikeLogitBias = bias,
+                sequenceTransitionBias = spikeTokenReadout.sequenceTransitionBias(),
+            )
         }
     }
 
