@@ -719,7 +719,8 @@ class ANS100ConceptRelationLearner {
             extracted = extracted,
             accepted = accepted,
             conflicts = conflicts,
-            rejectedSentenceCount = (text.split(SENTENCE_BOUNDARY).size - extracted.size).coerceAtLeast(0),
+            rejectedSentenceCount = (text.split(SENTENCE_BOUNDARY).count { it.isNotBlank() } - extracted.size)
+                .coerceAtLeast(0),
         )
     }
 
