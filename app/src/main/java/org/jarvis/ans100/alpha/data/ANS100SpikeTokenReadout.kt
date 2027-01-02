@@ -118,7 +118,7 @@ internal class ANS100SpikeTokenReadout {
         tokens.windowed(3).forEach { (first, second, next) ->
             if (first.isBlank() || second.isBlank() || next.isBlank()) return@forEach
             val key = contextualTransitionKey(first, second, next)
-            if (key in excludedContexts) return@forEach
+            if (key.length > MAX_CONTEXTUAL_TRANSITION_CHARS || key in excludedContexts) return@forEach
             contextualTransitionWeights[key] =
                 ((contextualTransitionWeights[key] ?: 0.0) + delta).coerceIn(-MAX_WEIGHT, MAX_WEIGHT)
             updates++
