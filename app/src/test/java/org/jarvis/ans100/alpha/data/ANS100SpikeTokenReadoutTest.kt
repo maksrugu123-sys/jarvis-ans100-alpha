@@ -86,4 +86,43 @@ class ANS100SpikeTokenReadoutTest {
         readout.train(firstOrder, listOf("одновременно"))
         assertEquals(readout.logitBias(firstOrder), readout.logitBias(reverseOrder))
     }
+
+    @Test
+    fun explicitCorrectionStrengthensAcceptedTokensAndSuppressesRejectedTokens() {
+        val readout = ANS100SpikeTokenReadout()
+        val events = listOf(
+            AndroidNeuronSpikeEvent(401, 1_000_000L, 1L),
+            AndroidNeuronSpikeEvent(402, 2_000_000L, 1L),
+            AndroidNeuronSpikeEvent(403, 3_000_000L, 1L),
+        )
+        readout.train(events, listOf("ошибка", "ошибка"))
+        val rejectedBefore = readout.logitBias(events).getValue("ошибка")
+
+        readout.trainCorrection(
+            events,
+            acceptedTokens = listOf("верно", "верно"),
+            rejectedTokens = listOf("ошибка", "ошибка"),
+        )
+        val after = readout.logitBias(events)
+
+        assertTrue(after.getValue("верно") > 0.0)
+        assertTrue(after.getValue("ошибка") < rejectedBefore)
+    }
+
+    @Test
+    fun signedFeedbackWeightsSurviveSnapshotRoundTrip() {
+        val original = ANS100SpikeTokenReadout()
+        val events = listOf(
+            AndroidNeuronSpikeEvent(501, 10_000_000L, 1L),
+            AndroidNeuronSpikeEvent(502, 20_000_000L, 1L),
+        )
+        original.train(events, listOf("неверно"))
+        original.trainCorrection(events, listOf("исправлено"), listOf("неверно"))
+        val restored = ANS100SpikeTokenReadout().also {
+            it.restoreSnapshot(original.exportSnapshot())
+        }
+
+        assertEquals(original.logitBias(events), restored.logitBias(events))
+        assertTrue(restored.logitBias(events).getValue("неверно") < 0.0)
+    }
 }
