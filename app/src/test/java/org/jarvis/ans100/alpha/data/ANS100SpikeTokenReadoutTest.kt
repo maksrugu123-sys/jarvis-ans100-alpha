@@ -110,6 +110,43 @@ class ANS100SpikeTokenReadoutTest {
     }
 
     @Test
+    fun repeatedExplicitCorrectionsConsolidateTheSameSpikePattern() {
+        val readout = ANS100SpikeTokenReadout()
+        val events = listOf(AndroidNeuronSpikeEvent(601, 1_000_000L, 1L))
+
+        repeat(5) {
+            readout.trainCorrection(
+                events,
+                acceptedTokens = listOf("устойчиво"),
+                rejectedTokens = emptyList(),
+            )
+        }
+
+        assertTrue(readout.logitBias(events).getValue("устойчиво") > 0.9)
+    }
+
+    @Test
+    fun unrelatedExplicitCorrectionsGraduallyFadeOldAssociations() {
+        val readout = ANS100SpikeTokenReadout()
+        val oldPattern = listOf(AndroidNeuronSpikeEvent(701, 1_000_000L, 1L))
+        val newPattern = listOf(AndroidNeuronSpikeEvent(702, 1_000_000L, 1L))
+        readout.train(oldPattern, listOf("старое"))
+        val before = readout.logitBias(oldPattern).getValue("старое")
+
+        repeat(100) {
+            readout.trainCorrection(
+                newPattern,
+                acceptedTokens = listOf("новое"),
+                rejectedTokens = emptyList(),
+            )
+        }
+
+        val after = readout.logitBias(oldPattern).getValue("старое")
+        assertTrue(after > 0.0)
+        assertTrue(after < before)
+    }
+
+    @Test
     fun signedFeedbackWeightsSurviveSnapshotRoundTrip() {
         val original = ANS100SpikeTokenReadout()
         val events = listOf(
