@@ -1287,7 +1287,8 @@ private class AndroidNeuronSqliteStore(
                     "SELECT COUNT(*) FROM connections WHERE connection_id LIKE 'ans100-v5-grown-association-%' OR connection_id LIKE 'ans100-v9-canonical-readout-%'",
                 )
                 val expansionConnections = scalar(db, "SELECT COUNT(*) FROM connections WHERE connection_id LIKE 'ans100-v6-%'")
-                val compatibleCounts = staticConnections + expansionConnections == connections.size.toLong() &&
+                val expectedStaticConnections = if (existingVersion == 5 && topologyVersion == 6) 25_500L else connections.size.toLong()
+                val compatibleCounts = staticConnections + expansionConnections == expectedStaticConnections &&
                     existingConnections == staticConnections + expansionConnections + knownDynamicConnections
                 if (existingNeurons != (if (existingVersion == 5 && topologyVersion == 6) 10_000L else AndroidNeuronNetworkLimits.MAX_NEURONS.toLong()) ||
                     !compatibleCounts || existingId != topologyId
