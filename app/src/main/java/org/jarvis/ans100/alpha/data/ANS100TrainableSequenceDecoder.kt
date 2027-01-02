@@ -547,14 +547,15 @@ class ANS100TrainableSequenceDecoder(
                 "unsupported model snapshot version"
             }
             require(input.readInt() == hiddenSize) { "snapshot hidden size is incompatible" }
-            val restoredTokenizerMode = input.readInt()
-            require(restoredTokenizerMode in TOKENIZER_WORD_LEVEL..TOKENIZER_SUBWORD)
-            // Version 1 used the original word-level layout. Version 2 introduced
-            // subword tokenization, so accepting v1 with subword mode would misread
-            // an incompatible checkpoint rather than provide real compatibility.
-            require(snapshotVersion != LEGACY_WORD_LEVEL_SNAPSHOT_VERSION ||
-                restoredTokenizerMode == TOKENIZER_WORD_LEVEL
-            ) { "version 1 snapshots must use the word-level tokenizer" }
+            // Version 1 snapshots did not store a tokenizer field; they always
+            // used word-level tokens. Version 2 added the explicit tokenizer mode.
+            val restoredTokenizerMode = if (snapshotVersion == LEGACY_WORD_LEVEL_SNAPSHOT_VERSION) {
+                TOKENIZER_WORD_LEVEL
+            } else {
+                input.readInt().also {
+                    require(it in TOKENIZER_WORD_LEVEL..TOKENIZER_SUBWORD)
+                }
+            }
             val vocabSize = input.readInt()
             require(vocabSize in (RESERVED_TOKENS.size + 2)..maxVocabularySize)
             val restoredVocabulary = List(vocabSize) { input.readUTF() }
