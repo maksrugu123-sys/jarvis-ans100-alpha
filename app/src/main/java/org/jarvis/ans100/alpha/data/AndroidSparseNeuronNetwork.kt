@@ -1289,7 +1289,7 @@ private class AndroidNeuronSqliteStore(
                 val expansionConnections = scalar(db, "SELECT COUNT(*) FROM connections WHERE connection_id LIKE 'ans100-v6-%'")
                 val compatibleCounts = staticConnections + expansionConnections == connections.size.toLong() &&
                     existingConnections == staticConnections + expansionConnections + knownDynamicConnections
-                if (existingNeurons != AndroidNeuronNetworkLimits.MAX_NEURONS.toLong() ||
+                if (existingNeurons != (if (existingVersion == 5 && topologyVersion == 6) 10_000L else AndroidNeuronNetworkLimits.MAX_NEURONS.toLong()) ||
                     !compatibleCounts || existingId != topologyId
                 ) throw AndroidNeuronNetworkException(
                     "hybrid database contains an unknown or incomplete topology; refusing destructive reinitialization",
@@ -1379,7 +1379,7 @@ private class AndroidNeuronSqliteStore(
         ) throw AndroidNeuronNetworkException("V5-to-V6 migration found an unexpected base topology; no data was changed")
         for (id in 10_000 until AndroidHybridTopologyV2.NEURON_COUNT) insertNeuron(db, id)
         val expansionEdges = connections.filter { it.connectionId.startsWith("ans100-v6-") }
-        if (expansionEdges.size != 45_000 || expansionEdges.any { it.sourceNeuronId !in 10_000 until 25_000 }) {
+        if (expansionEdges.size != 60_000 || expansionEdges.any { it.sourceNeuronId !in 10_000 until 25_000 }) {
             throw AndroidNeuronNetworkException("V6 expansion projection is invalid; no data was changed")
         }
         for (edge in expansionEdges) insertConnection(db, edge)
