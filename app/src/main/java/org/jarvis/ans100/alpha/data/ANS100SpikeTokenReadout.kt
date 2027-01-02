@@ -53,8 +53,10 @@ internal class ANS100SpikeTokenReadout {
         rejectedTokens: List<String>,
     ): Int {
         val accepted = acceptedTokens.filter { it.isNotBlank() }.take(MAX_TARGET_TOKENS)
-        val rejected = rejectedTokens.filter { it.isNotBlank() && it !in accepted.toSet() }
-            .take(MAX_TARGET_TOKENS)
+        // Keep the full rejected sequence for transition learning. Shared prefix
+        // tokens are needed to identify exactly which next-token choice was wrong.
+        val rejected = rejectedTokens.filter { it.isNotBlank() }.take(MAX_TARGET_TOKENS)
+        val rejectedOnlyTokens = rejected.filter { it !in accepted.toSet() }
         if (spikeEvents.isEmpty() || (accepted.isEmpty() && rejected.isEmpty())) return 0
         // Every trusted correction is one consolidation cycle: old weak evidence
         // fades slightly, while the current pattern is reinforced immediately below.
