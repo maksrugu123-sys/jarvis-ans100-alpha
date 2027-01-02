@@ -318,7 +318,7 @@ class ANS100NeuralResponseGenerator(
                     usedNeuralReadout = hybridDecision != null || intent == neuralIntent,
                     confidence = 0.0,
                 )
-                return taskReasoningAnswer.take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+                return (taskReasoningAnswer + taskCompletionNote).take(LocalConversationRepository.MAX_MESSAGE_CHARS)
             }
         }
 
@@ -335,7 +335,7 @@ class ANS100NeuralResponseGenerator(
                     usedNeuralReadout = hybridDecision != null || intent == neuralIntent,
                     confidence = 0.0,
                 )
-                return relationReasoningAnswer.take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+                return (relationReasoningAnswer + taskCompletionNote).take(LocalConversationRepository.MAX_MESSAGE_CHARS)
             }
             val relationHypothesisAnswer = sequenceLanguageModule?.relationHypothesisAnswer(clean)
             if (relationHypothesisAnswer != null) {
@@ -347,7 +347,7 @@ class ANS100NeuralResponseGenerator(
                     usedNeuralReadout = hybridDecision != null || intent == neuralIntent,
                     confidence = 0.0,
                 )
-                return relationHypothesisAnswer.take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+                return (relationHypothesisAnswer + taskCompletionNote).take(LocalConversationRepository.MAX_MESSAGE_CHARS)
             }
             val relationPatternAnswer = sequenceLanguageModule?.relationPatternAnswer(clean)
             if (relationPatternAnswer != null) {
@@ -359,7 +359,7 @@ class ANS100NeuralResponseGenerator(
                     usedNeuralReadout = hybridDecision != null || intent == neuralIntent,
                     confidence = 0.0,
                 )
-                return relationPatternAnswer.take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+                return (relationPatternAnswer + taskCompletionNote).take(LocalConversationRepository.MAX_MESSAGE_CHARS)
             }
             val relationPathAnswer = sequenceLanguageModule?.relationPathAnswer(clean)
             if (relationPathAnswer != null) {
@@ -371,7 +371,7 @@ class ANS100NeuralResponseGenerator(
                     usedNeuralReadout = hybridDecision != null || intent == neuralIntent,
                     confidence = 0.0,
                 )
-                return relationPathAnswer.take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+                return (relationPathAnswer + taskCompletionNote).take(LocalConversationRepository.MAX_MESSAGE_CHARS)
             }
             val relationAnswer = sequenceLanguageModule?.relationAnswer(clean)
             if (relationAnswer != null) {
@@ -383,7 +383,7 @@ class ANS100NeuralResponseGenerator(
                     usedNeuralReadout = hybridDecision != null || intent == neuralIntent,
                     confidence = 0.0,
                 )
-                return relationAnswer.take(LocalConversationRepository.MAX_MESSAGE_CHARS)
+                return (relationAnswer + taskCompletionNote).take(LocalConversationRepository.MAX_MESSAGE_CHARS)
             }
         }
 
