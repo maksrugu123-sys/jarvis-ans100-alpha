@@ -307,6 +307,23 @@ class ANS100NeuralResponseGenerator(
             parsed.intentConfidence
         }
 
+        val asksForHypothesis = Regex("(гипотез|предположен|проверь|проверить|опроверг)", RegexOption.IGNORE_CASE)
+            .containsMatchIn(clean)
+        if (asksForHypothesis && selectedMemories.isEmpty()) {
+            val hypothesisAnswer = sequenceLanguageModule?.relationHypothesisAnswer(clean)
+            if (hypothesisAnswer != null) {
+                lastTrace = GenerationTrace(
+                    strategy = "audited_relation_hypotheses",
+                    source = "persistent_relation_hypothesis_audit_with_counterexamples",
+                    usedMemoryIds = emptyList(),
+                    usedTransferRepresentationIds = emptyList(),
+                    usedNeuralReadout = hybridDecision != null || intent == neuralIntent,
+                    confidence = 0.0,
+                )
+                return appendTaskAuditNotes(hypothesisAnswer, parsed.taskMemoryContext)
+            }
+        }
+
         if (selectedMemories.isEmpty()) {
             val taskReasoningAnswer = sequenceLanguageModule?.relationReasoningTaskAnswer(clean)
             if (taskReasoningAnswer != null) {
