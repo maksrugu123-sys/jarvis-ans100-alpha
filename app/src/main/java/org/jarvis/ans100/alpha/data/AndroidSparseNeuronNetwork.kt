@@ -254,7 +254,7 @@ class AndroidSparseNeuronNetwork(
         delayNs: Long = DEFAULT_CONNECTION_DELAY_NS,
         weight: Double = DEFAULT_CONNECTION_WEIGHT,
     ) {
-        require(neuronCount in 1..MAX_NEURONS) { "neuronCount exceeds the 10,000-node capacity" }
+        require(neuronCount in 1..MAX_NEURONS) { "neuronCount exceeds the 25,000-node capacity" }
         require(delayNs > 0L && weight.isFinite() && weight in 0.0..1.0)
         store.initializeSparseChain(neuronCount, delayNs, weight)
         hot.clear()
@@ -396,7 +396,7 @@ class AndroidSparseNeuronNetwork(
     fun connect(connection: AndroidNeuronConnection) {
         if (connection.sourceNeuronId !in 0 until MAX_NEURONS ||
             connection.targetNeuronId !in 0 until MAX_NEURONS
-        ) throw AndroidNeuronNetworkException("connection endpoint is outside the 10,000-neuron bound")
+        ) throw AndroidNeuronNetworkException("connection endpoint is outside the 25,000-neuron bound")
         store.addConnection(connection)
     }
 
@@ -1055,8 +1055,8 @@ class AndroidSparseNeuronNetwork(
     }
 
     companion object {
-        const val MAX_NEURONS = 10_000
-        const val MAX_CONNECTIONS = 100_000
+        const val MAX_NEURONS = 25_000
+        const val MAX_CONNECTIONS = 200_000
         const val MAX_STRUCTURAL_SYNAPSES_PER_UPDATE = 64
         const val MAX_STRUCTURAL_WEIGHT_DELTA = 0.10
         const val MAX_STRUCTURAL_MIN_WEIGHT = 0.20
@@ -1097,11 +1097,11 @@ class AndroidSparseNeuronNetwork(
 }
 
 private object AndroidNeuronNetworkLimits {
-    const val MAX_NEURONS = 10_000
+    const val MAX_NEURONS = 25_000
 }
 
 private object AndroidNeuronSparseLimits {
-    const val MAX_CONNECTIONS = 100_000
+    const val MAX_CONNECTIONS = 200_000
 }
 
 private class AndroidNeuronSqliteStore(
@@ -1600,7 +1600,7 @@ private class AndroidNeuronSqliteStore(
         try {
             val count = scalar(db, "SELECT COUNT(*) FROM neurons")
             if (count >= AndroidSparseNeuronNetwork.MAX_NEURONS) {
-                throw AndroidNeuronNetworkException("10,000-neuron capacity reached")
+                throw AndroidNeuronNetworkException("25,000-neuron capacity reached")
             }
             insertNeuron(db, neuronId)
             db.setTransactionSuccessful()
@@ -1940,7 +1940,7 @@ private class AndroidNeuronSqliteStore(
         db.beginTransaction()
         try {
             if (scalar(db, "SELECT COUNT(*) FROM connections") >= AndroidSparseNeuronNetwork.MAX_CONNECTIONS) {
-                throw AndroidNeuronNetworkException("100,000-connection capacity reached")
+                throw AndroidNeuronNetworkException("200,000-connection capacity reached")
             }
             requireNeuron(db, connection.sourceNeuronId)
             requireNeuron(db, connection.targetNeuronId)
