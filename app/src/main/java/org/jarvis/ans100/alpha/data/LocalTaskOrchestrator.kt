@@ -503,7 +503,7 @@ data class LocalTaskAnswerAudit(
             text.lowercase(java.util.Locale.ROOT).replace('ё', 'е'),
         ).map { it.value }.filter { it !in STOP_WORDS }.toSet()
 
-        const val MIN_STEP_COVERAGE = 0.25
+        const val MIN_STEP_COVERAGE = 0.60
     }
 }
 
