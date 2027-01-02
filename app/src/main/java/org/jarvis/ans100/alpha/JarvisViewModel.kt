@@ -3040,6 +3040,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         hybridNetworkStats = hybridNetworkStats,
                         hybridPopulationActivity = telemetry.populations,
                         hybridDecision = decision,
+                        hybridSpikingNeuronIds = emittedSpikeNeuronIds.toSet(),
                     )
                 } catch (_: Exception) {
                     null
