@@ -16,7 +16,12 @@ internal class ANS100SpikeTokenReadout {
 
     fun train(spikingNeuronIds: Set<Int>, targetTokens: List<String>): Int {
         require(spikingNeuronIds.all { it in 0 until MAX_NEURONS })
-        val spikes = spikingNeuronIds.asSequence().take(MAX_SPIKES_PER_EXAMPLE).toList()
+        val orderedSpikes = spikingNeuronIds.sorted()
+        val spikes = if (orderedSpikes.size <= MAX_SPIKES_PER_EXAMPLE) orderedSpikes else {
+            List(MAX_SPIKES_PER_EXAMPLE) { index ->
+                orderedSpikes[index * orderedSpikes.size / MAX_SPIKES_PER_EXAMPLE]
+            }
+        }
         val targets = targetTokens.filter { it.isNotBlank() }.take(MAX_TARGET_TOKENS)
         if (spikes.isEmpty() || targets.isEmpty()) return 0
         val uniqueTargets = targets.groupingBy { it }.eachCount()
@@ -61,7 +66,9 @@ internal class ANS100SpikeTokenReadout {
                 }
             }
         }
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray())
+        val encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes.toByteArray())
+        require(encoded.length <= MAX_SNAPSHOT_CHARS) { "spike-token readout snapshot exceeds storage limit" }
+        return encoded
     }
 
     fun restoreSnapshot(snapshot: String) {
@@ -109,10 +116,10 @@ internal class ANS100SpikeTokenReadout {
     companion object {
         private const val SNAPSHOT_MAGIC = 0x53504B31
         private const val MAX_NEURONS = 25_000
-        private const val MAX_SPIKES_PER_EXAMPLE = 4_096
+        private const val MAX_SPIKES_PER_EXAMPLE = 256
         private const val MAX_TARGET_TOKENS = 64
-        private const val MAX_STORED_NEURONS = 4_096
-        private const val MAX_TOKENS_PER_NEURON = 256
+        private const val MAX_STORED_NEURONS = 256
+        private const val MAX_TOKENS_PER_NEURON = 32
         private const val MAX_SNAPSHOT_CHARS = 4 * 1024 * 1024
         private const val LEARNING_RATE = 0.25
         private const val MAX_WEIGHT = 32.0
