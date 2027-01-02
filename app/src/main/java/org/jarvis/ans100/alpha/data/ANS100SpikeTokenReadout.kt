@@ -66,7 +66,7 @@ internal class ANS100SpikeTokenReadout {
                 -LEARNING_RATE * REJECTION_MULTIPLIER,
                 excludedTransitions = acceptedTransitions,
             )
-        if (spikeEvents.isEmpty() || rejected.isEmpty()) return positiveUpdates
+        if (rejected.isEmpty()) return positiveUpdates + sequenceUpdates
         val ordered = boundedOrderedEvents(spikeEvents)
         val negativeUpdates = adjustWeights(
             ordered.mapTo(LinkedHashSet()) { it.neuronId },
@@ -285,7 +285,7 @@ internal class ANS100SpikeTokenReadout {
                 }
                 restored[neuronId] = row
             }
-            if (magic == SNAPSHOT_MAGIC_V2 || magic == SNAPSHOT_MAGIC_V3) {
+            if (magic == SNAPSHOT_MAGIC_V2 || magic == SNAPSHOT_MAGIC_V3 || magic == SNAPSHOT_MAGIC_V4) {
                 val featureCount = input.readInt()
                 require(featureCount in 0..MAX_STORED_TEMPORAL_FEATURES)
                 repeat(featureCount) {
