@@ -58,8 +58,14 @@ internal class ANS100SpikeTokenReadout {
         // fades slightly, while the current pattern is reinforced immediately below.
         decayUnreinforcedAssociations()
         val positiveUpdates = train(spikeEvents, accepted)
+        val acceptedTransitions = accepted.zipWithNext()
+            .mapTo(HashSet()) { (previous, next) -> transitionKey(previous, next) }
         val sequenceUpdates = adjustSequenceTransitions(accepted, LEARNING_RATE) +
-            adjustSequenceTransitions(rejected, -LEARNING_RATE * REJECTION_MULTIPLIER)
+            adjustSequenceTransitions(
+                rejected,
+                -LEARNING_RATE * REJECTION_MULTIPLIER,
+                excludedTransitions = acceptedTransitions,
+            )
         if (spikeEvents.isEmpty() || rejected.isEmpty()) return positiveUpdates
         val ordered = boundedOrderedEvents(spikeEvents)
         val negativeUpdates = adjustWeights(
@@ -72,12 +78,17 @@ internal class ANS100SpikeTokenReadout {
     }
 
     /** Updates ordered token pairs; a correction rewards order, not just word presence. */
-    private fun adjustSequenceTransitions(tokens: List<String>, delta: Double): Int {
+    private fun adjustSequenceTransitions(
+        tokens: List<String>,
+        delta: Double,
+        excludedTransitions: Set<String> = emptySet(),
+    ): Int {
         if (tokens.size < 2) return 0
         var updates = 0
         tokens.zipWithNext().forEach { (previous, next) ->
             if (previous.isBlank() || next.isBlank()) return@forEach
             val key = transitionKey(previous, next)
+            if (key in excludedTransitions) return@forEach
             sequenceTransitionWeights[key] =
                 ((sequenceTransitionWeights[key] ?: 0.0) + delta).coerceIn(-MAX_WEIGHT, MAX_WEIGHT)
             updates++
