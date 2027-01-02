@@ -760,12 +760,12 @@ class ANS100ConceptRelationLearnerTest {
     fun rejectsPronounResolutionForGrammaticallyAmbiguousAntecedent() {
         val learner = ANS100ConceptRelationLearner()
         learner.train(listOf(
-            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные"),
+            ANS100ConceptRelationLearner.RelationExample("память", "хранит", "система"),
             ANS100ConceptRelationLearner.RelationExample("память", "использует", "ресурсы"),
         ))
         assertEquals(
-            listOf(ANS100ConceptRelationLearner.RelationExample("память", "хранит", "данные")),
-            learner.extractFromText("Память хранит данные. Она использует ресурсы."),
+            listOf(ANS100ConceptRelationLearner.RelationExample("память", "хранит", "система")),
+            learner.extractFromText("Память хранит систему. Она использует ресурсы."),
         )
     }
 
@@ -799,6 +799,7 @@ class ANS100ConceptRelationLearnerTest {
         val learner = ANS100ConceptRelationLearner()
         learner.train(listOf(
             ANS100ConceptRelationLearner.RelationExample("процессор", "выполняет", "инструкция"),
+            ANS100ConceptRelationLearner.RelationExample("процессор", "проверяет", "инструкция"),
         ))
         val observation = listOf(
             ANS100ConceptRelationLearner.RelationExample("процессором", "выполняет", "инструкцию"),
@@ -807,7 +808,9 @@ class ANS100ConceptRelationLearnerTest {
         learner.add(listOf(
             ANS100ConceptRelationLearner.RelationExample("процессором", "обрабатывает", "данные"),
         ))
-        assertEquals(0, learner.learnTermAliasesFromExamples(observation))
+        assertEquals(0, learner.learnTermAliasesFromExamples(listOf(
+            ANS100ConceptRelationLearner.RelationExample("процессором", "проверяет", "инструкцию"),
+        )))
         assertEquals(
             listOf(
                 ANS100ConceptRelationLearner.RelationExample("процессором", "обрабатывает", "данные"),
