@@ -103,7 +103,9 @@ class ANS100TrainableLanguageModule(
         check(storageError == null) { "stored model is unreadable; explicit recovery is required" }
         val candidate = newDecoder()
         val report = candidate.trainDialoguePairs(examples, epochs, learningRate)
-        val associations = trainAssociations(examples.flatMap { listOf(it.context, it.prompt, it.answer) }.filter { it.isNotBlank() })
+        val associations = trainAssociations(examples.map { example ->
+            listOf(example.context, example.prompt, example.answer).filter { it.isNotBlank() }.joinToString(" ")
+        })
         persistCandidate(candidate, associations)
         decoder = candidate
         conceptAssociations = associations
