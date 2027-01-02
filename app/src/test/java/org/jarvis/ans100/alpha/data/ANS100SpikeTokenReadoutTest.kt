@@ -181,21 +181,20 @@ class ANS100SpikeTokenReadoutTest {
     }
 
     @Test
-    fun contextualFeedbackDistinguishesTheSameNextTokenByTwoTokenContext() {
+    fun contextualFeedbackLearnsSameNextTokenUnderDifferentContexts() {
         val readout = ANS100SpikeTokenReadout()
         val events = listOf(AndroidNeuronSpikeEvent(1_001, 3_000_000L, 1L))
 
         readout.trainCorrection(
             events,
-            acceptedTokens = listOf("я", "вижу", "звезду", "ночью", "я", "вижу", "книгу"),
-            rejectedTokens = listOf("я", "вижу", "книгу", "ночью", "я", "вижу", "звезду"),
+            acceptedTokens = listOf("я", "вижу", "звезду", "телескоп", "показывает", "звезду"),
+            rejectedTokens = listOf("я", "вижу", "книгу"),
         )
 
         val contextual = readout.contextualTransitionBias()
         assertTrue(contextual.getValue("я\u001Fвижу\u001Fзвезду") > 0.0)
-        assertTrue(contextual.getValue("я\u001Fвижу\u001Fкнигу") > 0.0)
-        assertTrue(contextual.getValue("вижу\u001Fзвезду\u001Fночью") > 0.0)
-        assertTrue(contextual.getValue("вижу\u001Fкнигу\u001Fночью") > 0.0)
+        assertTrue(contextual.getValue("телескоп\u001Fпоказывает\u001Fзвезду") > 0.0)
+        assertTrue(contextual.getValue("я\u001Fвижу\u001Fкнигу") < 0.0)
     }
 
     @Test
