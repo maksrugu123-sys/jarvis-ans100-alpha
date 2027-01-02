@@ -20,6 +20,7 @@ class ANS100TrainableLanguageModule(
     private var decoder = newDecoder()
     private var conceptAssociations = ANS100ConceptAssociationLearner()
     private var conceptRelations = ANS100ConceptRelationLearner()
+    private var spikeTokenReadout = ANS100SpikeTokenReadout()
     private var storageLoaded = false
     private var storageError: String? = null
     private var requiresOpenVocabularyUpgrade = false
@@ -28,17 +29,20 @@ class ANS100TrainableLanguageModule(
         try {
             val snapshot = storage.readSnapshot()
             if (snapshot != null) {
-                val parts = snapshot.split(MODULE_SNAPSHOT_SEPARATOR, limit = 4)
-                require(parts.size == 4 && parts[0] == MODULE_SNAPSHOT_MAGIC) {
+                val parts = snapshot.split(MODULE_SNAPSHOT_SEPARATOR, limit = 5)
+                val legacySnapshot = parts.size == 4 && parts[0] == LEGACY_MODULE_SNAPSHOT_MAGIC
+                require(legacySnapshot || (parts.size == 5 && parts[0] == MODULE_SNAPSHOT_MAGIC)) {
                     "Unsupported module snapshot version; reset or re-import using the current format"
                 }
                 val candidate = newDecoder()
                 candidate.restoreSnapshot(parts[1])
                 val associations = ANS100ConceptAssociationLearner().also { it.restoreSnapshot(parts[2]) }
                 val relations = ANS100ConceptRelationLearner().also { it.restoreSnapshot(parts[3]) }
+                val spikeReadout = ANS100SpikeTokenReadout().also { if (parts.size == 5) it.restoreSnapshot(parts[4]) }
                 decoder = candidate
                 conceptAssociations = associations
                 conceptRelations = relations
+                spikeTokenReadout = spikeReadout
                 storageLoaded = true
                 requiresOpenVocabularyUpgrade = candidate.requiresOpenVocabularyUpgrade
             }
@@ -1026,8 +1030,12 @@ class ANS100TrainableLanguageModule(
         return learner
     }
     @Synchronized
-    fun generate(prompt: String): ANS100TrainableSequenceDecoder.Generation? =
-        if (decoder.isTrained && !requiresOpenVocabularyUpgrade) decoder.generate(prompt) else null
+    fun generate(
+        prompt: String,
+        spikingNeuronIds: Set<Int> = emptySet(),
+    ): ANS100TrainableSequenceDecoder.Generation? = if (decoder.isTrained && !requiresOpenVocabularyUpgrade) {
+        decoder.generate(prompt, spikeLogitBias = spikeTokenReadout.logitBias(spikingNeuronIds))
+    } else null
 
     /**
      * Generates from a bounded, caller-composed ANS context followed by the
@@ -1038,15 +1046,32 @@ class ANS100TrainableLanguageModule(
     fun generateWithContext(
         prompt: String,
         context: String,
+        spikingNeuronIds: Set<Int> = emptySet(),
     ): ANS100TrainableSequenceDecoder.Generation? {
         if (!decoder.isTrained || requiresOpenVocabularyUpgrade) return null
         require(prompt.isNotBlank() && prompt.length <= LocalConversationRepository.MAX_MESSAGE_CHARS)
         require(context.length <= MAX_CONTEXT_CHARS)
+        val bias = spikeTokenReadout.logitBias(spikingNeuronIds)
         return if (context.isBlank()) {
-            decoder.generate(prompt)
+            decoder.generate(prompt, spikeLogitBias = bias)
         } else {
-            decoder.generateWithContext(prompt, context)
+            decoder.generateWithContext(prompt, context, spikeLogitBias = bias)
         }
+    }
+
+    /** Learns only from an explicitly confirmed correction paired with the exact prompt-turn spike IDs. */
+    @Synchronized
+    fun trainSpikeTokenReadout(spikingNeuronIds: Set<Int>, correctedAnswer: String): Int {
+        if (!decoder.isTrained || requiresOpenVocabularyUpgrade || spikingNeuronIds.isEmpty()) return 0
+        require(correctedAnswer.isNotBlank() && correctedAnswer.length <= ANS100TrainableSequenceDecoder.MAX_EXAMPLE_CHARS)
+        val targetTokens = decoder.tokenizeForSpikeReadout(correctedAnswer)
+        if (targetTokens.isEmpty()) return 0
+        val candidate = ANS100SpikeTokenReadout().also { it.restoreSnapshot(spikeTokenReadout.exportSnapshot()) }
+        val updated = candidate.train(spikingNeuronIds, targetTokens)
+        if (updated == 0) return 0
+        persistCandidate(decoder, conceptAssociations, conceptRelations, candidate)
+        spikeTokenReadout = candidate
+        return updated
     }
 
     @Synchronized
@@ -1099,12 +1124,14 @@ class ANS100TrainableLanguageModule(
         candidate: ANS100TrainableSequenceDecoder,
         associations: ANS100ConceptAssociationLearner,
         relations: ANS100ConceptRelationLearner = conceptRelations,
+        spikeReadout: ANS100SpikeTokenReadout = spikeTokenReadout,
     ) {
         val snapshot = listOf(
             MODULE_SNAPSHOT_MAGIC,
             candidate.exportSnapshot(),
             associations.exportSnapshot(),
             relations.exportSnapshot(),
+            spikeReadout.exportSnapshot(),
         ).joinToString(MODULE_SNAPSHOT_SEPARATOR)
         require(snapshot.length <= ANS100TrainableSequenceDecoder.MAX_SNAPSHOT_CHARS) {
             "Combined ANS model, association and relation snapshot exceeds storage limit"
@@ -1125,7 +1152,8 @@ class ANS100TrainableLanguageModule(
         const val MAX_CONTEXT_CHARS = 4_000
         const val MAX_MEMORY_AUDIT_RECORDS = 4
         const val MAX_MEMORY_AUDIT_TEXT_CHARS = 2_048
-        const val MODULE_SNAPSHOT_MAGIC = "ANS100-MODULE-6"
+        const val MODULE_SNAPSHOT_MAGIC = "ANS100-MODULE-7"
+        const val LEGACY_MODULE_SNAPSHOT_MAGIC = "ANS100-MODULE-6"
         
         
         
