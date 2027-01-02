@@ -403,6 +403,17 @@ class ANS100NeuralResponseGenerator(
                     )
                 }
             }
+            if (learned != null && learned.text.isBlank()) {
+                lastTrace = GenerationTrace(
+                    strategy = "generated_response_conflict_needs_clarification",
+                    source = "approved_memory_beam_validation",
+                    usedMemoryIds = selectedMemories.map { it.id },
+                    usedTransferRepresentationIds = emptyList(),
+                    usedNeuralReadout = true,
+                    confidence = 0.0,
+                )
+                return "Варианты ответа противоречат одобренным сведениям. Уточни, какое из сохранённых утверждений верно."
+            }
             if (learned != null && isEligibleLearnedGeneration(learned)) {
                 lastTrace = GenerationTrace(
                     strategy = "learned_sequence_generation",
