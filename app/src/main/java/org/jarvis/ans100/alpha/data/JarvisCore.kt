@@ -487,6 +487,7 @@ class JarvisCore(
      * This prevents a correction after /status, external search, or another turn from
      * accidentally training on stale neural activity.
      */
+    @Synchronized
     fun hybridSpikeSnapshotForPrompt(prompt: String): ANS100DialogueSpikeSnapshot? {
         val clean = prompt.trim()
         if (clean.isEmpty() || clean != lastDialogueNeuralPrompt) return null
