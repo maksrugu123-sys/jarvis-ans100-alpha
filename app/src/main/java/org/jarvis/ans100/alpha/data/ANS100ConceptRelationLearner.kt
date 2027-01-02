@@ -631,13 +631,8 @@ class ANS100ConceptRelationLearner {
                             return@forEach
                         } }
                     val secondSubjectPart = cleanTerm(secondClause.substring(0, secondClauseMatch.range.first))
-                    // An explicit second subject after "и" is ambiguous in this
-                    // deliberately conservative extractor. "а" remains an explicit
-                    // clause boundary; an omitted subject may inherit the first one.
-                    if (connectorText == "и" && resolveKnownTerm(secondSubjectPart, isSubject = true) != null) {
-                        antecedentHistory.clear()
-                        return@forEach
-                    }
+                    // Both clauses have independently recognized predicates. An explicit
+                    // known subject in the second clause makes the split safer, not ambiguous.
                     val firstResult = extractFromClause(
                         firstClause, first.first, firstClauseMatch, first.third,
                         previousSentenceSubject, previousSentenceObject,
