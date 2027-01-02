@@ -2708,6 +2708,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     val emittedSpikeNeuronIds = LinkedHashSet<Int>().apply {
                         addAll(result.emittedSpikes.map { it.first })
                     }
+                    val emittedSpikeEvents = ArrayList<AndroidNeuronSpikeEvent>(MAX_HYBRID_SPIKE_EVENTS_PER_TURN).apply {
+                        addAll(result.emittedSpikeEvents.take(MAX_HYBRID_SPIKE_EVENTS_PER_TURN))
+                    }
                     val coreTaintedNeuronIds = LinkedHashSet<Int>().apply {
                         addAll(result.coreTaintedNeuronIds)
                     }
@@ -2722,6 +2725,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         )
                         totalProcessedEvents += result.processedEvents
                         emittedSpikeNeuronIds.addAll(result.emittedSpikes.map { it.first })
+                        val remainingSpikeCapacity = MAX_HYBRID_SPIKE_EVENTS_PER_TURN - emittedSpikeEvents.size
+                        if (remainingSpikeCapacity > 0) emittedSpikeEvents.addAll(result.emittedSpikeEvents.take(remainingSpikeCapacity))
                         coreTaintedNeuronIds.addAll(result.coreTaintedNeuronIds)
                         activatedConnectionIds.addAll(result.activatedConnectionIds)
                         passes++
@@ -3041,6 +3046,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         hybridPopulationActivity = telemetry.populations,
                         hybridDecision = decision,
                         hybridSpikingNeuronIds = emittedSpikeNeuronIds.toSet(),
+                        hybridSpikeEvents = emittedSpikeEvents.toList(),
                     )
                 } catch (_: Exception) {
                     null
@@ -4265,6 +4271,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     companion object {
+        private const val MAX_HYBRID_SPIKE_EVENTS_PER_TURN = 4_096
         private const val MAX_BENCHMARK_BATCH_SIZE = 1000
         private const val TERMUX_PACKAGE_NAME = "com.termux"
         private const val HYBRID_DIALOGUE_INPUT_STEP_NS = 10_000_000L
