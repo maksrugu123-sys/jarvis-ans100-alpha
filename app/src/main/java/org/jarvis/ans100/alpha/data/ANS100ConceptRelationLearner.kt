@@ -490,21 +490,36 @@ class ANS100ConceptRelationLearner {
         require(candidate.evidenceSentences.isNotEmpty())
         require(candidate.evidenceSentences.size <= MAX_DISCOVERY_EVIDENCE_SENTENCES)
         require(candidate.evidenceSentences.all { it.isNotBlank() && it.length <= MAX_TERM_CHARS * MAX_TERM_WORDS })
-        val verified = discoverRelationCandidates(candidate.evidenceSentences.joinToString(". ")).firstOrNull {
-            it.subject == candidate.subject &&
-                it.relation == candidate.relation &&
-                it.objectValue == candidate.objectValue
-        } ?: throw IllegalArgumentException("candidate evidence could not be revalidated")
-        require(verified.evidenceSentences.distinct().size == candidate.evidenceSentences.distinct().size) {
-            "candidate evidence count changed"
+        val subject = normalize(candidate.subject)
+        val relation = normalize(candidate.relation)
+        val objectValue = normalize(candidate.objectValue)
+        val key = normalizedKey(RelationExample(subject, relation, objectValue))
+        val independentEvidence = candidate.evidenceSentences.map(::normalize).distinct()
+        require(independentEvidence.size >= MIN_DISCOVERY_EVIDENCE) {
+            "candidate needs independent sentence evidence"
         }
-        require(verified.isConfirmable) { "candidate lacks independent evidence or has conflicting facts" }
-        val key = normalizedKey(RelationExample(candidate.subject, candidate.relation, candidate.objectValue))
+        // Re-check the exact ordered entity pair and intervening phrase in every
+        // supplied sentence. This avoids reparsing a joined string that can alter
+        // sentence boundaries while still validating the candidate's provenance.
+        val subjectPattern = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(subject) + "(?![\\p{L}\\p{N}])")
+        val objectPattern = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(objectValue) + "(?![\\p{L}\\p{N}])")
+        require(independentEvidence.all { sentence ->
+            val normalizedSentence = normalize(sentence)
+            val left = subjectPattern.find(normalizedSentence)
+            val right = objectPattern.find(normalizedSentence)
+            left != null && right != null && left.range.last < right.range.first &&
+                cleanTerm(normalizedSentence.substring(left.range.last + 1, right.range.first)) == relation
+        }) { "candidate evidence does not support the same ordered relation" }
+        val existingObjects = frequencies.keys.filter { it.first == subject && it.second == relation }
+            .map { it.third }.distinct()
+        require(existingObjects.none { it != objectValue } && !candidate.alreadyKnown) {
+            "candidate lacks independent evidence or has conflicting facts"
+        }
         if (frequencies.containsKey(key)) return false
         require(frequencies.size < MAX_RELATIONS) { "relation table is full" }
-        frequencies[key] = verified.supportCount.coerceAtMost(MAX_EXAMPLES)
-        provenance[key] = RelationProvenance(candidate.subject, candidate.relation, candidate.objectValue,
-            "DISCOVERED_FROM_TEXT", "CONFIRMED", verified.evidenceSentences.distinct().take(MAX_DISCOVERY_EVIDENCE_SENTENCES), emptyList())
+        frequencies[key] = independentEvidence.size.coerceAtMost(MAX_EXAMPLES)
+        provenance[key] = RelationProvenance(subject, relation, objectValue,
+            "DISCOVERED_FROM_TEXT", "CONFIRMED", independentEvidence.take(MAX_DISCOVERY_EVIDENCE_SENTENCES), emptyList())
         return true
     }
 
