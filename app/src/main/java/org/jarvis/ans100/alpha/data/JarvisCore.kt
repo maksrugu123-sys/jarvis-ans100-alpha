@@ -458,6 +458,11 @@ data class JarvisCoreStatus(
     }
 }
 
+data class ANS100DialogueSpikeSnapshot(
+    val neuronIds: Set<Int>,
+    val events: List<AndroidNeuronSpikeEvent>,
+)
+
 class JarvisCore(
     private val repository: LocalConversationRepository,
     private val responseEngine: LocalResponseEngine,
@@ -466,6 +471,7 @@ class JarvisCore(
 ) {
     private var lastSignalContext: ConversationSignalContext? = null
     private var lastDialogueNeuralAnalysis: DialogueNeuralAnalysis? = null
+    private var lastDialogueNeuralPrompt: String? = null
     private var lastUnderstanding: LocalUnderstanding? = null
     private var lastRetrievedMemoryCount: Int = 0
 
@@ -474,6 +480,21 @@ class JarvisCore(
 
     /** Exact spikes from the most recently committed dialogue turn; empty when no hybrid pass ran. */
     fun latestHybridSpikeNeuronIds(): Set<Int> = lastDialogueNeuralAnalysis?.hybridSpikingNeuronIds.orEmpty()
+
+    /**
+     * Returns spikes only when they were produced for the exact prompt being corrected.
+     * This prevents a correction after /status, external search, or another turn from
+     * accidentally training on stale neural activity.
+     */
+    fun hybridSpikeSnapshotForPrompt(prompt: String): ANS100DialogueSpikeSnapshot? {
+        val clean = prompt.trim()
+        if (clean.isEmpty() || clean != lastDialogueNeuralPrompt) return null
+        val analysis = lastDialogueNeuralAnalysis ?: return null
+        return ANS100DialogueSpikeSnapshot(
+            neuronIds = analysis.hybridSpikingNeuronIds,
+            events = analysis.hybridSpikeEvents,
+        )
+    }
 
     /** Ordered, timestamped spikes from the most recently committed dialogue turn. */
     fun latestHybridSpikeEvents(): List<AndroidNeuronSpikeEvent> =
@@ -534,6 +555,7 @@ class JarvisCore(
         lastUnderstanding = understanding
         lastSignalContext = null
         lastDialogueNeuralAnalysis = null
+        lastDialogueNeuralPrompt = null
         lastRetrievedMemoryCount = 0
         val answer = responseEngine.respond(
             clean,
@@ -661,6 +683,7 @@ class JarvisCore(
                 lastUnderstanding = enrichedUnderstanding
                 lastSignalContext = signalContext
                 lastDialogueNeuralAnalysis = dialogueNeuralAnalysis
+                lastDialogueNeuralPrompt = clean.takeIf { dialogueNeuralAnalysis != null }
                 val memories = if (responseEngine.supportsWorkspaceMemory) {
                     (retrieveMemories(clean) + taskMemoryContext?.allMemories().orEmpty())
                         .distinctBy { it.id }
