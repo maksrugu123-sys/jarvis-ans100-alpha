@@ -70,6 +70,10 @@ class ANS100ConceptAssociationLearner {
             }
         }
 
+        val encodedSnapshot = encodeSnapshot(tokenized.size, conceptCounts, pairCounts)
+        require(encodedSnapshot.length <= MAX_SNAPSHOT_CHARS) {
+            "concept association snapshot exceeds storage limit"
+        }
         documentCount = tokenized.size
         documentFrequency = conceptCounts
         pairFrequency = pairCounts
@@ -113,7 +117,12 @@ class ANS100ConceptAssociationLearner {
                 }
             }
         }
-        documentCount += acceptedDocuments.size
+        val candidateDocumentCount = documentCount + acceptedDocuments.size
+        val encodedSnapshot = encodeSnapshot(candidateDocumentCount, concepts, pairs)
+        // Keep the last valid association checkpoint intact if this addition
+        // would exceed the limit accepted by restoreSnapshot().
+        if (encodedSnapshot.length > MAX_SNAPSHOT_CHARS) return 0
+        documentCount = candidateDocumentCount
         documentFrequency = concepts
         pairFrequency = pairs
         return acceptedDocuments.size
@@ -150,19 +159,30 @@ class ANS100ConceptAssociationLearner {
     }
 
 
-    /** Exports bounded association statistics for inclusion in the model checkpoint. */
-    fun exportSnapshot(): String {
+    /** Exports only a snapshot that the restore path is guaranteed to accept. */
+    fun exportSnapshot(): String =
+        encodeSnapshot(documentCount, documentFrequency, pairFrequency).also {
+            require(it.length <= MAX_SNAPSHOT_CHARS) {
+                "concept association snapshot exceeds storage limit"
+            }
+        }
+
+    private fun encodeSnapshot(
+        documents: Int,
+        concepts: Map<String, Int>,
+        pairs: Map<Pair<String, String>, Int>,
+    ): String {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { output ->
             output.writeInt(SNAPSHOT_MAGIC)
-            output.writeInt(documentCount)
-            output.writeInt(documentFrequency.size)
-            documentFrequency.toSortedMap().forEach { (concept, count) ->
+            output.writeInt(documents)
+            output.writeInt(concepts.size)
+            concepts.toSortedMap().forEach { (concept, count) ->
                 output.writeUTF(concept)
                 output.writeInt(count)
             }
-            output.writeInt(pairFrequency.size)
-            pairFrequency.toSortedMap(compareBy<Pair<String, String>>({ it.first }, { it.second }))
+            output.writeInt(pairs.size)
+            pairs.toSortedMap(compareBy<Pair<String, String>>({ it.first }, { it.second }))
                 .forEach { (pair, count) ->
                     output.writeUTF(pair.first)
                     output.writeUTF(pair.second)
