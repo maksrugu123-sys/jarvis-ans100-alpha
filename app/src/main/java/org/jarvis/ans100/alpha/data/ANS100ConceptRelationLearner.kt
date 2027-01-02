@@ -608,6 +608,7 @@ class ANS100ConceptRelationLearner {
                         
                         return@forEach
                     }
+                    val connectorText = connector.single().value.trim()
                     val splitAt = first.second.range.last + 1 + connector.single().range.first
                     val firstClause = sentence.substring(0, splitAt).trim()
                     val secondClause = sentence.substring(splitAt + connector.single().value.length).trim()
@@ -617,28 +618,35 @@ class ANS100ConceptRelationLearner {
                     val secondLocal = secondClause.indexOf(sentence.substring(secondMatch.range.first, secondMatch.range.last + 1))
                     if (firstLocal < 0 || secondLocal < 0) {
                         antecedentHistory.clear()
-                        
                         return@forEach
                     }
+                    val firstClauseMatch = Regex.escape(sentence.substring(firstMatch.range.first, firstMatch.range.last + 1))
+                        .let { Regex(it).find(firstClause) ?: run {
+                            antecedentHistory.clear()
+                            return@forEach
+                        } }
+                    val secondClauseMatch = Regex.escape(sentence.substring(secondMatch.range.first, secondMatch.range.last + 1))
+                        .let { Regex(it).find(secondClause) ?: run {
+                            antecedentHistory.clear()
+                            return@forEach
+                        } }
+                    val secondSubjectPart = cleanTerm(secondClause.substring(0, secondClauseMatch.range.first))
+                    // An explicit second subject after "и" is ambiguous in this
+                    // deliberately conservative extractor. "а" remains an explicit
+                    // clause boundary; an omitted subject may inherit the first one.
+                    if (connectorText == "и" && resolveKnownTerm(secondSubjectPart, isSubject = true) != null) {
+                        antecedentHistory.clear()
+                        return@forEach
+                    }
+                    val firstResult = extractFromClause(
+                        firstClause, first.first, firstClauseMatch, first.third,
+                        previousSentenceSubject, previousSentenceObject,
+                    )
+                    firstResult?.let(sentenceResults::add)
                     extractFromClause(
-                        firstClause, first.first,
-                        Regex.escape(sentence.substring(firstMatch.range.first, firstMatch.range.last + 1))
-                            .let { Regex(it).find(firstClause) ?: run {
-                                antecedentHistory.clear()
-                                
-                                return@forEach
-                            } },
-                        first.third, previousSentenceSubject, previousSentenceObject,
-                    )?.let(sentenceResults::add)
-                    extractFromClause(
-                        secondClause, second.first,
-                        Regex.escape(sentence.substring(secondMatch.range.first, secondMatch.range.last + 1))
-                            .let { Regex(it).find(secondClause) ?: run {
-                                antecedentHistory.clear()
-                                
-                                return@forEach
-                            } },
-                        second.third, previousSentenceSubject, previousSentenceObject,
+                        secondClause, second.first, secondClauseMatch, second.third,
+                        previousSentenceSubject, previousSentenceObject,
+                        inheritedSubject = if (secondSubjectPart.isBlank()) firstResult?.subject else null,
                     )?.let(sentenceResults::add)
                 }
                 else -> Unit
@@ -985,12 +993,15 @@ class ANS100ConceptRelationLearner {
         reversed: Boolean,
         previousSentenceSubject: String? = null,
         previousSentenceObject: String? = null,
+        inheritedSubject: String? = null,
     ): RelationExample? {
         val left = cleanTerm(sentence.substring(0, match.range.first))
         val right = cleanTerm(sentence.substring(match.range.last + 1))
         val subjectPart = if (reversed) right else left
         val objectPart = if (reversed) left else right
-        val subject = if (subjectPart in ANAPHORIC_SUBJECT_PRONOUNS) {
+        val subject = if (subjectPart.isBlank() && inheritedSubject != null) {
+            inheritedSubject
+        } else if (subjectPart in ANAPHORIC_SUBJECT_PRONOUNS) {
             val antecedent = previousSentenceSubject ?: return null
             if (!isSubjectPronounCompatible(subjectPart, antecedent)) return null
             antecedent
