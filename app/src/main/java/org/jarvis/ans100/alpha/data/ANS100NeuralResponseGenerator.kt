@@ -390,9 +390,18 @@ class ANS100NeuralResponseGenerator(
             } else {
                 sequenceLanguageModule?.hasSpikeTokenAssociations(spikingNeuronIds) == true
             }
+            val approvedMemoryTexts = selectedMemories
+                .filter { it.userApproved && it.supersededById == null && it.content.isNotBlank() }
+                .take(MAX_AUDIT_MEMORIES)
+                .map { it.content.take(MAX_MEMORY_AUDIT_TEXT_CHARS) }
             val learned = sequenceLanguageModule?.let { module ->
-                if (modelContext.isBlank()) module.generate(clean, spikingNeuronIds, spikeEvents)
-                else module.generateWithContext(clean, modelContext, spikingNeuronIds, spikeEvents)
+                if (modelContext.isBlank()) {
+                    module.generate(clean, spikingNeuronIds, spikeEvents, approvedMemoryTexts)
+                } else {
+                    module.generateWithContext(
+                        clean, modelContext, spikingNeuronIds, spikeEvents, approvedMemoryTexts,
+                    )
+                }
             }
             if (learned != null && isEligibleLearnedGeneration(learned)) {
                 lastTrace = GenerationTrace(
